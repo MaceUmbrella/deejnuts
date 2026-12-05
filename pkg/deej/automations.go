@@ -1,0 +1,169 @@
+package deej
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// what a category slider does when a new app of its kind shows up
+const (
+	automationAuto = "auto" // add it right away
+	automationAsk  = "ask"  // notify, and add it once the user says yes
+	automationOff  = "off"  // only apps the user already added
+)
+
+// Automations holds the automation settings from config.yaml's "automations" block
+type Automations struct {
+	Modes          map[string]string `json:"modes"`          // category -> auto/ask/off
+	NotifyNewApps  bool              `json:"notifyNewApps"`  // toast when an app joins a slider
+	SuggestSimilar bool              `json:"suggestSimilar"` // offer "pair other music players too?"
+
+	MatchNewApps  bool `json:"matchNewApps"`  // set newly opened apps to their slider's position
+	SmoothVolume  bool `json:"smoothVolume"`  // ramp volume up gently when the board (re)connects
+	VolumeOverlay bool `json:"volumeOverlay"` // show an on-screen volume popup when a slider moves
+}
+
+func defaultAutomations() Automations {
+	a := Automations{
+		Modes:          map[string]string{},
+		NotifyNewApps:  true,
+		SuggestSimilar: true,
+		MatchNewApps:   true,
+		SmoothVolume:   true,
+		VolumeOverlay:  true,
+	}
+	for _, c := range allCategories {
+		a.Modes[c.ID] = automationAuto
+	}
+	return a
+}
+
+func automationsFromMap(raw map[string]string) Automations {
+	a := defaultAutomations()
+
+	for _, c := range allCategories {
+		switch strings.ToLower(strings.TrimSpace(raw[c.ID])) {
+		case automationAsk:
+			a.Modes[c.ID] = automationAsk
+		case automationOff:
+			a.Modes[c.ID] = automationOff
+		}
+	}
+
+	if v, ok := raw["notify_new_apps"]; ok {
+		a.NotifyNewApps, _ = strconv.ParseBool(v)
+	}
+	if v, ok := raw["suggest_similar_apps"]; ok {
+		a.SuggestSimilar, _ = strconv.ParseBool(v)
+	}
+	if v, ok := raw["match_new_apps_to_slider"]; ok {
+		a.MatchNewApps, _ = strconv.ParseBool(v)
+	}
+	if v, ok := raw["smooth_volume_on_connect"]; ok {
+		a.SmoothVolume, _ = strconv.ParseBool(v)
+	}
+	if v, ok := raw["volume_overlay"]; ok {
+		a.VolumeOverlay, _ = strconv.ParseBool(v)
+	}
+
+	return a
+}
+
+func (a Automations) mode(category string) string {
+	if m, ok := a.Modes[category]; ok {
+		return m
+	}
+	return automationAuto
+}
+
+// PendingApp is a newly found app waiting for the user's ok (automation mode "ask")
+type PendingApp struct {
+	App      string `json:"app"`
+	Category string `json:"category"`
+	Slider   int    `json:"slider"`
+}
+
+// appChoices remembers the user's answers: apps added to their category slider, and apps that
+// should never join one. it's kept in logs/app_choices.json next to deej's other internal files
+type appChoices struct {
+	lock     sync.Mutex
+	path     string
+	Approved map[string]string `json:"approved"` // app -> category
+	Ignored  map[string]string `json:"ignored"`  // app -> category
+}
+
+func loadAppChoices() *appChoices {
+	c := &appChoices{
+		path:     filepath.Join(logDirectory, "app_choices.json"),
+		Approved: map[string]string{},
+		Ignored:  map[string]string{},
+	}
+
+	if raw, err := os.ReadFile(c.path); err == nil {
+		json.Unmarshal(raw, c)
+		if c.Approved == nil {
+			c.Approved = map[string]string{}
+		}
+		if c.Ignored == nil {
+			c.Ignored = map[string]string{}
+		}
+	}
+
+	return c
+}
+
+// must be called with the lock held
+func (c *appChoices) save() {
+	os.MkdirAll(filepath.Dir(c.path), 0755)
+	raw, _ := json.MarshalIndent(c, "", "  ")
+	os.WriteFile(c.path, raw, 0644)
+}
+
+func (c *appChoices) isApproved(app string) bool {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	_, ok := c.Approved[app]
+	return ok
+}
+
+func (c *appChoices) isIgnored(app string) bool {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	_, ok := c.Ignored[app]
+	return ok
+}
+
+// decide applies the user's answer for an app: "add", "ignore", or "reset" to forget both
+func (c *appChoices) decide(app, category, action string) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+
+	delete(c.Approved, app)
+	delete(c.Ignored, app)
+
+	switch action {
+	case "add":
+		c.Approved[app] = category
+	case "ignore":
+		c.Ignored[app] = category
+	}
+
+	c.save()
+}
+
+func (c *appChoices) snapshot() (approved map[string]string, ignored map[string]string) {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	approved, ignored = map[string]string{}, map[string]string{}
+	for k, v := range c.Approved {
+		approved[k] = v
+	}
+	for k, v := range c.Ignored {
+		ignored[k] = v
+	}
+	return approved, ignored
+}

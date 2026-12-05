@@ -89,6 +89,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/rescan", s.api(s.handleRescan))
 	mux.HandleFunc("/api/classify", s.api(s.handleClassify))
 	mux.HandleFunc("/api/show", s.api(s.handleShow))
+	mux.HandleFunc("/api/choice", s.api(s.handleChoice))
 
 	go func() {
 		if err := http.Serve(listener, mux); err != nil {
@@ -140,6 +141,9 @@ type settingsState struct {
 type liveState struct {
 	SerialStatus
 	CategoryMatches map[string][]string `json:"categoryMatches"`
+	Pending         []PendingApp        `json:"pending"`
+	Approved        map[string]string   `json:"approved"`
+	Ignored         map[string]string   `json:"ignored"`
 }
 
 func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
@@ -169,10 +173,48 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 }
 
 func (s *settingsServer) handleLive(r *http.Request) (interface{}, error) {
+	approved, ignored := s.deej.sessions.choices.snapshot()
+
 	return liveState{
 		SerialStatus:    s.deej.serial.Status(),
 		CategoryMatches: s.deej.sessions.CategoryMatches(),
+		Pending:         s.deej.sessions.PendingApps(),
+		Approved:        approved,
+		Ignored:         ignored,
 	}, nil
+}
+
+type choiceRequest struct {
+	App      string `json:"app"`
+	Category string `json:"category"`
+	Action   string `json:"action"` // add, ignore or reset
+}
+
+// handleChoice records the user's answer about a category app
+func (s *settingsServer) handleChoice(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, fmt.Errorf("use POST")
+	}
+
+	var req choiceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return nil, fmt.Errorf("bad request: %w", err)
+	}
+
+	app := strings.ToLower(strings.TrimSpace(req.App))
+	if app == "" || !isCategory(req.Category) {
+		return nil, fmt.Errorf("unknown app or category")
+	}
+	switch req.Action {
+	case "add", "ignore", "reset":
+	default:
+		return nil, fmt.Errorf("unknown action %q", req.Action)
+	}
+
+	s.deej.sessions.choices.decide(app, req.Category, req.Action)
+	s.logger.Infow("Recorded app choice", "app", app, "category", req.Category, "action", req.Action)
+
+	return map[string]bool{"ok": true}, nil
 }
 
 // handleClassify returns the category of each given app name, for the settings window's suggestions

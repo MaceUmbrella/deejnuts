@@ -18,19 +18,21 @@ var defaultConfigTemplate []byte
 
 // EditableConfig is the shape of config.yaml as the settings window sees it
 type EditableConfig struct {
-	Sliders                [][]string `json:"sliders"` // index = slider number
-	InvertSliders          bool       `json:"invertSliders"`
-	COMPort                string     `json:"comPort"`
-	BaudRate               int        `json:"baudRate"`
-	NoiseReduction         string     `json:"noiseReduction"`
-	AutoReconnect          bool       `json:"autoReconnect"`
-	SessionRefreshInterval int        `json:"sessionRefreshInterval"`
+	Sliders                [][]string  `json:"sliders"` // index = slider number
+	InvertSliders          bool        `json:"invertSliders"`
+	COMPort                string      `json:"comPort"`
+	BaudRate               int         `json:"baudRate"`
+	NoiseReduction         string      `json:"noiseReduction"`
+	AutoReconnect          bool        `json:"autoReconnect"`
+	SessionRefreshInterval int         `json:"sessionRefreshInterval"`
+	Automations            Automations `json:"automations"`
 }
 
 // comments written above keys that the original config.yaml doesn't have yet
 var newKeyComments = map[string]string{
 	configKeyAutoReconnect:  "keep trying to connect when the board is missing or gets unplugged",
 	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
+	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
 
 // defaultEditableConfig is what a first run starts with
@@ -41,6 +43,7 @@ func defaultEditableConfig() EditableConfig {
 		BaudRate:       defaultBaudRate,
 		NoiseReduction: "default",
 		AutoReconnect:  true,
+		Automations:    defaultAutomations(),
 	}
 }
 
@@ -53,6 +56,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		NoiseReduction:         cc.NoiseReductionLevel,
 		AutoReconnect:          cc.AutoReconnect,
 		SessionRefreshInterval: cc.SessionRefreshInterval,
+		Automations:            cc.Automations,
 	}
 
 	if ec.NoiseReduction == "" {
@@ -147,6 +151,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyNoiseReductionLevel, strNode(ec.NoiseReduction))
 	setMappingValue(root, configKeyAutoReconnect, boolNode(ec.AutoReconnect))
 	setMappingValue(root, configKeySessionRefresh, intNode(ec.SessionRefreshInterval))
+	setMappingValue(root, configKeyAutomations, automationsNode(ec.Automations))
 
 	var sb strings.Builder
 	enc := yaml.NewEncoder(&sb)
@@ -231,6 +236,29 @@ func sliderMappingNode(sliders [][]string) *yaml.Node {
 		}
 		node.Content = append(node.Content, keyNode, seq)
 	}
+
+	return node
+}
+
+func automationsNode(a Automations) *yaml.Node {
+	if a.Modes == nil {
+		a = defaultAutomations()
+	}
+
+	node := &yaml.Node{Kind: yaml.MappingNode}
+	for _, c := range allCategories {
+		mode := a.mode(c.ID)
+		if mode != automationAsk && mode != automationOff {
+			mode = automationAuto
+		}
+		node.Content = append(node.Content, strNode(c.ID), strNode(mode))
+	}
+	node.Content = append(node.Content,
+		strNode("notify_new_apps"), boolNode(a.NotifyNewApps),
+		strNode("suggest_similar_apps"), boolNode(a.SuggestSimilar),
+		strNode("match_new_apps_to_slider"), boolNode(a.MatchNewApps),
+		strNode("smooth_volume_on_connect"), boolNode(a.SmoothVolume),
+		strNode("volume_overlay"), boolNode(a.VolumeOverlay))
 
 	return node
 }

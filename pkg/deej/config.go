@@ -33,6 +33,9 @@ type CanonicalConfig struct {
 	// re-scan audio sessions every this many seconds (0 = off)
 	SessionRefreshInterval int
 
+	// how sliders that follow a category pick up new apps
+	Automations Automations
+
 	logger             *zap.SugaredLogger
 	notifier           Notifier
 	stopWatcherChannel chan bool
@@ -61,6 +64,7 @@ const (
 	configKeyNoiseReductionLevel = "noise_reduction"
 	configKeyAutoReconnect       = "auto_reconnect"
 	configKeySessionRefresh      = "session_refresh_interval"
+	configKeyAutomations         = "automations"
 
 	defaultCOMPort  = "COM4"
 	defaultBaudRate = 9600
@@ -249,6 +253,8 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.InvertSliders = cc.userConfig.GetBool(configKeyInvertSliders)
 	cc.NoiseReductionLevel = cc.userConfig.GetString(configKeyNoiseReductionLevel)
 	cc.AutoReconnect = cc.userConfig.GetBool(configKeyAutoReconnect)
+
+	cc.Automations = automationsFromMap(cc.userConfig.GetStringMapString(configKeyAutomations))
 
 	cc.SessionRefreshInterval = cc.userConfig.GetInt(configKeySessionRefresh)
 	if cc.SessionRefreshInterval < 0 {

@@ -27,6 +27,15 @@ var allCategories = []CategoryInfo{
 	{categoryBrowsers, "Browsers", "browser"},
 }
 
+func categoryInfo(id string) CategoryInfo {
+	for _, c := range allCategories {
+		if c.ID == id {
+			return c
+		}
+	}
+	return CategoryInfo{ID: id, Label: id, One: "app"}
+}
+
 func isCategory(name string) bool {
 	for _, c := range allCategories {
 		if c.ID == name {

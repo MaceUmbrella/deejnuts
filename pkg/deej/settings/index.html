@@ -22,6 +22,8 @@
 </header>
 
 <main id="app" hidden>
+  <div id="pending" class="pending" hidden></div>
+
   <section class="card">
     <div class="card-head">
       <div>
@@ -34,6 +36,44 @@
       </div>
     </div>
     <div id="sliders" class="sliders"></div>
+  </section>
+
+  <section class="card" id="automationsCard">
+    <div class="card-head">
+      <div>
+        <h2>Automations</h2>
+        <p class="muted">What happens when deej finds a new app for a slider that follows a category.</p>
+      </div>
+    </div>
+    <div id="automationRows" class="automation-rows"></div>
+    <label class="toggle">
+      <input type="checkbox" id="notifyNewApps">
+      <span class="switch"></span>
+      <span><strong>Notify me when an app joins a slider</strong><span class="muted small block">A Windows notification names the app and the slider.</span></span>
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="suggestSimilar">
+      <span class="switch"></span>
+      <span><strong>Suggest pairing similar apps</strong><span class="muted small block">For example, offer to add all music players when you put Spotify on a slider.</span></span>
+    </label>
+    <div id="remembered" class="remembered"></div>
+
+    <h3 class="subhead">Volume</h3>
+    <label class="toggle">
+      <input type="checkbox" id="matchNewApps">
+      <span class="switch"></span>
+      <span><strong>Match new apps to their slider</strong><span class="muted small block">When an app opens, set its volume to where its slider actually is.</span></span>
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="smoothVolume">
+      <span class="switch"></span>
+      <span><strong>Smooth volume when the board reconnects</strong><span class="muted small block">Raises volume gradually instead of jumping, so a slider at 100% can't blast you.</span></span>
+    </label>
+    <label class="toggle">
+      <input type="checkbox" id="volumeOverlay">
+      <span class="switch"></span>
+      <span><strong>Show volume on screen</strong><span class="muted small block">A small popup at the bottom of the screen while you move a slider.</span></span>
+    </label>
   </section>
 
   <div class="two-col">

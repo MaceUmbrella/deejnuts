@@ -21,6 +21,8 @@ const CATEGORY_TEXT = {
 for (const [id, t] of Object.entries(CATEGORY_TEXT)) SPECIAL_LABELS["deej." + id] = `${t.icon} ${t.all}`;
 
 let categoryMatches = {};   // category -> running apps it controls right now
+let pending = [];           // new apps waiting for a yes (automation "ask")
+let choices = { approved: {}, ignored: {} };
 let classified = {};        // app name (lowercase) -> category, from the server
 
 let state = null;      // last state from the server
@@ -121,6 +123,7 @@ function setSliderCategory(idx, category) {
   });
   if (category) draft.config.sliders[idx].unshift("deej." + category);
   renderSliders();
+  renderAutomations();
   changed();
 }
 
@@ -140,7 +143,7 @@ async function classifyTargets() {
 
 // "spotify.exe is a music app, pair other music players with this slider?"
 function suggestionFor(idx) {
-  if (sliderCategory(idx)) return null;
+  if (!draft.config.automations.suggestSimilar || sliderCategory(idx)) return null;
   for (const t of draft.config.sliders[idx]) {
     const c = classified[t.toLowerCase()];
     if (c && CATEGORY_TEXT[c] && categorySlider(c) < 0) return { target: t, category: c };
@@ -244,11 +247,106 @@ function paintMatches() {
     if (!box) return;
     const category = sliderCategory(idx);
     const apps = categoryMatches[category] || [];
-    box.textContent = apps.length
-      ? `Controlling now: ${apps.join(", ")}`
-      : `No ${CATEGORY_TEXT[category].one} running. New ones join this slider when they start.`;
+    const mode = draft.config.automations.modes[category] || "auto";
+    const join = {
+      auto: "New ones join this slider when they start.",
+      ask: "deej asks before adding new ones.",
+      off: "New ones aren't added.",
+    }[mode];
+
+    if (!apps.length) {
+      box.replaceChildren(`No ${CATEGORY_TEXT[category].one} on this slider right now. ${join}`);
+      return;
+    }
+
+    box.replaceChildren(el("span", {}, "Controlling now:"),
+      el("div", { class: "chips" }, apps.map((a) => el("span", { class: "chip", title: a },
+        el("span", {}, a),
+        el("button", {
+          "aria-label": `Keep ${a} off this slider`,
+          title: `Not a ${CATEGORY_TEXT[category].one}? Keep it off this slider`,
+          onclick: () => choose(a, category, "ignore"),
+        }, "✕")))));
   });
 }
+
+async function choose(app, category, action) {
+  try {
+    await api("/api/choice", { method: "POST", body: JSON.stringify({ app, category, action }) });
+    const done = {
+      add: `Added ${app}.`,
+      ignore: `${app} will stay off that slider.`,
+      reset: `Forgot your choice for ${app}.`,
+    }[action];
+    toast(done);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+// the "GeForce style" prompt: new apps found while a category is set to "Ask me"
+function renderPending() {
+  const box = $("pending");
+  const items = pending.filter((p) => !(p.app in choices.approved) && !(p.app in choices.ignored));
+  box.hidden = !items.length;
+  box.replaceChildren(...items.map((p) => {
+    const t = CATEGORY_TEXT[p.category];
+    return el("div", { class: "pending-item" },
+      el("span", {}, `${t.icon} New ${t.one} found: `, el("strong", {}, p.app), `. Add it to Slider ${p.slider + 1}?`),
+      el("div", { class: "actions" },
+        el("button", { class: "btn ghost", onclick: () => choose(p.app, p.category, "ignore") }, "Not this one"),
+        el("button", { class: "btn primary", onclick: () => choose(p.app, p.category, "add") }, "Add to slider")));
+  }));
+}
+
+function renderAutomations() {
+  const a = draft.config.automations;
+
+  $("automationRows").replaceChildren(...Object.entries(CATEGORY_TEXT).map(([id, t]) => {
+    const slider = categorySlider(id);
+    const current = a.modes[id] || "auto";
+
+    const seg = el("div", { class: "segmented", role: "radiogroup", "aria-label": `New ${t.one}s` },
+      ...["auto", "ask", "off"].map((mode) => el("button", {
+        role: "radio",
+        "aria-checked": String(current === mode),
+        onclick: () => { a.modes[id] = mode; renderAutomations(); paintMatches(); changed(); },
+      }, MODE_TEXT[mode])));
+
+    const where = slider >= 0
+      ? `Slider ${slider + 1} follows ${t.all.toLowerCase()}.`
+      : `No slider follows ${t.all.toLowerCase()} yet. Pick it in a slider's dropdown.`;
+
+    return el("div", { class: "automation-row" },
+      el("span", {}, el("strong", {}, `${t.icon} New ${t.one}s`), el("span", { class: "muted small block" }, where)),
+      seg);
+  }));
+
+  $("notifyNewApps").checked = a.notifyNewApps;
+  $("suggestSimilar").checked = a.suggestSimilar;
+  $("matchNewApps").checked = a.matchNewApps;
+  $("smoothVolume").checked = a.smoothVolume;
+  $("volumeOverlay").checked = a.volumeOverlay;
+  renderRemembered();
+}
+
+function renderRemembered() {
+  const list = (map, label, title) => {
+    const names = Object.keys(map).sort();
+    if (!names.length) return null;
+    return el("div", {},
+      el("span", { class: "muted small" }, label),
+      el("div", { class: "chips" }, names.map((n) => el("span", { class: "chip", title },
+        el("span", {}, `${CATEGORY_TEXT[map[n]] ? CATEGORY_TEXT[map[n]].icon + " " : ""}${n}`),
+        el("button", { "aria-label": `Forget your choice for ${n}`, onclick: () => choose(n, map[n], "reset") }, "✕")))));
+  };
+
+  $("remembered").replaceChildren(...[
+    list(choices.approved, "Apps you added:", "Remove to forget this choice"),
+    list(choices.ignored, "Apps you keep off category sliders:", "Remove to let it join again"),
+  ].filter(Boolean));
+}
+
 
 function renderStatus(serial) {
   const box = $("status");
@@ -319,6 +417,7 @@ function renderGeneral() {
 
 function renderAll() {
   renderSliders();
+  renderAutomations();
   renderPorts();
   renderGeneral();
   changed();
@@ -515,8 +614,14 @@ function useBoard(r) {
 
 // ---------- load / save ----------
 
+const MODE_TEXT = { auto: "Automatically", ask: "Ask me", off: "Off" };
+
 async function loadState() {
   state = await api("/api/state");
+  if (!state.config.automations || !state.config.automations.modes) {
+    state.config.automations = { modes: {}, notifyNewApps: true, suggestSimilar: true,
+      matchNewApps: true, smoothVolume: true, volumeOverlay: true };
+  }
   saved = { config: clone(state.config), autostart: state.autostart };
   draft = clone(saved);
   lastValues = state.serial.values || [];
@@ -565,6 +670,13 @@ async function pollLive() {
   try {
     const serial = await api("/api/live");
     state.serial = serial;
+    const nextChoices = { approved: serial.approved || {}, ignored: serial.ignored || {} };
+    if (JSON.stringify(nextChoices) !== JSON.stringify(choices) || JSON.stringify(serial.pending || []) !== JSON.stringify(pending)) {
+      choices = nextChoices;
+      pending = serial.pending || [];
+      renderPending();
+      renderRemembered();
+    }
     const matches = JSON.stringify(serial.categoryMatches || {});
     if (matches !== JSON.stringify(categoryMatches)) {
       categoryMatches = serial.categoryMatches || {};
@@ -618,6 +730,12 @@ function wire() {
     try { await api("/api/rescan", { method: "POST" }); toast("Audio sessions re-scanned."); }
     catch (e) { toast(e.message, true); }
   };
+
+  $("notifyNewApps").onchange = (e) => { draft.config.automations.notifyNewApps = e.target.checked; changed(); };
+  $("suggestSimilar").onchange = (e) => { draft.config.automations.suggestSimilar = e.target.checked; renderSliders(); changed(); };
+  for (const id of ["matchNewApps", "smoothVolume", "volumeOverlay"]) {
+    $(id).onchange = (e) => { draft.config.automations[id] = e.target.checked; changed(); };
+  }
 
   $("save").onclick = save;
   $("revert").onclick = () => { draft = clone(saved); renderAll(); };

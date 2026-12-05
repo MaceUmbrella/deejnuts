@@ -82,6 +82,9 @@ This fork adds a settings window, so you don't have to edit `config.yaml` by han
 
 - **Categories:** set a slider to *All games*, *All music players*, *All voice chat apps* or *All browsers*, and it controls every running app of that kind. A newly started game joins your games slider by itself, and deej shows a notification when it does. Games are recognized by where they're installed (Steam, Epic, GOG, Xbox, EA, Ubisoft, Riot, Battle.net and `Games` folders), by Unreal Engine's `-Win64-Shipping.exe` naming, and by a list of well-known titles. If you put Spotify on a slider by hand, the window offers to pair VLC, Apple Music, iTunes and other music players with it too. An app you put on a slider by name always stays on that slider.
 
+- **Automations:** for each category, choose what happens when deej finds a new app: *Automatically* adds it, *Ask me* shows a notification and a prompt at the top of the settings window (and a "Review new apps" tray item) where you pick *Add to slider* or *Not this one*, and *Off* adds nothing new. deej remembers your answers. You can also turn off the new-app notifications and the "pair similar apps" suggestions.
+- **Volume:** *Match new apps to their slider* sets an app that just opened to where its slider physically is. *Smooth volume when the board reconnects* raises volume over about 2.5 seconds instead of jumping, so a slider left at 100% can't blast you. *Show volume on screen* pops up a small volume bar at the bottom of the screen while you move a slider (Windows).
+
 Saving writes `config.yaml` and keeps its comments, and deej applies the changes right away. The window needs the Microsoft Edge WebView2 runtime, which comes with Windows 10 and 11. Without it, the settings open in your default browser.
 
 ### Installer
@@ -95,6 +98,14 @@ com_port: auto                # find the board automatically
 auto_reconnect: true          # keep trying when the board is missing or unplugged (default true)
 session_refresh_interval: 10  # re-scan audio sessions every 10 seconds (0 = off, the default;
                               # 10 seconds is used anyway while a slider follows a category)
+
+automations:
+  games: ask                  # auto, ask or off, per category (games, music, voice, browsers)
+  notify_new_apps: true
+  suggest_similar_apps: true
+  match_new_apps_to_slider: true
+  smooth_volume_on_connect: true
+  volume_overlay: true
 
 slider_mapping:
   0: deej.games               # every game

@@ -1,6 +1,9 @@
 package deej
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/getlantern/systray"
 
 	"github.com/omriharel/deej/pkg/deej/icon"
@@ -19,6 +22,11 @@ func (d *Deej) initializeTray(onDone func()) {
 
 		openSettings := systray.AddMenuItem("Settings", "Pick apps for each slider, COM port and startup options")
 		openSettings.SetIcon(icon.EditConfig)
+
+		// shown while apps are waiting for a yes (automation mode "ask")
+		reviewApps := systray.AddMenuItem("Review new apps", "Choose whether newly found apps join their slider")
+		reviewApps.Hide()
+		go d.updateReviewMenuItem(reviewApps)
 
 		editConfig := systray.AddMenuItem("Edit config file", "Open config file with notepad")
 		editConfig.SetIcon(icon.EditConfig)
@@ -45,6 +53,11 @@ func (d *Deej) initializeTray(onDone func()) {
 					logger.Info("Quit menu item clicked, stopping")
 
 					d.signalStop()
+
+				// review apps waiting for the user's ok
+				case <-reviewApps.ClickedCh:
+					logger.Info("Review new apps menu item clicked")
+					d.OpenSettings()
 
 				// settings window
 				case <-openSettings.ClickedCh:
@@ -91,4 +104,29 @@ func (d *Deej) initializeTray(onDone func()) {
 func (d *Deej) stopTray() {
 	d.logger.Debug("Quitting tray")
 	systray.Quit()
+}
+
+// updateReviewMenuItem keeps the "Review new apps" tray item in step with apps waiting for the user
+func (d *Deej) updateReviewMenuItem(item *systray.MenuItem) {
+	shown := -1
+
+	for {
+		count := len(d.sessions.PendingApps())
+
+		if count != shown {
+			if count == 0 {
+				item.Hide()
+			} else {
+				if count == 1 {
+					item.SetTitle("Review 1 new app")
+				} else {
+					item.SetTitle(fmt.Sprintf("Review %d new apps", count))
+				}
+				item.Show()
+			}
+			shown = count
+		}
+
+		time.Sleep(2 * time.Second)
+	}
 }

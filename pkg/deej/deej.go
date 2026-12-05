@@ -164,6 +164,7 @@ func (d *Deej) run() {
 
 	d.startSettingsServer()
 	d.applyInstallerAutostart()
+	d.startVolumeOverlay()
 
 	if d.firstRun {
 		d.notifier.Notify("Welcome to deej!", "Pick your COM port and apps in the settings window.")

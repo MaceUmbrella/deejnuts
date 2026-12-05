@@ -46,6 +46,11 @@ type SerialIO struct {
 	lastAutoProbePorts string
 	lastAutoProbeAt    time.Time
 
+	// after a (re)connect, the first readings jump every slider to its position at once.
+	// until settleUntil, volume increases are ramped instead (smooth_volume_on_connect)
+	justConnected bool
+	settleUntil   time.Time
+
 	lastKnownNumSliders        int
 	currentSliderPercentValues []float32
 
@@ -129,6 +134,14 @@ func (sio *SerialIO) Start() error {
 
 	namedLogger.Infow("Connected", "conn", sio.conn)
 	sio.connected = true
+
+	sio.stateLock.Lock()
+	sio.justConnected = true
+	sio.stateLock.Unlock()
+
+	// treat the first reading after every (re)connect like the very first one: all sliders get
+	// re-applied, through the smooth ramp if it's on
+	sio.lastKnownNumSliders = 0
 	sio.configuredPort = sio.deej.config.ConnectionInfo.COMPort
 
 	// read lines or await a stop
@@ -445,6 +458,13 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 	// update our slider count, if needed - this will send slider move events for all
 	if numSliders != sio.lastKnownNumSliders {
 		logger.Infow("Detected sliders", "amount", numSliders)
+
+		sio.stateLock.Lock()
+		if sio.justConnected {
+			sio.justConnected = false
+			sio.settleUntil = time.Now().Add(2 * time.Second)
+		}
+		sio.stateLock.Unlock()
 		sio.lastKnownNumSliders = numSliders
 		sio.currentSliderPercentValues = make([]float32, numSliders)
 
@@ -504,4 +524,32 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 			}
 		}
 	}
+}
+
+// Settling reports whether the connection was just (re)established, when slider readings jump
+func (sio *SerialIO) Settling() bool {
+	sio.stateLock.Lock()
+	defer sio.stateLock.Unlock()
+	return time.Now().Before(sio.settleUntil)
+}
+
+// CurrentValues returns each slider's volume as deej applies it (normalized, inverted if set),
+// or nil when no slider data is coming in
+func (sio *SerialIO) CurrentValues() []float32 {
+	sio.stateLock.Lock()
+	defer sio.stateLock.Unlock()
+
+	if time.Since(sio.lastLineAt) > 2*time.Second {
+		return nil
+	}
+
+	values := make([]float32, len(sio.liveValues))
+	for i, v := range sio.liveValues {
+		v = util.NormalizeScalar(v)
+		if sio.deej.config.InvertSliders {
+			v = 1 - v
+		}
+		values[i] = v
+	}
+	return values
 }

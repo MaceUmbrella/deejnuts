@@ -30,6 +30,16 @@ type sessionMap struct {
 	announced     map[string]bool
 	firstScanDone bool
 
+	// the user's add/ignore answers for category apps
+	choices *appChoices
+
+	// volume ramps in progress, by session. a newer volume change cancels a ramp
+	rampLock sync.Mutex
+	rampGen  map[Session]int
+
+	// session keys seen in the previous scan, to spot newly opened apps
+	knownKeys map[string]bool
+
 	sessionFinder SessionFinder
 
 	lastSessionRefresh time.Time
@@ -78,6 +88,9 @@ func newSessionMap(deej *Deej, logger *zap.SugaredLogger, sessionFinder SessionF
 		lock:          &sync.Mutex{},
 		categories:    map[string]string{},
 		announced:     map[string]bool{},
+		choices:       loadAppChoices(),
+		rampGen:       map[Session]int{},
+		knownKeys:     map[string]bool{},
 		sessionFinder: sessionFinder,
 	}
 
@@ -134,6 +147,23 @@ func (m *sessionMap) getAndAddSessions() error {
 	m.logger.Infow("Got all audio sessions successfully", "sessionMap", m)
 
 	m.announceCategoryMatches()
+
+	// newly opened apps start at whatever volume they had last time. bring them to where their
+	// slider physically is (match_new_apps_to_slider)
+	current := map[string]bool{}
+	newKeys := map[string]bool{}
+	for _, session := range sessions {
+		key := session.Key()
+		current[key] = true
+		if !m.knownKeys[key] {
+			newKeys[key] = true
+		}
+	}
+	m.knownKeys = current
+
+	if len(newKeys) > 0 && m.deej.config.Automations.MatchNewApps {
+		go m.matchSessionsToSliders(newKeys)
+	}
 
 	return nil
 }
@@ -271,12 +301,11 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 			targetFound = true
 
 			// iterate all matching sessions and adjust the volume of each one
+			smooth := m.deej.config.Automations.SmoothVolume && m.deej.serial.Settling()
 			for _, session := range sessions {
-				if session.GetVolume() != event.PercentValue {
-					if err := session.SetVolume(event.PercentValue); err != nil {
-						m.logger.Warnw("Failed to set target session volume", "error", err)
-						adjustmentFailed = true
-					}
+				if err := m.setVolume(session, event.PercentValue, smooth); err != nil {
+					m.logger.Warnw("Failed to set target session volume", "error", err)
+					adjustmentFailed = true
 				}
 			}
 		}
@@ -375,6 +404,11 @@ func (m *sessionMap) get(key string) ([]Session, bool) {
 }
 
 func (m *sessionMap) clear() {
+	// forget ramp bookkeeping for sessions that are about to be released
+	m.rampLock.Lock()
+	m.rampGen = map[Session]int{}
+	m.rampLock.Unlock()
+
 	m.lock.Lock()
 	defer m.lock.Unlock()
 
@@ -501,23 +535,63 @@ func (m *sessionMap) explicitlyMappedTargets() map[string]bool {
 	return explicit
 }
 
-// sessionsInCategory lists the session keys of running apps in a category, leaving out
-// apps that are on a slider by name (an explicit choice always wins over a category)
-func (m *sessionMap) sessionsInCategory(category string) []string {
+// runningInCategory lists running apps of a category that could join its slider: not put on a
+// slider by name (an explicit choice always wins) and not ignored by the user
+func (m *sessionMap) runningInCategory(category string) []string {
 	explicit := m.explicitlyMappedTargets()
 
 	m.lock.Lock()
-	defer m.lock.Unlock()
-
 	keys := []string{}
 	for key := range m.m {
 		if m.categories[key] == category && !explicit[key] {
 			keys = append(keys, key)
 		}
 	}
-	sort.Strings(keys)
+	m.lock.Unlock()
 
-	return keys
+	result := []string{}
+	for _, key := range keys {
+		if !m.choices.isIgnored(key) {
+			result = append(result, key)
+		}
+	}
+	sort.Strings(result)
+
+	return result
+}
+
+// sessionsInCategory lists the apps a category slider controls right now. with automation set to
+// "auto" that's every running app of the category, otherwise only the ones the user added
+func (m *sessionMap) sessionsInCategory(category string) []string {
+	running := m.runningInCategory(category)
+	if m.deej.config.Automations.mode(category) == automationAuto {
+		return running
+	}
+
+	approved := []string{}
+	for _, key := range running {
+		if m.choices.isApproved(key) {
+			approved = append(approved, key)
+		}
+	}
+	return approved
+}
+
+// PendingApps lists running apps waiting for the user's ok, for categories set to "ask"
+func (m *sessionMap) PendingApps() []PendingApp {
+	pending := []PendingApp{}
+	for category, idx := range m.categorySliders() {
+		if m.deej.config.Automations.mode(category) != automationAsk {
+			continue
+		}
+		for _, key := range m.runningInCategory(category) {
+			if !m.choices.isApproved(key) {
+				pending = append(pending, PendingApp{App: key, Category: category, Slider: idx})
+			}
+		}
+	}
+	sort.Slice(pending, func(i, j int) bool { return pending[i].App < pending[j].App })
+	return pending
 }
 
 // CategoryMatches returns, for each category, the running apps it currently controls
@@ -545,17 +619,20 @@ func (m *sessionMap) categorySliders() map[string]int {
 	return result
 }
 
-// announceCategoryMatches lets the user know when a newly started app joins a category slider,
-// e.g. "Cyberpunk2077.exe is now on Slider 1 (Games)". the first scan after startup stays quiet
+// announceCategoryMatches tells the user about apps that just started: ones that joined a slider
+// on their own (automation "auto"), and ones waiting for a yes (automation "ask").
+// apps already running when deej starts are announced quietly, i.e. not at all
 func (m *sessionMap) announceCategoryMatches() {
-	sliders := m.categorySliders()
+	automations := m.deej.config.Automations
 
-	newOnes := []string{}
-	firstSlider := -1
-	firstCategory := ""
+	joined := []string{}
+	joinedSlider, joinedCategory := -1, ""
+	asking := []PendingApp{}
 
-	for category, idx := range sliders {
-		for _, key := range m.sessionsInCategory(category) {
+	for category, idx := range m.categorySliders() {
+		mode := automations.mode(category)
+
+		for _, key := range m.runningInCategory(category) {
 			if m.announced[key] {
 				continue
 			}
@@ -565,33 +642,47 @@ func (m *sessionMap) announceCategoryMatches() {
 				continue
 			}
 
-			newOnes = append(newOnes, key)
-			if firstSlider < 0 {
-				firstSlider, firstCategory = idx, category
+			switch {
+			case mode == automationAuto:
+				joined = append(joined, key)
+				if joinedSlider < 0 {
+					joinedSlider, joinedCategory = idx, category
+				}
+			case mode == automationAsk && !m.choices.isApproved(key):
+				asking = append(asking, PendingApp{App: key, Category: category, Slider: idx})
 			}
 		}
 	}
 
 	m.firstScanDone = true
 
-	if len(newOnes) == 0 {
-		return
-	}
+	if len(joined) > 0 {
+		m.logger.Infow("New apps joined category sliders", "apps", joined)
 
-	info := CategoryInfo{Label: firstCategory, One: "app"}
-	for _, c := range allCategories {
-		if c.ID == firstCategory {
-			info = c
+		if automations.NotifyNewApps {
+			info := categoryInfo(joinedCategory)
+			if len(joined) == 1 {
+				m.deej.notifier.Notify(fmt.Sprintf("%s is on Slider %d", joined[0], joinedSlider+1),
+					fmt.Sprintf("deej found a new %s and paired it with Slider %d (%s).", info.One, joinedSlider+1, info.Label))
+			} else {
+				m.deej.notifier.Notify(fmt.Sprintf("%d new apps paired with your sliders", len(joined)), strings.Join(joined, ", "))
+			}
 		}
 	}
 
-	m.logger.Infow("New apps joined category sliders", "apps", newOnes)
+	if len(asking) > 0 {
+		m.logger.Infow("New apps waiting for the user's ok", "apps", asking)
 
-	if len(newOnes) == 1 {
-		m.deej.notifier.Notify(fmt.Sprintf("%s is on Slider %d", newOnes[0], firstSlider+1),
-			fmt.Sprintf("deej found a new %s and paired it with Slider %d (%s).", info.One, firstSlider+1, info.Label))
-	} else {
-		m.deej.notifier.Notify(fmt.Sprintf("%d new apps paired with your sliders", len(newOnes)), strings.Join(newOnes, ", "))
+		first := asking[0]
+		info := categoryInfo(first.Category)
+		title := fmt.Sprintf("New %s found: %s", info.One, first.App)
+		if len(asking) > 1 {
+			title = fmt.Sprintf("%d new apps found", len(asking))
+		}
+
+		// toasts can't carry buttons here, so the answer happens in the tray menu or settings window
+		m.deej.notifier.Notify(title,
+			fmt.Sprintf("Add it to Slider %d (%s)? Right-click the deej tray icon and choose \"Review new apps\".", first.Slider+1, info.Label))
 	}
 }
 
@@ -608,4 +699,83 @@ func (m *sessionMap) effectiveRefreshInterval() int {
 		return 10
 	}
 	return interval
+}
+
+// setVolume sets a session's volume. with smooth on, an increase is ramped over ~2.5 seconds
+// instead of jumping, which protects ears when a reconnecting board reports a slider at 100%
+func (m *sessionMap) setVolume(session Session, target float32, smooth bool) error {
+	m.rampLock.Lock()
+	m.rampGen[session]++
+	gen := m.rampGen[session]
+	m.rampLock.Unlock()
+
+	current := session.GetVolume()
+	if current == target {
+		return nil
+	}
+
+	const rampThreshold = 0.1
+	if !smooth || target-current < rampThreshold {
+		return session.SetVolume(target)
+	}
+
+	m.logger.Debugw("Ramping volume up gently", "session", session.Key(), "from", current, "to", target)
+
+	go func() {
+		const steps = 25
+		const stepDelay = 100 * time.Millisecond
+
+		for i := 1; i <= steps; i++ {
+			time.Sleep(stepDelay)
+
+			m.rampLock.Lock()
+			cancelled := m.rampGen[session] != gen
+			m.rampLock.Unlock()
+			if cancelled {
+				return
+			}
+
+			v := current + (target-current)*float32(i)/steps
+			if err := session.SetVolume(v); err != nil {
+				return
+			}
+		}
+	}()
+
+	return nil
+}
+
+// matchSessionsToSliders sets the given (newly opened) sessions to their slider's current position
+func (m *sessionMap) matchSessionsToSliders(keys map[string]bool) {
+	values := m.deej.serial.CurrentValues()
+	if values == nil {
+		return
+	}
+
+	for sliderIdx, value := range values {
+		targets, ok := m.deej.config.SliderMapping.get(sliderIdx)
+		if !ok {
+			continue
+		}
+
+		for _, target := range targets {
+			for _, resolved := range m.resolveTarget(target) {
+				if !keys[resolved] {
+					continue
+				}
+
+				sessions, ok := m.get(resolved)
+				if !ok {
+					continue
+				}
+
+				for _, session := range sessions {
+					m.logger.Debugw("Matching new app to its slider", "session", resolved, "slider", sliderIdx, "volume", value)
+					if err := m.setVolume(session, value, false); err != nil {
+						m.logger.Debugw("Failed to match app volume", "error", err)
+					}
+				}
+			}
+		}
+	}
 }

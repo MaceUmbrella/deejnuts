@@ -245,3 +245,21 @@ select, input[type=search], input[type=text] {
 }
 .suggest .btn { justify-self: start; padding: 4px 10px; font-size: 12.5px; white-space: normal; text-align: left; }
 .config-path { word-break: break-all; }
+
+.pending { display: grid; gap: 8px; }
+.pending-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  background: var(--card); border: 1px solid var(--accent); border-radius: var(--radius);
+  box-shadow: 0 0 0 3px var(--accent-soft); padding: 12px 16px;
+}
+.pending-item .actions { display: flex; gap: 8px; }
+.automation-rows { display: grid; margin-bottom: 4px; }
+.automation-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.remembered { display: grid; gap: 6px; margin-top: 10px; }
+.remembered:empty { display: none; }
+.remembered .chips, .matches .chips { margin-top: 4px; }
+
+.subhead { margin: 18px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
