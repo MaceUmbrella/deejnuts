@@ -3,6 +3,7 @@ package deej
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,9 @@ type sessionMap struct {
 
 	m    map[string][]Session
 	lock sync.Locker
+
+	// refreshes now come from the tray, slider moves, the settings window and the auto-refresh timer
+	refreshLock sync.Mutex
 
 	sessionFinder SessionFinder
 
@@ -151,6 +155,8 @@ func (m *sessionMap) setupOnSliderMove() {
 
 // performance: explain why force == true at every such use to avoid unintended forced refresh spams
 func (m *sessionMap) refreshSessions(force bool) {
+	m.refreshLock.Lock()
+	defer m.refreshLock.Unlock()
 
 	// make sure enough time passed since the last refresh, unless force is true in which case always clear
 	if !force && m.lastSessionRefresh.Add(minTimeBetweenSessionRefreshes).After(time.Now()) {
@@ -373,4 +379,52 @@ func (m *sessionMap) String() string {
 	}
 
 	return fmt.Sprintf("<%d audio sessions>", sessionCount)
+}
+
+// audioTargets lists the names of apps and devices that currently have audio sessions,
+// for the settings window's pickers. master, system and mic are left out
+func (m *sessionMap) audioTargets() (apps []string, devices []string) {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+
+	apps = []string{}
+	devices = []string{}
+
+	for key := range m.m {
+		switch {
+		case key == masterSessionName || key == systemSessionName || key == inputSessionName:
+		case strings.HasSuffix(key, ".exe"):
+			apps = append(apps, key)
+		case strings.Contains(key, "("):
+			// windows device sessions use the device's friendly name, e.g. "speakers (realtek audio)"
+			devices = append(devices, key)
+		default:
+			apps = append(apps, key)
+		}
+	}
+
+	sort.Strings(apps)
+	sort.Strings(devices)
+
+	return apps, devices
+}
+
+// startAutoRefresh re-scans audio sessions on the interval set in the config (0 = off)
+func (m *sessionMap) startAutoRefresh() {
+	go func() {
+		for {
+			interval := m.deej.config.SessionRefreshInterval
+			if interval <= 0 {
+				time.Sleep(5 * time.Second)
+				continue
+			}
+
+			time.Sleep(time.Duration(interval) * time.Second)
+
+			if m.deej.config.SessionRefreshInterval > 0 {
+				m.logger.Debug("Auto-refreshing audio sessions")
+				m.refreshSessions(false)
+			}
+		}
+	}()
 }

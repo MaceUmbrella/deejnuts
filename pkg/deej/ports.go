@@ -1,0 +1,290 @@
+package deej
+
+import (
+	"io"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jacobsa/go-serial/serial"
+	"go.bug.st/serial/enumerator"
+)
+
+// autoCOMPort is the special com_port value that makes deej find the board by itself
+const autoCOMPort = "auto"
+
+// how long we listen on a port while probing it. most arduino boards reset when
+// a serial connection is opened, and the bootloader can take ~1.5-2 seconds before
+// the sketch starts sending slider values again
+const portProbeDuration = 3500 * time.Millisecond
+
+// PortInfo describes a serial port present on this machine
+type PortInfo struct {
+	Name    string `json:"name"`
+	Product string `json:"product"`
+	VID     string `json:"vid"`
+	PID     string `json:"pid"`
+	IsUSB   bool   `json:"isUsb"`
+	Likely  bool   `json:"likely"` // looks like a common arduino/usb-serial chip
+}
+
+// ProbeResult is the outcome of listening on a single port for deej-formatted data
+type ProbeResult struct {
+	Port       string    `json:"port"`
+	BaudRate   int       `json:"baudRate"`
+	IsDeej     bool      `json:"isDeej"`
+	NumSliders int       `json:"numSliders"`
+	Values     []float32 `json:"values"`
+	Error      string    `json:"error,omitempty"`
+}
+
+// usb vendor ids of boards and usb-serial chips commonly used for deej builds
+var knownArduinoVIDs = map[string]bool{
+	"2341": true, // arduino
+	"2A03": true, // arduino.org
+	"1A86": true, // wch ch340/ch341
+	"0403": true, // ftdi
+	"10C4": true, // silicon labs cp210x
+	"1B4F": true, // sparkfun
+	"239A": true, // adafruit
+	"303A": true, // espressif
+	"2E8A": true, // raspberry pi (pico)
+}
+
+// ListSerialPorts returns all serial ports currently present, best candidates first
+func ListSerialPorts() ([]PortInfo, error) {
+	details, err := enumerator.GetDetailedPortsList()
+	if err != nil {
+		return nil, err
+	}
+
+	ports := make([]PortInfo, 0, len(details))
+	for _, d := range details {
+		info := PortInfo{
+			Name:    d.Name,
+			Product: strings.TrimSpace(d.Product),
+			VID:     strings.ToUpper(d.VID),
+			PID:     strings.ToUpper(d.PID),
+			IsUSB:   d.IsUSB,
+		}
+
+		product := strings.ToLower(info.Product)
+		info.Likely = knownArduinoVIDs[info.VID] ||
+			strings.Contains(product, "arduino") ||
+			strings.Contains(product, "ch340") ||
+			strings.Contains(product, "usb-serial") ||
+			strings.Contains(product, "usb serial")
+
+		ports = append(ports, info)
+	}
+
+	sort.SliceStable(ports, func(i, j int) bool {
+		if ports[i].Likely != ports[j].Likely {
+			return ports[i].Likely
+		}
+		if ports[i].IsUSB != ports[j].IsUSB {
+			return ports[i].IsUSB
+		}
+		return comPortLess(ports[i].Name, ports[j].Name)
+	})
+
+	return ports, nil
+}
+
+// sorts COM3 before COM10
+func comPortLess(a, b string) bool {
+	if len(a) != len(b) {
+		return len(a) < len(b)
+	}
+	return a < b
+}
+
+// ProbePort opens a port and listens for deej-formatted lines for up to the given duration
+func ProbePort(port string, baudRate int, duration time.Duration) ProbeResult {
+	result := ProbeResult{Port: port, BaudRate: baudRate}
+
+	conn, err := serial.Open(serial.OpenOptions{
+		PortName:              port,
+		BaudRate:              uint(baudRate),
+		DataBits:              8,
+		StopBits:              1,
+		MinimumReadSize:       0,
+		InterCharacterTimeout: 200, // makes reads return periodically even when the port is silent
+	})
+	if err != nil {
+		result.Error = describePortError(err)
+		return result
+	}
+	// close in the background: on some drivers close waits for a read that never returns
+	defer func() { go conn.Close() }()
+
+	type chunk struct {
+		data []byte
+		err  error
+	}
+
+	// read on a separate goroutine: some drivers ignore the read timeout, and a probe
+	// must never hang the caller. closing the port at the end unblocks the reader
+	chunks := make(chan chunk, 16)
+	done := make(chan struct{})
+	defer close(done)
+
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, err := conn.Read(buf)
+			if err == io.EOF {
+				// linux reports a read timeout on a silent port as EOF
+				err = nil
+			}
+
+			c := chunk{data: append([]byte(nil), buf[:n]...), err: err}
+			select {
+			case chunks <- c:
+			case <-done:
+				return
+			}
+
+			if err != nil {
+				return
+			}
+			if n == 0 {
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+	}()
+
+	timeout := time.After(duration)
+	pending := ""
+	matches := 0
+
+	for {
+		var c chunk
+		select {
+		case <-timeout:
+			result.IsDeej = matches > 0
+			return result
+		case c = <-chunks:
+		}
+
+		if c.err != nil {
+			result.Error = describePortError(c.err)
+			return result
+		}
+
+		pending += string(c.data)
+
+		for {
+			idx := strings.IndexByte(pending, '\n')
+			if idx < 0 {
+				break
+			}
+
+			line := pending[:idx+1]
+			pending = pending[idx+1:]
+
+			if values, ok := parseSliderLine(line); ok {
+				matches++
+				result.NumSliders = len(values)
+				result.Values = values
+
+				// a couple of good lines in a row is plenty of evidence
+				if matches >= 3 {
+					result.IsDeej = true
+					return result
+				}
+			}
+		}
+
+		// avoid unbounded growth when a device sends garbage without newlines
+		if len(pending) > 4096 {
+			pending = ""
+		}
+	}
+}
+
+// DetectDeejPorts probes every port in parallel and returns the results, deej boards first
+func DetectDeejPorts(baudRates []int) ([]ProbeResult, error) {
+	ports, err := ListSerialPorts()
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		results []ProbeResult
+	)
+
+	for _, p := range ports {
+		wg.Add(1)
+		go func(port string) {
+			defer wg.Done()
+
+			var last ProbeResult
+			for _, baud := range baudRates {
+				last = ProbePort(port, baud, portProbeDuration)
+
+				// a busy or missing port won't get better with a different baud rate
+				if last.IsDeej || last.Error != "" {
+					break
+				}
+			}
+
+			mu.Lock()
+			results = append(results, last)
+			mu.Unlock()
+		}(p.Name)
+	}
+
+	wg.Wait()
+
+	sort.SliceStable(results, func(i, j int) bool {
+		if results[i].IsDeej != results[j].IsDeej {
+			return results[i].IsDeej
+		}
+		return comPortLess(results[i].Port, results[j].Port)
+	})
+
+	return results, nil
+}
+
+// parseSliderLine validates and converts a raw serial line into 0..1 slider values
+func parseSliderLine(line string) ([]float32, bool) {
+	if !strings.HasSuffix(line, "\r\n") {
+		line = strings.TrimSuffix(line, "\n") + "\r\n"
+	}
+	if !expectedLinePattern.MatchString(line) {
+		return nil, false
+	}
+
+	parts := strings.Split(strings.TrimSuffix(line, "\r\n"), "|")
+	values := make([]float32, len(parts))
+	for i, part := range parts {
+		n := 0
+		for _, c := range part {
+			n = n*10 + int(c-'0')
+		}
+		if n > 1023 {
+			return nil, false
+		}
+		values[i] = float32(n) / 1023.0
+	}
+
+	return values, true
+}
+
+func describePortError(err error) string {
+	msg := err.Error()
+	lower := strings.ToLower(msg)
+
+	switch {
+	case strings.Contains(lower, "access is denied") || strings.Contains(lower, "permission") || strings.Contains(lower, "busy"):
+		return "port is in use by another program"
+	case strings.Contains(lower, "cannot find") || strings.Contains(lower, "no such file"):
+		return "port not found"
+	}
+
+	return msg
+}

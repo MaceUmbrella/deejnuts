@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"go.uber.org/zap"
 
@@ -25,10 +26,14 @@ type Deej struct {
 	config   *CanonicalConfig
 	serial   *SerialIO
 	sessions *sessionMap
+	settings *settingsServer
 
 	stopChannel chan bool
 	version     string
 	verbose     bool
+
+	openSettingsOnStart bool
+	firstRun            bool
 }
 
 // NewDeej creates a Deej instance
@@ -86,6 +91,19 @@ func NewDeej(logger *zap.SugaredLogger, verbose bool) (*Deej, error) {
 func (d *Deej) Initialize() error {
 	d.logger.Debug("Initializing")
 
+	// first run without a config file: write a starter one and open the settings window once we're up
+	firstRun := false
+	if !util.FileExists(userConfigFilepath) {
+		d.logger.Info("No config file found, creating a default one")
+		if err := d.config.Save(defaultEditableConfig()); err != nil {
+			d.logger.Warnw("Failed to create default config", "error", err)
+		} else {
+			firstRun = true
+		}
+	}
+	d.openSettingsOnStart = d.openSettingsOnStart || firstRun
+	d.firstRun = firstRun
+
 	// load the config for the first time
 	if err := d.config.Load(); err != nil {
 		d.logger.Errorw("Failed to load config during initialization", "error", err)
@@ -141,13 +159,43 @@ func (d *Deej) run() {
 	// watch the config file for changes
 	go d.config.WatchConfigFileChanges()
 
+	// re-scan audio sessions periodically if the user turned that on
+	d.sessions.startAutoRefresh()
+
+	if d.firstRun {
+		d.notifier.Notify("Welcome to deej!", "Pick your COM port and apps in the settings window.")
+	}
+	if d.openSettingsOnStart {
+		go d.OpenSettings()
+	}
+
 	// connect to the arduino for the first time
 	go func() {
 		if err := d.serial.Start(); err != nil {
 			d.logger.Warnw("Failed to start first-time serial connection", "error", err)
 
-			// If the port is busy, that's because something else is connected - notify and quit
-			if errors.Is(err, os.ErrPermission) {
+			// with auto reconnect on, stay running and keep trying. the settings window can fix the port
+			if d.config.AutoReconnect {
+				d.logger.Infow("Will keep trying to connect in the background", "comPort", d.config.ConnectionInfo.COMPort)
+
+				// the welcome toast already covers a first run
+				if errors.Is(err, os.ErrPermission) {
+					d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", d.config.ConnectionInfo.COMPort),
+						"This port is in use by another program, like another deej or a serial monitor. deej will keep trying.")
+				} else if !d.firstRun {
+					where := ""
+					if !strings.EqualFold(d.config.ConnectionInfo.COMPort, autoCOMPort) {
+						where = " on " + d.config.ConnectionInfo.COMPort
+					}
+
+					d.notifier.Notify("Waiting for your board"+where,
+						"deej will connect when it shows up. To change the port, right-click the tray icon and open Settings.")
+				}
+
+				d.serial.scheduleReconnect()
+
+				// If the port is busy, that's because something else is connected - notify and quit
+			} else if errors.Is(err, os.ErrPermission) {
 				d.logger.Warnw("Serial port seems busy, notifying user and closing",
 					"comPort", d.config.ConnectionInfo.COMPort)
 

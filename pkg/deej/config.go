@@ -27,6 +27,12 @@ type CanonicalConfig struct {
 
 	NoiseReductionLevel string
 
+	// keep retrying the serial connection when the board is missing or unplugged
+	AutoReconnect bool
+
+	// re-scan audio sessions every this many seconds (0 = off)
+	SessionRefreshInterval int
+
 	logger             *zap.SugaredLogger
 	notifier           Notifier
 	stopWatcherChannel chan bool
@@ -53,6 +59,8 @@ const (
 	configKeyCOMPort             = "com_port"
 	configKeyBaudRate            = "baud_rate"
 	configKeyNoiseReductionLevel = "noise_reduction"
+	configKeyAutoReconnect       = "auto_reconnect"
+	configKeySessionRefresh      = "session_refresh_interval"
 
 	defaultCOMPort  = "COM4"
 	defaultBaudRate = 9600
@@ -89,6 +97,8 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 	userConfig.SetDefault(configKeyInvertSliders, false)
 	userConfig.SetDefault(configKeyCOMPort, defaultCOMPort)
 	userConfig.SetDefault(configKeyBaudRate, defaultBaudRate)
+	userConfig.SetDefault(configKeyAutoReconnect, true)
+	userConfig.SetDefault(configKeySessionRefresh, 0)
 
 	internalConfig := viper.New()
 	internalConfig.SetConfigName(internalConfigName)
@@ -238,6 +248,12 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 
 	cc.InvertSliders = cc.userConfig.GetBool(configKeyInvertSliders)
 	cc.NoiseReductionLevel = cc.userConfig.GetString(configKeyNoiseReductionLevel)
+	cc.AutoReconnect = cc.userConfig.GetBool(configKeyAutoReconnect)
+
+	cc.SessionRefreshInterval = cc.userConfig.GetInt(configKeySessionRefresh)
+	if cc.SessionRefreshInterval < 0 {
+		cc.SessionRefreshInterval = 0
+	}
 
 	cc.logger.Debug("Populated config fields from vipers")
 

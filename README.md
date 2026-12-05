@@ -23,6 +23,7 @@ deej consists of a [lightweight desktop client](#features) written in Go, and an
   - [Hardware](#hardware)
     - [Schematic](#schematic)
   - [Software](#software)
+- [Settings window (this fork)](#settings-window-this-fork)
 - [Slider mapping (configuration)](#slider-mapping-configuration)
 - [Build your own!](#build-your-own)
   - [FAQ](#faq)
@@ -70,6 +71,24 @@ deej is written in Go and [distributed](https://github.com/omriharel/deej/releas
 
 - The code running on the Arduino board is a [C program](./arduino/deej-5-sliders-vanilla/deej-5-sliders-vanilla.ino) constantly writing current slider values over its serial interface
 - The PC runs a lightweight [Go client](./pkg/deej/cmd/main.go) in the background. This client reads the serial stream and adjusts app volumes according to the given configuration file
+
+## Settings window (this fork)
+
+This fork adds a settings window, so you don't have to edit `config.yaml` by hand. Right-click deej's tray icon and pick **Settings**, or start deej with `deej.exe --settings`. On a first run with no `config.yaml`, deej creates one and opens the window for you.
+
+- **Sliders:** each card shows the slider's live level, so moving a slider on your board lights up its card. Click **+ Add app** to pick from the apps that are running (apps playing audio are listed first), from the special targets (master, mic, system sounds, current app, everything else), from your audio devices, or browse for an `.exe`. You can also type a name for an app that isn't running.
+- **Connection:** pick a COM port from the list (with the device's name), or click **Find my board**. deej listens on every port for slider data and shows which one is your board and how many sliders it has. Choose **Automatic** and deej looks for the board by itself every time it starts.
+- **General:** start deej with Windows, reconnect automatically when the board is unplugged, auto refresh audio sessions on a timer, invert sliders, and noise reduction.
+
+Saving writes `config.yaml` and keeps its comments, and deej applies the changes right away. The window needs the Microsoft Edge WebView2 runtime, which comes with Windows 10 and 11. Without it, the settings open in your default browser.
+
+New `config.yaml` keys used by the window (all optional):
+
+```yaml
+com_port: auto                # find the board automatically
+auto_reconnect: true          # keep trying when the board is missing or unplugged (default true)
+session_refresh_interval: 10  # re-scan audio sessions every 10 seconds (0 = off, the default)
+```
 
 ## Slider mapping (configuration)
 

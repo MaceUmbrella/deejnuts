@@ -3,6 +3,8 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/omriharel/deej/pkg/deej"
 )
@@ -12,16 +14,26 @@ var (
 	versionTag string
 	buildType  string
 
-	verbose bool
+	verbose      bool
+	openSettings bool
 )
 
 func init() {
 	flag.BoolVar(&verbose, "verbose", false, "show verbose logs (useful for debugging serial)")
 	flag.BoolVar(&verbose, "v", false, "shorthand for --verbose")
+	flag.BoolVar(&openSettings, "settings", false, "open the settings window on startup")
 	flag.Parse()
 }
 
 func main() {
+
+	// deej reads config.yaml from the working directory. when started by windows at login
+	// (or from a shortcut without "start in"), that's not deej's folder, so move there first
+	if _, err := os.Stat("config.yaml"); err != nil {
+		if exe, err := os.Executable(); err == nil {
+			os.Chdir(filepath.Dir(exe))
+		}
+	}
 
 	// first we need a logger
 	logger, err := deej.NewLogger(buildType)
@@ -57,6 +69,10 @@ func main() {
 
 		versionString := fmt.Sprintf("Version %s-%s", buildType, identifier)
 		d.SetVersion(versionString)
+	}
+
+	if openSettings {
+		d.OpenSettingsOnStart()
 	}
 
 	// onwards, to glory

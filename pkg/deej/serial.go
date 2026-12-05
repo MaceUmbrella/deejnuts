@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jacobsa/go-serial/serial"
@@ -28,6 +30,21 @@ type SerialIO struct {
 	connected   bool
 	connOptions serial.OpenOptions
 	conn        io.ReadWriteCloser
+
+	// the com_port value this connection was made for ("auto" or a port name)
+	configuredPort string
+
+	// guards the fields below, which are read by the settings window
+	stateLock    sync.Mutex
+	paused       bool
+	reconnecting bool
+	liveValues   []float32
+	lastLineAt   time.Time
+
+	// when com_port is auto, don't keep re-probing the same set of ports (opening a port resets
+	// most arduinos, including ones that aren't deej), only when a port appears or once a minute
+	lastAutoProbePorts string
+	lastAutoProbeAt    time.Time
 
 	lastKnownNumSliders        int
 	currentSliderPercentValues []float32
@@ -82,8 +99,13 @@ func (sio *SerialIO) Start() error {
 		minimumReadSize = 1
 	}
 
+	portName, err := sio.resolvePort()
+	if err != nil {
+		return err
+	}
+
 	sio.connOptions = serial.OpenOptions{
-		PortName:        sio.deej.config.ConnectionInfo.COMPort,
+		PortName:        portName,
 		BaudRate:        uint(sio.deej.config.ConnectionInfo.BaudRate),
 		DataBits:        8,
 		StopBits:        1,
@@ -95,7 +117,6 @@ func (sio *SerialIO) Start() error {
 		"baudRate", sio.connOptions.BaudRate,
 		"minReadSize", minimumReadSize)
 
-	var err error
 	sio.conn, err = serial.Open(sio.connOptions)
 	if err != nil {
 
@@ -108,6 +129,7 @@ func (sio *SerialIO) Start() error {
 
 	namedLogger.Infow("Connected", "conn", sio.conn)
 	sio.connected = true
+	sio.configuredPort = sio.deej.config.ConnectionInfo.COMPort
 
 	// read lines or await a stop
 	go func() {
@@ -118,13 +140,180 @@ func (sio *SerialIO) Start() error {
 			select {
 			case <-sio.stopChannel:
 				sio.close(namedLogger)
-			case line := <-lineChannel:
+				return
+			case line, ok := <-lineChannel:
+				if !ok {
+					// the board went away (unplugged, reset, port closed by the os)
+					namedLogger.Warn("Serial connection lost")
+					sio.close(namedLogger)
+					sio.scheduleReconnect()
+					return
+				}
 				sio.handleLine(namedLogger, line)
 			}
 		}
 	}()
 
 	return nil
+}
+
+// resolvePort returns the port to connect to, finding the board if com_port is "auto"
+func (sio *SerialIO) resolvePort() (string, error) {
+	configured := sio.deej.config.ConnectionInfo.COMPort
+	if !strings.EqualFold(configured, autoCOMPort) {
+		return configured, nil
+	}
+
+	notFound := fmt.Errorf("no deej board found on any serial port: %w", os.ErrNotExist)
+
+	ports, err := ListSerialPorts()
+	if err != nil {
+		return "", fmt.Errorf("list serial ports: %w", err)
+	}
+
+	names := make([]string, 0, len(ports))
+	for _, p := range ports {
+		names = append(names, p.Name)
+	}
+	signature := strings.Join(names, ",")
+
+	sio.stateLock.Lock()
+	unchanged := signature == sio.lastAutoProbePorts && time.Since(sio.lastAutoProbeAt) < time.Minute
+	sio.stateLock.Unlock()
+
+	if unchanged {
+		return "", notFound
+	}
+
+	sio.logger.Debugw("com_port is auto, looking for the board", "ports", names)
+
+	results, err := DetectDeejPorts([]int{sio.deej.config.ConnectionInfo.BaudRate})
+	if err != nil {
+		return "", fmt.Errorf("detect serial ports: %w", err)
+	}
+
+	for _, result := range results {
+		if result.IsDeej {
+			sio.logger.Infow("Found deej board", "port", result.Port, "sliders", result.NumSliders)
+			return result.Port, nil
+		}
+	}
+
+	sio.stateLock.Lock()
+	sio.lastAutoProbePorts = signature
+	sio.lastAutoProbeAt = time.Now()
+	sio.stateLock.Unlock()
+
+	return "", notFound
+}
+
+// Pause disconnects and keeps deej from reconnecting until Resume is called,
+// which frees the port for detection from the settings window
+func (sio *SerialIO) Pause() {
+	sio.stateLock.Lock()
+	sio.paused = true
+	sio.stateLock.Unlock()
+
+	sio.Stop()
+
+	// give the read loop a moment to release the port
+	for i := 0; i < 20 && sio.connected; i++ {
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// Resume undoes Pause and reconnects
+func (sio *SerialIO) Resume() {
+	sio.stateLock.Lock()
+	sio.paused = false
+	sio.stateLock.Unlock()
+
+	if sio.connected {
+		return
+	}
+
+	if err := sio.Start(); err != nil {
+		sio.logger.Warnw("Failed to reconnect after resume", "error", err)
+		sio.scheduleReconnect()
+	}
+}
+
+// scheduleReconnect keeps retrying the connection in the background if auto_reconnect is on
+func (sio *SerialIO) scheduleReconnect() {
+	if !sio.deej.config.AutoReconnect {
+		return
+	}
+
+	sio.stateLock.Lock()
+	if sio.reconnecting {
+		sio.stateLock.Unlock()
+		return
+	}
+	sio.reconnecting = true
+	sio.stateLock.Unlock()
+
+	go func() {
+		defer func() {
+			sio.stateLock.Lock()
+			sio.reconnecting = false
+			sio.stateLock.Unlock()
+		}()
+
+		const retryDelay = 3 * time.Second
+
+		for {
+			time.Sleep(retryDelay)
+
+			sio.stateLock.Lock()
+			paused := sio.paused
+			sio.stateLock.Unlock()
+
+			if paused || sio.connected || !sio.deej.config.AutoReconnect {
+				return
+			}
+
+			if err := sio.Start(); err == nil {
+				sio.logger.Info("Reconnected to the board")
+				sio.deej.notifier.Notify("Reconnected!", fmt.Sprintf("deej is connected to %s again.", sio.connOptions.PortName))
+				return
+			}
+		}
+	}()
+}
+
+// SerialStatus is a snapshot of the connection, for the settings window
+type SerialStatus struct {
+	Connected      bool      `json:"connected"`
+	Port           string    `json:"port"`
+	ConfiguredPort string    `json:"configuredPort"`
+	Paused         bool      `json:"paused"`
+	Reconnecting   bool      `json:"reconnecting"`
+	Values         []float32 `json:"values"`
+	Receiving      bool      `json:"receiving"`
+}
+
+// Status returns the current connection state and the latest raw slider values
+func (sio *SerialIO) Status() SerialStatus {
+	sio.stateLock.Lock()
+	defer sio.stateLock.Unlock()
+
+	status := SerialStatus{
+		Connected:      sio.connected,
+		ConfiguredPort: sio.deej.config.ConnectionInfo.COMPort,
+		Paused:         sio.paused,
+		Reconnecting:   sio.reconnecting,
+		Receiving:      time.Since(sio.lastLineAt) < 2*time.Second,
+	}
+
+	if sio.connected {
+		status.Port = sio.connOptions.PortName
+	}
+
+	if status.Receiving {
+		status.Values = append([]float32(nil), sio.liveValues...)
+	}
+
+	return status
 }
 
 // Stop signals us to shut down our serial connection, if one is active
@@ -167,7 +356,7 @@ func (sio *SerialIO) setupOnConfigReload() {
 				}()
 
 				// if connection params have changed, attempt to stop and start the connection
-				if sio.deej.config.ConnectionInfo.COMPort != sio.connOptions.PortName ||
+				if sio.deej.config.ConnectionInfo.COMPort != sio.configuredPort ||
 					uint(sio.deej.config.ConnectionInfo.BaudRate) != sio.connOptions.BaudRate {
 
 					sio.logger.Info("Detected change in connection parameters, attempting to renew connection")
@@ -178,6 +367,7 @@ func (sio *SerialIO) setupOnConfigReload() {
 
 					if err := sio.Start(); err != nil {
 						sio.logger.Warnw("Failed to renew connection after parameter change", "error", err)
+						sio.scheduleReconnect()
 					} else {
 						sio.logger.Debug("Renewed connection successfully")
 					}
@@ -202,6 +392,8 @@ func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader) c
 	ch := make(chan string)
 
 	go func() {
+		defer close(ch)
+
 		for {
 			line, err := reader.ReadString('\n')
 			if err != nil {
@@ -240,6 +432,14 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 
 	// split on pipe (|), this gives a slice of numerical strings between "0" and "1023"
 	splitLine := strings.Split(line, "|")
+
+	// keep the latest raw values around for the settings window's live preview
+	if values, ok := parseSliderLine(line + "\r\n"); ok {
+		sio.stateLock.Lock()
+		sio.liveValues = values
+		sio.lastLineAt = time.Now()
+		sio.stateLock.Unlock()
+	}
 	numSliders := len(splitLine)
 
 	// update our slider count, if needed - this will send slider move events for all

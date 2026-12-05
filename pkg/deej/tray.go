@@ -17,7 +17,10 @@ func (d *Deej) initializeTray(onDone func()) {
 		systray.SetTitle("deej")
 		systray.SetTooltip("deej")
 
-		editConfig := systray.AddMenuItem("Edit configuration", "Open config file with notepad")
+		openSettings := systray.AddMenuItem("Settings", "Pick apps for each slider, COM port and startup options")
+		openSettings.SetIcon(icon.EditConfig)
+
+		editConfig := systray.AddMenuItem("Edit config file", "Open config file with notepad")
 		editConfig.SetIcon(icon.EditConfig)
 
 		refreshSessions := systray.AddMenuItem("Re-scan audio sessions", "Manually refresh audio sessions if something's stuck")
@@ -42,6 +45,11 @@ func (d *Deej) initializeTray(onDone func()) {
 					logger.Info("Quit menu item clicked, stopping")
 
 					d.signalStop()
+
+				// settings window
+				case <-openSettings.ClickedCh:
+					logger.Info("Settings menu item clicked")
+					d.OpenSettings()
 
 				// edit config
 				case <-editConfig.ClickedCh:
