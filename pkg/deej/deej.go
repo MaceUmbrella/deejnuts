@@ -162,6 +162,9 @@ func (d *Deej) run() {
 	// re-scan audio sessions periodically if the user turned that on
 	d.sessions.startAutoRefresh()
 
+	d.startSettingsServer()
+	d.applyInstallerAutostart()
+
 	if d.firstRun {
 		d.notifier.Notify("Welcome to deej!", "Pick your COM port and apps in the settings window.")
 	}
@@ -237,6 +240,8 @@ func (d *Deej) signalStop() {
 
 func (d *Deej) stop() error {
 	d.logger.Info("Stopping")
+
+	removeInstanceFile()
 
 	d.config.StopWatchingConfigFile()
 	d.serial.Stop()

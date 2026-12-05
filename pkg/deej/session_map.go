@@ -23,6 +23,13 @@ type sessionMap struct {
 	// refreshes now come from the tray, slider moves, the settings window and the auto-refresh timer
 	refreshLock sync.Mutex
 
+	// category of each app session by key (games, music...), guarded by lock
+	categories map[string]string
+
+	// apps we already told the user about joining a category slider, so each is announced once
+	announced     map[string]bool
+	firstScanDone bool
+
 	sessionFinder SessionFinder
 
 	lastSessionRefresh time.Time
@@ -69,6 +76,8 @@ func newSessionMap(deej *Deej, logger *zap.SugaredLogger, sessionFinder SessionF
 		logger:        logger,
 		m:             make(map[string][]Session),
 		lock:          &sync.Mutex{},
+		categories:    map[string]string{},
+		announced:     map[string]bool{},
 		sessionFinder: sessionFinder,
 	}
 
@@ -114,6 +123,7 @@ func (m *sessionMap) getAndAddSessions() error {
 
 	for _, session := range sessions {
 		m.add(session)
+		m.classifySession(session)
 
 		if !m.sessionMapped(session) {
 			m.logger.Debugw("Tracking unmapped session", "session", session)
@@ -122,6 +132,8 @@ func (m *sessionMap) getAndAddSessions() error {
 	}
 
 	m.logger.Infow("Got all audio sessions successfully", "sessionMap", m)
+
+	m.announceCategoryMatches()
 
 	return nil
 }
@@ -189,10 +201,17 @@ func (m *sessionMap) sessionMapped(session Session) bool {
 	}
 
 	matchFound := false
+	category := m.categoryOf(session.Key())
 
 	// look through the actual mappings
 	m.deej.config.SliderMapping.iterate(func(sliderIdx int, targets []string) {
 		for _, target := range targets {
+
+			// a slider following this session's category counts as a mapping
+			if category != "" && strings.EqualFold(target, specialTargetTransformPrefix+category) {
+				matchFound = true
+				return
+			}
 
 			// ignore special transforms
 			if m.targetHasSpecialTransform(target) {
@@ -316,6 +335,10 @@ func (m *sessionMap) applyTargetTransform(specialTargetName string) []string {
 		// remove dupes
 		return funk.UniqString(currentWindowProcessNames)
 
+	// every running app of a category (deej.games, deej.music...) that isn't on a slider by name
+	case categoryGames, categoryMusic, categoryVoice, categoryBrowsers:
+		return m.sessionsInCategory(specialTargetName)
+
 	// get currently unmapped sessions
 	case specialTargetAllUnmapped:
 		targetKeys := make([]string, len(m.unmappedSessions))
@@ -413,7 +436,7 @@ func (m *sessionMap) audioTargets() (apps []string, devices []string) {
 func (m *sessionMap) startAutoRefresh() {
 	go func() {
 		for {
-			interval := m.deej.config.SessionRefreshInterval
+			interval := m.effectiveRefreshInterval()
 			if interval <= 0 {
 				time.Sleep(5 * time.Second)
 				continue
@@ -421,10 +444,168 @@ func (m *sessionMap) startAutoRefresh() {
 
 			time.Sleep(time.Duration(interval) * time.Second)
 
-			if m.deej.config.SessionRefreshInterval > 0 {
+			if m.effectiveRefreshInterval() > 0 {
 				m.logger.Debug("Auto-refreshing audio sessions")
 				m.refreshSessions(false)
 			}
 		}
 	}()
+}
+
+func (m *sessionMap) classifySession(session Session) {
+	key := session.Key()
+	if key == masterSessionName || key == systemSessionName || key == inputSessionName ||
+		deviceSessionKeyPattern.MatchString(key) {
+		return
+	}
+
+	m.lock.Lock()
+	_, known := m.categories[key]
+	m.lock.Unlock()
+	if known {
+		return
+	}
+
+	path := ""
+	if pather, ok := session.(processPather); ok {
+		path = pather.ProcessPath()
+	}
+
+	category := classifyApp(key, path)
+
+	m.lock.Lock()
+	m.categories[key] = category
+	m.lock.Unlock()
+
+	if category != "" {
+		m.logger.Debugw("Classified app", "app", key, "category", category, "path", path)
+	}
+}
+
+func (m *sessionMap) categoryOf(key string) string {
+	m.lock.Lock()
+	defer m.lock.Unlock()
+	return m.categories[key]
+}
+
+// explicitlyMappedTargets returns the lowercase names of apps that are put on a slider by name
+func (m *sessionMap) explicitlyMappedTargets() map[string]bool {
+	explicit := map[string]bool{}
+	m.deej.config.SliderMapping.iterate(func(_ int, targets []string) {
+		for _, t := range targets {
+			if !m.targetHasSpecialTransform(t) {
+				explicit[strings.ToLower(t)] = true
+			}
+		}
+	})
+	return explicit
+}
+
+// sessionsInCategory lists the session keys of running apps in a category, leaving out
+// apps that are on a slider by name (an explicit choice always wins over a category)
+func (m *sessionMap) sessionsInCategory(category string) []string {
+	explicit := m.explicitlyMappedTargets()
+
+	m.lock.Lock()
+	defer m.lock.Unlock()
+
+	keys := []string{}
+	for key := range m.m {
+		if m.categories[key] == category && !explicit[key] {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+
+	return keys
+}
+
+// CategoryMatches returns, for each category, the running apps it currently controls
+func (m *sessionMap) CategoryMatches() map[string][]string {
+	result := map[string][]string{}
+	for _, c := range allCategories {
+		result[c.ID] = m.sessionsInCategory(c.ID)
+	}
+	return result
+}
+
+// categorySliders maps each category that's on a slider to that slider's index
+func (m *sessionMap) categorySliders() map[string]int {
+	result := map[string]int{}
+	m.deej.config.SliderMapping.iterate(func(idx int, targets []string) {
+		for _, t := range targets {
+			name := strings.TrimPrefix(strings.ToLower(t), specialTargetTransformPrefix)
+			if m.targetHasSpecialTransform(strings.ToLower(t)) && isCategory(name) {
+				if existing, ok := result[name]; !ok || idx < existing {
+					result[name] = idx
+				}
+			}
+		}
+	})
+	return result
+}
+
+// announceCategoryMatches lets the user know when a newly started app joins a category slider,
+// e.g. "Cyberpunk2077.exe is now on Slider 1 (Games)". the first scan after startup stays quiet
+func (m *sessionMap) announceCategoryMatches() {
+	sliders := m.categorySliders()
+
+	newOnes := []string{}
+	firstSlider := -1
+	firstCategory := ""
+
+	for category, idx := range sliders {
+		for _, key := range m.sessionsInCategory(category) {
+			if m.announced[key] {
+				continue
+			}
+			m.announced[key] = true
+
+			if !m.firstScanDone {
+				continue
+			}
+
+			newOnes = append(newOnes, key)
+			if firstSlider < 0 {
+				firstSlider, firstCategory = idx, category
+			}
+		}
+	}
+
+	m.firstScanDone = true
+
+	if len(newOnes) == 0 {
+		return
+	}
+
+	info := CategoryInfo{Label: firstCategory, One: "app"}
+	for _, c := range allCategories {
+		if c.ID == firstCategory {
+			info = c
+		}
+	}
+
+	m.logger.Infow("New apps joined category sliders", "apps", newOnes)
+
+	if len(newOnes) == 1 {
+		m.deej.notifier.Notify(fmt.Sprintf("%s is on Slider %d", newOnes[0], firstSlider+1),
+			fmt.Sprintf("deej found a new %s and paired it with Slider %d (%s).", info.One, firstSlider+1, info.Label))
+	} else {
+		m.deej.notifier.Notify(fmt.Sprintf("%d new apps paired with your sliders", len(newOnes)), strings.Join(newOnes, ", "))
+	}
+}
+
+// usesCategories reports whether any slider follows a category
+func (m *sessionMap) usesCategories() bool {
+	return len(m.categorySliders()) > 0
+}
+
+// sliders that follow a category need new apps picked up without a slider move,
+// so they get a 10 second refresh even when auto refresh is off
+func (m *sessionMap) effectiveRefreshInterval() int {
+	interval := m.deej.config.SessionRefreshInterval
+	if interval <= 0 && m.usesCategories() {
+		return 10
+	}
+	return interval
 }

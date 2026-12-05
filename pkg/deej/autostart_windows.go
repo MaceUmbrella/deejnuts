@@ -2,8 +2,6 @@ package deej
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
@@ -61,15 +59,4 @@ func SetAutostart(enabled bool) error {
 
 	// deej changes into its own folder on startup, so no working directory is needed here
 	return key.SetStringValue(autostartRegistryName, `"`+exe+`"`)
-}
-
-func executablePath() (string, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return "", fmt.Errorf("find deej's path: %w", err)
-	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	return exe, nil
 }

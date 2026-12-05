@@ -11,6 +11,18 @@ const SPECIALS = [
 ];
 const SPECIAL_LABELS = Object.fromEntries(SPECIALS.map((s) => [s.value, s.label]));
 
+// slider categories: a "deej.<id>" target makes the slider follow every app of that kind
+const CATEGORY_TEXT = {
+  games: { all: "All games", one: "game", icon: "🎮" },
+  music: { all: "All music players", one: "music app", icon: "🎵" },
+  voice: { all: "All voice chat apps", one: "voice chat app", icon: "🎧" },
+  browsers: { all: "All browsers", one: "browser", icon: "🌐" },
+};
+for (const [id, t] of Object.entries(CATEGORY_TEXT)) SPECIAL_LABELS["deej." + id] = `${t.icon} ${t.all}`;
+
+let categoryMatches = {};   // category -> running apps it controls right now
+let classified = {};        // app name (lowercase) -> category, from the server
+
 let state = null;      // last state from the server
 let saved = null;      // config + autostart as last saved, for dirty checks
 let draft = null;      // what the user is editing
@@ -19,6 +31,7 @@ let ports = [];
 let pickerSlider = -1;
 let pickerTimer = null;
 let lastValues = [];
+let classifyPending = false;
 let moveTimers = {};
 
 const $ = (id) => document.getElementById(id);
@@ -81,6 +94,60 @@ function sliderOf(target) {
   return draft.config.sliders.findIndex((list) => list.some((t) => sameTarget(t, target)));
 }
 
+function categoryOfTarget(t) {
+  const lower = t.toLowerCase();
+  return lower.startsWith("deej.") && CATEGORY_TEXT[lower.slice(5)] ? lower.slice(5) : "";
+}
+
+function sliderCategory(idx) {
+  for (const t of draft.config.sliders[idx]) {
+    const c = categoryOfTarget(t);
+    if (c) return c;
+  }
+  return "";
+}
+
+function categorySlider(category) {
+  return draft.config.sliders.findIndex((list) => list.some((t) => categoryOfTarget(t) === category));
+}
+
+function setSliderCategory(idx, category) {
+  // a category belongs to one slider, and a slider follows one category
+  draft.config.sliders.forEach((list, i) => {
+    for (let k = list.length - 1; k >= 0; k--) {
+      const c = categoryOfTarget(list[k]);
+      if (c && (i === idx || c === category)) list.splice(k, 1);
+    }
+  });
+  if (category) draft.config.sliders[idx].unshift("deej." + category);
+  renderSliders();
+  changed();
+}
+
+// ask the server what kind of app each named target is, for the pairing suggestions
+async function classifyTargets() {
+  const names = [...new Set(draft.config.sliders.flat().filter((t) => !t.toLowerCase().startsWith("deej.")
+    && !SPECIAL_LABELS[t.toLowerCase()] && !(t.toLowerCase() in classified)))];
+  if (!names.length || classifyPending) return;
+  classifyPending = true;
+  try {
+    const result = await api("/api/classify", { method: "POST", body: JSON.stringify(names) });
+    for (const [k, v] of Object.entries(result)) classified[k.toLowerCase()] = v;
+    renderSliders();
+  } catch (e) { /* suggestions are optional */ }
+  finally { classifyPending = false; }
+}
+
+// "spotify.exe is a music app, pair other music players with this slider?"
+function suggestionFor(idx) {
+  if (sliderCategory(idx)) return null;
+  for (const t of draft.config.sliders[idx]) {
+    const c = classified[t.toLowerCase()];
+    if (c && CATEGORY_TEXT[c] && categorySlider(c) < 0) return { target: t, category: c };
+  }
+  return null;
+}
+
 function isDirty() {
   const trim = (cfg) => {
     const c = clone(cfg);
@@ -103,11 +170,26 @@ function renderSliders() {
   wrap.replaceChildren();
 
   draft.config.sliders.forEach((targets, idx) => {
-    const chips = targets.length
-      ? targets.map((t) => el("span", { class: "chip" + (SPECIAL_LABELS[t.toLowerCase()] ? " special" : ""), title: t },
+    // the mode dropdown already shows a category target, so it gets no chip
+    const shown = targets.filter((t) => !categoryOfTarget(t));
+    const chips = shown.length
+      ? shown.map((t) => el("span", { class: "chip" + (SPECIAL_LABELS[t.toLowerCase()] ? " special" : ""), title: t },
           el("span", {}, targetLabel(t)),
           el("button", { "aria-label": `Remove ${t}`, onclick: () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); } }, "✕")))
-      : [el("span", { class: "empty" }, "Nothing assigned")];
+      : sliderCategory(idx) ? [] : [el("span", { class: "empty" }, "Nothing assigned")];
+
+    const category = sliderCategory(idx);
+    const mode = el("select", { class: "mode", "aria-label": `What Slider ${idx + 1} controls`,
+      onchange: (e) => setSliderCategory(idx, e.target.value) },
+      el("option", { value: "" }, "Apps I pick"),
+      ...Object.entries(CATEGORY_TEXT).map(([id, t]) => {
+        const other = categorySlider(id);
+        const note = other >= 0 && other !== idx ? ` (on Slider ${other + 1})` : "";
+        return el("option", { value: id }, `${t.icon} ${t.all}${note}`);
+      }));
+    mode.value = category;
+
+    const suggestion = suggestionFor(idx);
 
     wrap.append(el("div", { class: "slider", id: `slider-${idx}` },
       el("div", { class: "slider-head" },
@@ -116,9 +198,18 @@ function renderSliders() {
       el("div", { class: "level-row" },
         el("div", { class: "level" }, el("div", { id: `level-${idx}` })),
         el("span", { class: "pct", id: `pct-${idx}` }, "–")),
-      el("div", { class: "chips" }, chips),
+      mode,
+      chips.length ? el("div", { class: "chips" }, chips) : null,
+      category ? el("div", { class: "matches small muted", id: `matches-${idx}` }) : null,
+      el("div", { class: "spacer" }),
+      suggestion ? el("div", { class: "suggest small" },
+        el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Pair other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} with this slider too?`),
+        el("button", { class: "btn", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
       el("button", { class: "btn ghost add-target", onclick: () => openPicker(idx) }, "+ Add app")));
   });
+
+  paintMatches();
+  classifyTargets();
 
   $("removeSlider").disabled = draft.config.sliders.length <= 1;
   paintLevels(lastValues);
@@ -144,6 +235,18 @@ function paintLevels(values) {
       clearTimeout(moveTimers[idx]);
       moveTimers[idx] = setTimeout(() => card.classList.remove("moving"), 700);
     }
+  });
+}
+
+function paintMatches() {
+  draft.config.sliders.forEach((_, idx) => {
+    const box = $(`matches-${idx}`);
+    if (!box) return;
+    const category = sliderCategory(idx);
+    const apps = categoryMatches[category] || [];
+    box.textContent = apps.length
+      ? `Controlling now: ${apps.join(", ")}`
+      : `No ${CATEGORY_TEXT[category].one} running. New ones join this slider when they start.`;
   });
 }
 
@@ -257,6 +360,12 @@ async function loadProcesses(rescan) {
 }
 
 function toggleTarget(name) {
+  const cat = categoryOfTarget(name);
+  if (cat) {
+    setSliderCategory(pickerSlider, sliderCategory(pickerSlider) === cat ? "" : cat);
+    renderPicker();
+    return;
+  }
   const list = draft.config.sliders[pickerSlider];
   const i = list.findIndex((t) => sameTarget(t, name));
   if (i >= 0) {
@@ -296,6 +405,7 @@ function renderPicker() {
   const known = new Set([
     ...processes.map((p) => p.name.toLowerCase()),
     ...SPECIALS.map((s) => s.value),
+    ...Object.keys(CATEGORY_TEXT).map((id) => "deej." + id),
     ...(state.audioDevices || []),
   ]);
   const assignedElsewhere = draft.config.sliders[pickerSlider].filter((t) => !known.has(t.toLowerCase()) && match(t));
@@ -309,17 +419,22 @@ function renderPicker() {
     body.append(el("div", { class: "group-title" }, "On this slider"));
     assignedElsewhere.forEach((t) => body.append(option(t, t, "not running")));
   }
+  const cats = Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id));
+  if (cats.length) {
+    body.append(el("div", { class: "group-title" }, "Categories (new apps join automatically)"));
+    cats.forEach(([id, t]) => body.append(option("deej." + id, `${t.icon} ${t.all}`, "")));
+  }
   if (specials.length) {
     body.append(el("div", { class: "group-title" }, "Special"));
     specials.forEach((s) => body.append(option(s.value, s.label, s.hint)));
   }
   if (playing.length) {
     body.append(el("div", { class: "group-title" }, "Playing audio"));
-    playing.forEach((p) => body.append(option(p.name, p.name, "", "audio")));
+    playing.forEach((p) => body.append(option(p.name, p.name, categoryHint(p), "audio")));
   }
   if (running.length) {
     body.append(el("div", { class: "group-title" }, "Running apps"));
-    running.forEach((p) => body.append(option(p.name, p.name, "")));
+    running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p))));
   }
   if (devices.length) {
     body.append(el("div", { class: "group-title" }, "Audio devices"));
@@ -333,6 +448,11 @@ function renderPicker() {
   } else if (!body.childElementCount) {
     body.append(el("p", { class: "empty" }, "No matches."));
   }
+}
+
+function categoryHint(p) {
+  if (p.category) classified[p.name.toLowerCase()] = p.category;
+  return p.category && CATEGORY_TEXT[p.category] ? `${CATEGORY_TEXT[p.category].icon} ${CATEGORY_TEXT[p.category].one}` : "";
 }
 
 function normalizeExe(name) {
@@ -402,6 +522,7 @@ async function loadState() {
   lastValues = state.serial.values || [];
 
   $("version").textContent = state.version || "";
+  $("configDir").textContent = state.configDir || "";
   if (state.platform !== "windows") {
     $("autostartLabel").textContent = "Start deej on login";
   }
@@ -444,6 +565,11 @@ async function pollLive() {
   try {
     const serial = await api("/api/live");
     state.serial = serial;
+    const matches = JSON.stringify(serial.categoryMatches || {});
+    if (matches !== JSON.stringify(categoryMatches)) {
+      categoryMatches = serial.categoryMatches || {};
+      paintMatches();
+    }
     renderStatus(serial);
 
     const values = serial.values || [];

@@ -80,14 +80,27 @@ This fork adds a settings window, so you don't have to edit `config.yaml` by han
 - **Connection:** pick a COM port from the list (with the device's name), or click **Find my board**. deej listens on every port for slider data and shows which one is your board and how many sliders it has. Choose **Automatic** and deej looks for the board by itself every time it starts.
 - **General:** start deej with Windows, reconnect automatically when the board is unplugged, auto refresh audio sessions on a timer, invert sliders, and noise reduction.
 
+- **Categories:** set a slider to *All games*, *All music players*, *All voice chat apps* or *All browsers*, and it controls every running app of that kind. A newly started game joins your games slider by itself, and deej shows a notification when it does. Games are recognized by where they're installed (Steam, Epic, GOG, Xbox, EA, Ubisoft, Riot, Battle.net and `Games` folders), by Unreal Engine's `-Win64-Shipping.exe` naming, and by a list of well-known titles. If you put Spotify on a slider by hand, the window offers to pair VLC, Apple Music, iTunes and other music players with it too. An app you put on a slider by name always stays on that slider.
+
 Saving writes `config.yaml` and keeps its comments, and deej applies the changes right away. The window needs the Microsoft Edge WebView2 runtime, which comes with Windows 10 and 11. Without it, the settings open in your default browser.
+
+### Installer
+
+`installer/build-installer.sh` builds `deej.exe` and `build/deej-setup-<version>.exe` (needs Go and NSIS). The installer puts deej in `C:\Program Files\deej`, adds Start Menu shortcuts (deej, deej Settings, Uninstall), an entry in Apps & features, and can start deej with Windows. An installed deej keeps `config.yaml` and its logs in `%APPDATA%\deej`. A copy of deej.exe run from any other folder keeps working portably from its own folder. Launching deej while it's already running opens the settings window instead of starting a second copy.
 
 New `config.yaml` keys used by the window (all optional):
 
 ```yaml
 com_port: auto                # find the board automatically
 auto_reconnect: true          # keep trying when the board is missing or unplugged (default true)
-session_refresh_interval: 10  # re-scan audio sessions every 10 seconds (0 = off, the default)
+session_refresh_interval: 10  # re-scan audio sessions every 10 seconds (0 = off, the default;
+                              # 10 seconds is used anyway while a slider follows a category)
+
+slider_mapping:
+  0: deej.games               # every game
+  1:
+    - deej.music              # every music player...
+    - spotify.exe             # ...plus anything listed by name
 ```
 
 ## Slider mapping (configuration)

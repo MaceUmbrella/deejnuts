@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/omriharel/deej/pkg/deej"
 )
@@ -27,12 +26,14 @@ func init() {
 
 func main() {
 
-	// deej reads config.yaml from the working directory. when started by windows at login
-	// (or from a shortcut without "start in"), that's not deej's folder, so move there first
-	if _, err := os.Stat("config.yaml"); err != nil {
-		if exe, err := os.Executable(); err == nil {
-			os.Chdir(filepath.Dir(exe))
-		}
+	// deej reads config.yaml from the working directory: its own folder, or AppData when installed
+	if _, err := deej.PrepareWorkingDirectory(); err != nil {
+		fmt.Fprintln(os.Stderr, "Failed to prepare deej's folder:", err)
+	}
+
+	// already running? have that deej open its settings window instead of starting a second one
+	if deej.SignalRunningInstance() {
+		return
 	}
 
 	// first we need a logger

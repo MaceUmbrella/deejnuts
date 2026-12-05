@@ -87,6 +87,8 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/save", s.api(s.handleSave))
 	mux.HandleFunc("/api/autostart", s.api(s.handleAutostart))
 	mux.HandleFunc("/api/rescan", s.api(s.handleRescan))
+	mux.HandleFunc("/api/classify", s.api(s.handleClassify))
+	mux.HandleFunc("/api/show", s.api(s.handleShow))
 
 	go func() {
 		if err := http.Serve(listener, mux); err != nil {
@@ -131,6 +133,13 @@ type settingsState struct {
 	Version      string         `json:"version"`
 	AudioApps    []string       `json:"audioApps"`
 	AudioDevices []string       `json:"audioDevices"`
+	Categories   []CategoryInfo `json:"categories"`
+	ConfigDir    string         `json:"configDir"`
+}
+
+type liveState struct {
+	SerialStatus
+	CategoryMatches map[string][]string `json:"categoryMatches"`
 }
 
 func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
@@ -154,16 +163,50 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 		Version:      s.deej.version,
 		AudioApps:    apps,
 		AudioDevices: devices,
+		Categories:   allCategories,
+		ConfigDir:    configDir(),
 	}, nil
 }
 
 func (s *settingsServer) handleLive(r *http.Request) (interface{}, error) {
-	return s.deej.serial.Status(), nil
+	return liveState{
+		SerialStatus:    s.deej.serial.Status(),
+		CategoryMatches: s.deej.sessions.CategoryMatches(),
+	}, nil
+}
+
+// handleClassify returns the category of each given app name, for the settings window's suggestions
+func (s *settingsServer) handleClassify(r *http.Request) (interface{}, error) {
+	var names []string
+	if err := json.NewDecoder(r.Body).Decode(&names); err != nil {
+		return nil, fmt.Errorf("bad request: %w", err)
+	}
+
+	result := map[string]string{}
+	for _, name := range names {
+		category := s.deej.sessions.categoryOf(strings.ToLower(name))
+		if category == "" {
+			category = classifyApp(name, "")
+		}
+		result[name] = category
+	}
+	return result, nil
+}
+
+// handleShow is how a second launch of deej (e.g. the "deej Settings" shortcut) asks this one
+// to open its settings window
+func (s *settingsServer) handleShow(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, fmt.Errorf("use POST")
+	}
+	go s.deej.OpenSettings()
+	return map[string]bool{"ok": true}, nil
 }
 
 type processEntry struct {
 	Name     string `json:"name"`
 	HasAudio bool   `json:"hasAudio"`
+	Category string `json:"category"`
 }
 
 func (s *settingsServer) handleProcesses(r *http.Request) (interface{}, error) {
@@ -186,13 +229,23 @@ func (s *settingsServer) handleProcesses(r *http.Request) (interface{}, error) {
 	seen := map[string]bool{}
 	entries := []processEntry{}
 
-	add := func(name string) {
+	add := func(name string, pid int) {
 		lower := strings.ToLower(name)
 		if name == "" || seen[lower] || hiddenProcesses[lower] {
 			return
 		}
 		seen[lower] = true
-		entries = append(entries, processEntry{Name: name, HasAudio: withAudio[lower]})
+
+		category := s.deej.sessions.categoryOf(lower)
+		if category == "" {
+			path := ""
+			if pid > 0 {
+				path = processPathByPID(uint32(pid))
+			}
+			category = classifyApp(name, path)
+		}
+
+		entries = append(entries, processEntry{Name: name, HasAudio: withAudio[lower], Category: category})
 	}
 
 	for _, p := range procs {
@@ -200,12 +253,12 @@ func (s *settingsServer) handleProcesses(r *http.Request) (interface{}, error) {
 		if !util.Linux() && !strings.HasSuffix(strings.ToLower(name), ".exe") {
 			continue
 		}
-		add(name)
+		add(name, p.Pid())
 	}
 
 	// audio sessions whose process name we didn't see (rare, but keeps them pickable)
 	for _, a := range apps {
-		add(a)
+		add(a, 0)
 	}
 
 	sort.Slice(entries, func(i, j int) bool {

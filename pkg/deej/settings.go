@@ -5,16 +5,26 @@ import (
 	"os/exec"
 )
 
-// OpenSettings shows the settings window, starting its local server on first use
+// startSettingsServer starts the local server behind the settings window, and records it so a
+// second launch of deej can ask this one to open the window instead of starting another copy
+func (d *Deej) startSettingsServer() {
+	server, err := newSettingsServer(d)
+	if err != nil {
+		d.logger.Warnw("Failed to start settings server", "error", err)
+		return
+	}
+	d.settings = server
+
+	if err := server.writeInstanceFile(); err != nil {
+		d.logger.Warnw("Failed to write instance file", "error", err)
+	}
+}
+
+// OpenSettings shows the settings window
 func (d *Deej) OpenSettings() {
 	if d.settings == nil {
-		server, err := newSettingsServer(d)
-		if err != nil {
-			d.logger.Warnw("Failed to start settings server", "error", err)
-			d.notifier.Notify("Can't open settings", "Please check deej's logs for more details.")
-			return
-		}
-		d.settings = server
+		d.notifier.Notify("Can't open settings", "Please check deej's logs for more details.")
+		return
 	}
 
 	d.logger.Info("Opening settings window")
