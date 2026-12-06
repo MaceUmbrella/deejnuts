@@ -35,9 +35,11 @@
   --t2: 200ms;
   --t3: 300ms;
 
-  /* fader (volume slider) */
-  --knob: 0.95rem;
-  --track: 0.42rem;
+  /* fader (volume slider). the knob is a pill like the app icon: --knob along the travel,
+     --knob-long across the track */
+  --knob: 0.7rem;
+  --knob-long: 1.4rem;
+  --track: 0.55rem;
 
   /* touch mode makes invisible hit areas this much bigger on each side */
   --hit: 0px;
@@ -200,6 +202,7 @@ p { margin: 0.15rem 0 0; }
 @media (prefers-reduced-motion: reduce) { .status.wait .dot { animation: none; } }
 
 .btn {
+  position: relative;
   font: inherit; cursor: pointer; white-space: nowrap;
   border: 1px solid var(--line); background: var(--raised); color: var(--text);
   padding: 0.45rem 0.9rem; border-radius: 0.5rem;
@@ -288,7 +291,7 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
 .level > div { height: 100%; width: 0; background: var(--accent); transition: width var(--t1) linear; }
 
 /* ---------- faders ----------
-   a volume slider drawn like the app icon: a track, an accent fill and a white knob (ball) at the
+   a volume slider drawn like the app icon: a track, an accent fill and a white pill knob at the
    top of the fill. --v (0-1) is the position; it's a registered property so it can transition,
    and fill and knob move together. horizontal by default, vertical under [data-layout=vertical] */
 
@@ -297,7 +300,7 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
 .fader {
   --v: 0;
   position: relative; flex: 1; min-width: 0;
-  height: var(--knob);
+  height: var(--knob-long);
   transition: --v var(--t1) linear;
 }
 .fader-track {
@@ -311,18 +314,18 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
 }
 .fader-knob {
   position: absolute; top: 50%; left: calc(var(--v) * (100% - var(--knob)));
-  width: var(--knob); height: var(--knob); margin-top: calc(var(--knob) / -2);
-  border-radius: 50%; background: #fff;
+  width: var(--knob); height: var(--knob-long); margin-top: calc(var(--knob-long) / -2);
+  border-radius: 999px; background: #fff;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .35);
   transition: transform var(--t2) var(--ease-spring), opacity var(--t2);
 }
 .fader.none .fader-knob { opacity: 0; transform: scale(.4); }
 .fader.none .fader-fill { opacity: 0; }
 
-:root[data-layout="vertical"] .fader { height: auto; width: var(--knob); flex: 1 1 auto; min-height: 4rem; }
+:root[data-layout="vertical"] .fader { height: auto; width: var(--knob-long); flex: 1 1 auto; min-height: 4rem; }
 :root[data-layout="vertical"] .fader-track { left: 50%; right: auto; top: 0; bottom: 0; height: auto; width: var(--track); transform: translateX(-50%); }
 :root[data-layout="vertical"] .fader-fill { top: auto; right: 0; width: auto; height: calc(var(--knob) / 2 + var(--v) * (100% - var(--knob))); }
-:root[data-layout="vertical"] .fader-knob { top: auto; left: 50%; bottom: calc(var(--v) * (100% - var(--knob))); margin: 0 0 0 calc(var(--knob) / -2); }
+:root[data-layout="vertical"] .fader-knob { top: auto; left: 50%; bottom: calc(var(--v) * (100% - var(--knob))); width: var(--knob-long); height: var(--knob); margin: 0 0 0 calc(var(--knob-long) / -2); }
 
 /* a fader you can drag (on-screen test sliders) */
 .fader.input { cursor: pointer; touch-action: none; }
@@ -346,9 +349,17 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
 .slider-main { display: flex; flex-direction: column; gap: 0.6rem; flex: 1; }
 .slider-body { display: flex; flex-direction: column; gap: 0.6rem; flex: 1; min-width: 0; }
 .meter { display: flex; align-items: center; gap: 0.5rem; }
-:root[data-layout="vertical"] .slider-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.9rem; }
+/* the percent column has a fixed width, so 5% or 100% never moves the rest of the card */
+:root[data-layout="vertical"] .slider-main { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.6rem; }
 :root[data-layout="vertical"] .meter { flex-direction: column; gap: 0.35rem; min-height: 10rem; padding-top: 0.2rem; }
-:root[data-layout="vertical"] .meter .pct { width: auto; text-align: center; }
+:root[data-layout="vertical"] .meter { align-items: center; }
+:root[data-layout="vertical"] .meter .pct { width: 100%; text-align: center; }
+/* vertical: all slider cards on one row, like the board */
+:root[data-layout="vertical"] .sliders {
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(12rem, 1fr);
+  overflow-x: auto; padding-bottom: 0.4rem;
+}
+:root[data-layout="vertical"] .slider .dd { min-width: 0; }
 .slider .spacer { flex: 1; }
 .slider .add-target { align-self: flex-start; }
 .matches { font-size: 0.85rem; color: var(--muted); display: grid; gap: 0.3rem; }
@@ -718,8 +729,8 @@ input.slider-name::placeholder { color: var(--text); opacity: 1; }
 .virtual { display: grid; gap: 0.6rem; }
 .virtual-row { display: grid; grid-template-columns: minmax(5rem, 9rem) 1fr 2.6rem; gap: 0.8rem; align-items: center; font-size: 0.875rem; }
 .virtual-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:root[data-layout="vertical"] .virtual { display: flex; flex-wrap: wrap; gap: 1rem 0.5rem; }
-:root[data-layout="vertical"] .virtual-row { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; width: 5rem; }
+:root[data-layout="vertical"] .virtual { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.4rem; }
+:root[data-layout="vertical"] .virtual-row { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; width: 5rem; flex: none; }
 :root[data-layout="vertical"] .virtual-row .fader { height: 9rem; flex: none; }
 :root[data-layout="vertical"] .virtual-row .pct { order: -1; width: auto; text-align: center; }
 :root[data-layout="vertical"] .virtual-row .name { max-width: 100%; text-align: center; }
@@ -760,14 +771,14 @@ kbd {
    bigger invisible hit areas (a transparent ::before around each control), roomier rows and
    bigger knobs. what you see barely changes; what your finger can hit does */
 
-:root[data-touch] { --hit: 0.55rem; --knob: 1.35rem; --track: 0.55rem; }
+:root[data-touch] { --hit: 0.55rem; --knob: 0.95rem; --knob-long: 1.9rem; --track: 0.7rem; }
 :root[data-touch] :is(.btn, .nav, .dd, .chip button, .accent-dot, .accent-pick, .theme-card, .opt, .dd-opt,
   .screen button, .q-sec-head, .q-power, .fader-knob, .slider-head .btn.icon) { touch-action: manipulation; }
 :root[data-touch] :is(.btn, .dd, .chip button, .accent-dot, .accent-pick, .q-sec-head, .slider-head .btn.icon, .fader-knob)::before {
   content: ""; position: absolute; inset: calc(-1 * var(--hit)); border-radius: inherit;
 }
 :root[data-touch] .chip button::before { inset: -0.7rem; }
-:root[data-touch] .fader-knob::before { inset: -0.9rem; border-radius: 50%; }
+:root[data-touch] .fader-knob::before { inset: -0.9rem; border-radius: 999px; }
 :root[data-touch] .fader.input { padding: 0; }
 :root[data-touch] .nav { padding: 0.8rem 0.9rem; }
 :root[data-touch] .segmented button { padding: 0.55rem 1rem; }

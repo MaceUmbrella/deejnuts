@@ -107,7 +107,7 @@ function hideLayer(layer) {
 }
 
 // ---------- faders ----------
-// a volume slider like the app icon: track, accent fill and a white knob. setFader moves it (a
+// a volume slider like the app icon: track, accent fill and a white pill knob. setFader moves it (a
 // CSS transition on --v, so it glides and can be turned around mid-way)
 
 function fader(id, attrs = {}) {
@@ -141,8 +141,9 @@ function draggableFader(node, label, value, onchange) {
 
   const fromPointer = (e) => {
     const r = node.getBoundingClientRect();
-    const knob = node.querySelector(".fader-knob").offsetWidth;
     const vertical = document.documentElement.dataset.layout === "vertical";
+    const k = node.querySelector(".fader-knob");
+    const knob = vertical ? k.offsetHeight : k.offsetWidth;
     const pos = vertical ? (r.bottom - e.clientY - knob / 2) / (r.height - knob) : (e.clientX - r.left - knob / 2) / (r.width - knob);
     set(pos);
   };
