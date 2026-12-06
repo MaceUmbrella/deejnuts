@@ -35,7 +35,9 @@ jobs:
           path: dist/*.*
 
   unix:
+    continue-on-error: true
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
@@ -64,6 +66,8 @@ jobs:
 
   release:
     needs: [windows, unix]
+    # publish the Windows files even if a Linux or macOS build fails (macOS is not tested yet)
+    if: ${{ !cancelled() && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

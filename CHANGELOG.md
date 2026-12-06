@@ -3,6 +3,12 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.4.6 (2026-12-06)
+
+- deej now looks for updates in the new GitHub repository MaceUmbrella/deejnuts.
+- New user guide (docs/USER-GUIDE.md): install steps, daily use and answers about each setting.
+- The README has a warning: this fork is early software and is not much tested.
+
 ## 1.4.5 (2026-12-06)
 
 - deej uses fewer system resources. Before, each check for new audio apps (every 10 seconds) left open handles behind. After one day, deej held tens of thousands of handles. Now the number stays the same.

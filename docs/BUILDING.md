@@ -3,13 +3,37 @@
 deej is a single Go program. You need **Go 1.22 or later** and **git**. The settings window's
 HTML, CSS and JavaScript are embedded into the binary, so there's nothing else to bundle.
 
+## What you need
+
+| Tool | Needed for | Get it |
+| --- | --- | --- |
+| Go 1.22 or later | every build | https://go.dev/dl/ |
+| git | getting the source | https://git-scm.com/ |
+| NSIS 3 | only the Windows installer | `winget install NSIS.NSIS` or https://nsis.sourceforge.io |
+| GTK 3 + Ayatana AppIndicator dev packages | only Linux builds | `sudo apt-get install libgtk-3-dev libayatana-appindicator3-dev` |
+| Xcode command line tools | only macOS builds | `xcode-select --install` |
+| arduino-cli | only to rebuild the board firmware files | https://arduino.github.io/arduino-cli/ |
+
+The repository has everything else: the source, the embedded settings UI, the icon resource file and the firmware files.
+
+## Quick build (Windows)
+
+```bat
+git clone https://github.com/MaceUmbrella/deejnuts
+cd deejnuts
+go build -ldflags "-H=windowsgui -s -w -X main.versionTag=v1.4.5 -X main.buildType=release" -o deej.exe ./pkg/deej/cmd
+```
+
+Run `deej.exe`. It makes a `config.yaml` next to itself on the first start (portable mode).
+Run the tests with `go test ./pkg/...`.
+
 ## Windows
 
 Windows builds don't need cgo or a C compiler.
 
 ```bat
-git clone https://github.com/<you>/deej
-cd deej
+git clone https://github.com/MaceUmbrella/deejnuts
+cd deejnuts
 go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd
 ```
 

@@ -18,7 +18,7 @@ import (
 
 // UpdateRepo is the GitHub repository deej checks for new releases (owner/name).
 // release builds set it with -ldflags "-X github.com/omriharel/deej/pkg/deej.UpdateRepo=owner/name"
-var UpdateRepo = "MaceUmbrella/deej"
+var UpdateRepo = "MaceUmbrella/deejnuts"
 
 const configKeyUpdates = "updates"
 

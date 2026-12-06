@@ -1,5 +1,9 @@
 # deej
 
+> **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update.
+>
+> **Start here:** [User guide (install, use, settings Q&A)](docs/USER-GUIDE.md) · [Download the latest release](../../releases/latest) · [Build it yourself](docs/BUILDING.md)
+
 > **This is a community fork of [omriharel/deej](https://github.com/omriharel/deej)** with a settings app, an installer, automations and more. See [what this fork adds](#settings-window-this-fork). All credit for deej itself goes to its original author and contributors.
 
 deej is an **open-source hardware volume mixer** for Windows and Linux PCs. It lets you use real-life sliders (like a DJ!) to **seamlessly control the volumes of different apps** (such as your music player, the game you're playing and your voice chat session) without having to stop what you're doing.
@@ -26,6 +30,7 @@ deej consists of a [lightweight desktop client](#features) written in Go, and an
     - [Schematic](#schematic)
   - [Software](#software)
 - [Settings window (this fork)](#settings-window-this-fork)
+  - [User guide](docs/USER-GUIDE.md)
 - [Slider mapping (configuration)](#slider-mapping-configuration)
 - [Build your own!](#build-your-own)
   - [FAQ](#faq)
@@ -75,6 +80,8 @@ deej is written in Go and [distributed](https://github.com/omriharel/deej/releas
 - The PC runs a lightweight [Go client](./pkg/deej/cmd/main.go) in the background. This client reads the serial stream and adjusts app volumes according to the given configuration file
 
 ## Settings window (this fork)
+
+For install steps and answers about each setting, read the [user guide](docs/USER-GUIDE.md).
 
 This fork adds a full settings app, an installer and a set of automations on top of deej. Nothing changes on the Arduino side: it reads the same serial stream, and your existing `config.yaml` keeps working. See [How it works](./docs/HOW-IT-WORKS.md) for a tour of the code, and [Building](./docs/BUILDING.md) to build it on Windows, macOS or Linux.
 

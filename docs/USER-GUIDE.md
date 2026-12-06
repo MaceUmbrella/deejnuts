@@ -1,0 +1,352 @@
+# deej nuts: user guide
+
+> **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update. Hearing protection is on by default, but set a low volume before you connect the board.
+
+deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 1.4.5.
+
+## Contents
+
+1. [What you need](#what-you-need)
+2. [Install](#install)
+3. [First start](#first-start)
+4. [Daily use](#daily-use)
+5. [Settings Q&A](#settings-qa)
+6. [Troubleshooting](#troubleshooting)
+7. [Where files are](#where-files-are)
+8. [Getting help](#getting-help)
+
+## What you need
+
+- Windows 10 or 11. WebView2 is part of Windows 10 and 11, so you do not install it.
+- An Arduino board that runs the deej sketch. The sketch sends lines like `v0|v1|...|vN` over USB serial. Each value is one slider.
+- Linux also works. The settings window opens in your web browser.
+- macOS is experimental. Only the master and mic targets work there.
+
+## Install
+
+### Option A: the installer
+
+1. Open the Releases page of https://github.com/MaceUmbrella/deejnuts. The repository is private for now, so sign in first.
+2. Download `deej-setup-<version>.exe`.
+3. Run the file.
+4. If Windows SmartScreen shows a warning, click **More info**, then **Run anyway**. The installer is not code-signed.
+5. Select the options that you want:
+   - **Start deej with Windows**
+   - **Desktop shortcut**
+6. Finish the installer.
+
+The installed copy keeps its settings in `%APPDATA%\deej`.
+
+### Option B: the portable file
+
+1. Download `deej.exe` from the Releases page.
+2. Put it in a folder that you can write to.
+3. Run it.
+
+The portable copy keeps `config.yaml` next to the exe.
+
+Do not run a portable copy and an installed copy at the same time. They both try to use the COM port. One of them will fail.
+
+### Update
+
+1. Open **General**.
+2. Find the **Updates** card.
+3. Click **Look now**.
+
+An installed copy can update itself. Click **Update** when it shows. A portable copy shows a link. Download the new file yourself.
+
+> **Note:** The repository is private for now. While it is private, deej nuts cannot see new releases, so **Look now** finds nothing. Download the new installer from the Releases page yourself and run it. Your settings stay.
+
+### Uninstall
+
+1. Open the Windows Apps list.
+2. Select deej nuts and click Uninstall.
+3. Select **Also remove my settings and logs** if you want to delete your settings.
+
+You can also use **General** > **Files** > **Uninstall…**. This button shows only in an installed copy.
+
+## First start
+
+1. Set a low volume on your PC.
+2. Connect the board to a USB port.
+3. Start deej nuts. The settings window opens.
+4. Open **Board**. The **COM port** is set to automatic by default.
+5. If the status stays grey, click **Find my board**.
+6. Open **Sliders**.
+7. For each slider, select what it controls. Click the add button to pick apps.
+8. Move a slider on the board. The value on the screen must change.
+9. Click **Save**.
+
+The **Save** bar shows when you have changes that are not saved. Click **Undo** to cancel them.
+
+## Daily use
+
+### The tray icon
+
+deej nuts lives in the system tray. The icon is grey when no board is connected.
+
+- **Left click** opens the quick popup.
+- **Right click** opens the tray menu.
+
+### The tray menu
+
+- **Volume control** switches deej nuts on or off. When it is off, the sliders do not change the volume.
+- **Volume popup** shows or hides the on-screen volume box.
+- **Keyboard sliders** switches the keyboard sliders on or off.
+- **Testing mode** reads the board but does not change the volume.
+- **Settings** opens the settings window.
+- **Find my board** looks for your board on all ports.
+- **Quit** closes deej nuts.
+
+### The quick popup
+
+The quick popup shows your sliders. You can move them with the mouse.
+
+- **Quick settings** has switches for **Volume popup**, **Smooth volume after reconnect**, **Volume memory**, **Testing mode** and **Start with Windows**.
+- **New apps join their slider** shows the automation mode for each category. It shows only when a slider uses a category.
+- The footer has a theme switch and the **Settings** button.
+
+Click outside the popup to close it. The popup does not scroll.
+
+### Pause hotkey
+
+Push ctrl+shift+alt+p to pause or resume deej nuts. You can change this key in **Keyboard**.
+
+### Volume popup
+
+When you move a slider, a small box shows its name and level. It shows one row for each slider that moves. You can switch it off in **Popup and safety**.
+
+### Hearing protection
+
+When the board connects, the volume can jump. Hearing protection stops this.
+
+1. The volume ramps slowly to the slider position. The default ramp time is 2 seconds.
+2. If a slider is higher than the current volume, deej nuts waits. A popup tells you which slider.
+3. Move that slider up and down to confirm the louder volume.
+4. If you do nothing for 60 seconds, deej nuts keeps the low volume.
+
+## Settings Q&A
+
+Open the settings window from the tray menu or from the quick popup. Use the search box in the side menu to find a setting. Press Ctrl+F to search.
+
+The header has a pause button. It stops all volume changes until you resume. The status dot shows if the board is connected.
+
+### Sliders
+
+**Q: What does each slider control?**
+Each slider card has a name box and a target. Select the target and pick apps. One slider can control many apps.
+
+**Q: What are the special targets?**
+- **Master volume**: your default speakers.
+- **Microphone**: your default recording device.
+- **System sounds**: Windows sounds (Windows only).
+- **Current app**: the app in the active window.
+- **Everything else**: all apps that are not on a slider.
+- **All games**, **All music players**, **All voice chat apps**, **All browsers**: the slider follows every app of that kind, also new ones.
+
+The picker can also find an app that does not run now. Click **Find an .exe file…** or type the name of the app and push Enter.
+
+**Q: How do I name a slider?**
+Type in the name box on the card. The default name is "Slider 1", "Slider 2" and so on. The name shows in the volume popup and on the cards.
+
+**Q: What is the difference between Simple and Full?**
+**Simple** and **Full** are two views of the slider cards. Use **Simple** for a short view. Use **Full** to see more detail.
+
+**Q: What does Volume curve do?**
+It changes how the slider position maps to volume. There are three choices:
+- Linear: the volume follows the slider exactly.
+- Log: more control at low volume, like a real audio knob.
+- Exp: more control at high volume.
+
+This setting applies to all sliders.
+
+**Q: What is Dead zone?**
+It sets the ends of the slider to exactly 0% and 100%. A worn slider then still gets to them. You can set 0 to 25 percent.
+
+**Q: What does Invert all sliders do?**
+It flips all sliders. Use it if your board is wired upside down.
+
+### Apps
+
+**Q: What are the categories and automations?**
+A slider can follow a category, for example all games. The **New apps** card has one row for each category. Each row has one of three modes:
+- Auto: a new app of that category joins the slider at once.
+- Ask: deej nuts asks you first.
+- Off: nothing happens.
+
+**Q: What does Tell me when an app joins a slider do?**
+It shows a message when deej nuts adds an app to a slider.
+
+**Q: What does Suggest similar apps do?**
+It offers more apps of the same kind. For example, if Spotify is on a slider, deej nuts offers to add other music players.
+
+**Q: What is Volume memory?**
+An app that starts later gets the volume of its slider.
+
+**Q: What does Look for new apps do?**
+It sets how often deej nuts looks for apps that start to play audio. A longer time uses less power.
+
+**Q: An app does not respond to its slider. What do I do?**
+Click **Scan again** in the **Finding apps** card.
+
+**Q: What is in Saved choices?**
+It lists apps that you approved or ignored when deej nuts asked. You can reset a choice there.
+
+### Popup and safety
+
+**Q: How do I show or hide the volume popup?**
+Use **Show the volume popup**. The popup shows on the monitor that has your mouse pointer.
+
+**Q: How do I move the popup?**
+Select a place in the **Position** picture. Click **Show a preview** to see it.
+
+**Q: What does Smooth volume after reconnect do?**
+When the board connects again, the volume changes slowly. It does not jump. If you switch it off, a warning shows: volume can change fast.
+
+**Q: What is Ramp time?**
+It is the number of seconds to reach the new volume. The range is 0.5 to 10 seconds.
+
+**Q: What does Confirm louder volume with the slider do?**
+After the board connects, a slider that is louder than the current volume waits. Move it up and down to confirm. A popup shows which slider. If you do nothing for 60 seconds, the volume stays low.
+
+**Q: What does Follow device changes do?**
+When you change speakers or connect a headset, deej nuts sets the new device to the level of the master slider. It is off by default.
+
+### Board
+
+**Q: How do I find my board?**
+Click **Find my board**. deej nuts tests all ports and shows the result.
+
+**Q: What are COM port and Speed (baud rate)?**
+The **COM port** is the USB port of your board. Automatic is best. Click the refresh button to update the list. The **Speed (baud rate)** must match your sketch. Most sketches use 9600.
+
+**Q: What does Connect again automatically do?**
+When you unplug and plug the board, deej nuts connects again by itself.
+
+**Q: What is Noise reduction?**
+Increase it if the levels move when nobody touches the sliders. The choices are Low, Normal and High.
+
+**Q: What is Board health?**
+It shows how well the board works. It lists statistics, warnings and the state of each slider. Use it to find a noisy or stuck slider.
+
+**Q: What is Testing mode?**
+deej nuts reads the board and shows the values, but it does not change the volume. The mode stops when deej nuts starts again. Without a board, move the test sliders on the screen.
+
+**Q: Can I put the program on a new board?**
+Yes. The **Program a board** card writes a deej sketch to a board. Select the **Port**, the **Board** and the **Number of sliders**. Then click **Write the program**.
+
+**Warning:** only fake boards were tested. The tool erases the board. Make sure that you select the right port. Do not use it on a board that holds data that you want to keep.
+
+### Keyboard
+
+**Q: How do I change the pause shortcut?**
+Click the box in **Pause or resume deej nuts**. Push the keys that you want. Click **Clear** to switch the shortcut off. These shortcuts work in all of Windows, also when the settings window is closed.
+
+**Q: What are keyboard sliders?**
+They are sliders that you move with the keyboard. Use them on a laptop or to try deej nuts without a board. Switch them on with **Use keyboard sliders**.
+
+**Q: How do I use the keyboard sliders?**
+Hold the modifier keys. Push a key in the column of a slider. The table in the page shows the keys.
+
+**Q: What are Modifier keys?**
+They are the keys that you hold with the slider keys. The choices are alt+shift, ctrl+alt+shift, ctrl+alt and ctrl+shift. Windows uses some combinations. The page shows a warning if a combination is not available.
+
+**Q: What is the difference between Small steps and Fixed levels?**
+- **Small steps**: each key push moves the slider a little. Set the amount in **Step size**.
+- **Fixed levels**: each key sets the slider to a fixed level.
+
+**Q: Why does Windows refuse my hotkey?**
+Another program or Windows already uses it. Select a different key combination.
+
+### Appearance
+
+**Q: How do I change the theme?**
+Open **Theme**. The choices are Match Windows, Light, Dark and Midnight. You see the change at once. Click **Save** to keep it.
+
+**Q: How do I change the accent color?**
+Select a color in **Accent color**.
+
+**Q: What is Slider direction?**
+**Vertical** looks like most deej boards. **Horizontal** is the other choice. It applies to the settings and to the quick popup.
+
+**Q: What is Touch screen mode?**
+It makes buttons, switches and sliders larger. They are easier to touch with a finger.
+
+**Q: How do I change the size of the window items?**
+Use the slider in **Size**. The range is 80 to 150 percent. Click **Reset** to go back to 100 percent.
+
+**Q: What is the start screen?**
+It is a small window that shows when deej nuts starts slowly. Use **Show a start screen when deej nuts opens slowly** to switch it on or off. Use **Wait before it shows** to set the delay, from 0 to 10 seconds.
+
+### General
+
+**Q: How do I make deej nuts start with Windows?**
+Switch on **Start deej nuts with Windows**.
+
+**Q: What is Start in the system tray?**
+When Windows starts deej nuts, no window opens. You only see the tray icon.
+
+**Q: How do I make a backup?**
+Click **Back up** in the **Backup** card. deej nuts saves your settings as a .zip file in Downloads.
+
+**Q: How do I restore a backup?**
+Click **Select file…** and pick a deej backup .zip or a `config.yaml` file. deej nuts first makes a backup of your current settings.
+
+**Q: How do updates work?**
+Switch on **Look for updates every day** to check each day. Click **Look now** to check at once. Click **Update** when a new version shows.
+
+**Q: Where can I read what changed?**
+Open **What is new**. It lists the changes of each version.
+
+**Q: How do I open the settings folder?**
+Click **Open** in **Settings folder**.
+
+## Troubleshooting
+
+**Q: deej nuts does not find my board. What do I do?**
+1. Check the USB cable. Some cables only carry power.
+2. Click **Find my board** in **Board**.
+3. Close the Arduino Serial Monitor, the Arduino IDE and any other deej program. Only one program can use a COM port.
+4. Check that no second copy of deej nuts runs. Use only the installed or the portable copy.
+5. Check that the baud rate matches your sketch.
+
+**Q: The port is busy. Why?**
+Another program uses the port. See the steps above. Close it, then unplug and plug the board.
+
+**Q: The volume jumps.**
+- Switch on **Smooth volume after reconnect**.
+- Increase **Noise reduction** in **Board**.
+- Look at **Board health** for a bad slider.
+- Increase **Dead zone** in **Sliders**.
+
+**Q: An app is not on a slider.**
+Click **Scan again** in **Apps**. The app must play audio before deej nuts can find it. If it still fails, add the app by name in the picker.
+
+**Q: Windows refuses my hotkey.**
+Select a different combination in **Keyboard**. Windows or another program uses the first one.
+
+**Q: The window is white or blank.**
+The WebView2 runtime is probably missing or broken. Install the Evergreen WebView2 Runtime from Microsoft. Then start deej nuts again.
+
+**Q: Where are the logs?**
+In the settings folder, in the `logs` folder. Open `deej-latest-run.log` for the current run. Open `deej-previous-run.log` for the run before.
+
+## Where files are
+
+Installed copy: `%APPDATA%\deej`. Portable copy: the folder of `deej.exe`. Click **Open** in **General** > **Files** to go there.
+
+| File | Purpose |
+| --- | --- |
+| `config.yaml` | All your settings. |
+| `logs\deej-latest-run.log` | Log of the current run. |
+| `logs\deej-previous-run.log` | Log of the run before. |
+| `app_choices.json` | Your saved app choices (approved and ignored apps). |
+| `%LOCALAPPDATA%\deej\settings-webview` | Data of the settings window (WebView2 cache). |
+
+You can edit `config.yaml` by hand, but use the settings window when you can.
+
+## Getting help
+
+Open an issue on https://github.com/MaceUmbrella/deejnuts. Include the version, your Windows version and `deej-latest-run.log`. Remove any private data from the log first.
+
+deej nuts is a fork of deej by omriharel (https://github.com/omriharel/deej). Thanks to the upstream project and its contributors.
