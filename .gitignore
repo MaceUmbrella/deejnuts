@@ -13,3 +13,8 @@ releases/
 logs/
 preferences.yaml
 build/
+
+# private work notes (kept locally, not published)
+CLAUDE.md
+handoff.md
+knowledge.md

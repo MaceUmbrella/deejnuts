@@ -1,4 +1,4 @@
-# deej resource benchmark. Runs one deej exe as a portable copy with the owner's config,
+# deej resource benchmark. Runs one deej exe as a portable copy with your installed config,
 # measures 4 phases, prints a result block. The installed deej must be stopped first (COM port).
 # usage: powershell -ExecutionPolicy Bypass -File bench.ps1 -Exe <path to deej.exe> -Label <name> [-TraySeconds 300]
 param([string]$Exe, [string]$Label, [int]$TraySeconds = 300, [int]$PhaseSeconds = 60)
