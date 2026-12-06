@@ -309,17 +309,14 @@ func parseSliderLine(line string) ([]float32, bool) {
 	if !strings.HasSuffix(line, "\r\n") {
 		line = strings.TrimSuffix(line, "\n") + "\r\n"
 	}
-	if !expectedLinePattern.MatchString(line) {
+	var buf [16]int
+	ints, ok := parseLineInts(line, buf[:0])
+	if !ok {
 		return nil, false
 	}
 
-	parts := strings.Split(strings.TrimSuffix(line, "\r\n"), "|")
-	values := make([]float32, len(parts))
-	for i, part := range parts {
-		n := 0
-		for _, c := range part {
-			n = n*10 + int(c-'0')
-		}
+	values := make([]float32, len(ints))
+	for i, n := range ints {
 		if n > 1023 {
 			return nil, false
 		}
@@ -327,6 +324,39 @@ func parseSliderLine(line string) ([]float32, bool) {
 	}
 
 	return values, true
+}
+
+// parseLineInts accepts exactly the lines that match expectedLinePattern (CRLF required) and
+// returns their numbers, reusing dst's memory. it does not check the 0..1023 range
+func parseLineInts(line string, dst []int) ([]int, bool) {
+	n := len(line)
+	if n < 3 || line[n-2] != '\r' || line[n-1] != '\n' {
+		return nil, false
+	}
+
+	dst = dst[:0]
+	digits, value := 0, 0
+	for i := 0; i < n-2; i++ {
+		c := line[i]
+		switch {
+		case c >= '0' && c <= '9':
+			digits++
+			if digits > 4 {
+				return nil, false
+			}
+			value = value*10 + int(c-'0')
+		case c == '|' && digits > 0:
+			dst = append(dst, value)
+			digits, value = 0, 0
+		default:
+			return nil, false
+		}
+	}
+	if digits == 0 {
+		return nil, false
+	}
+
+	return append(dst, value), true
 }
 
 // how long Start keeps trying to open a busy port, and how often

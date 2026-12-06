@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/getlantern/systray"
@@ -110,9 +111,9 @@ func greyPNG(data []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// watchTrayIcon shows a grey tray icon while no board is connected. it checks once a second and
-// only touches the icon when the state changes. a paused deej closes the port on purpose, so it
-// keeps the normal icon
+// watchTrayIcon shows a grey tray icon while no board is connected. it changes the icon when the
+// serial connection reports a change (connect, disconnect, pause, resume), and only touches the
+// icon when the state changes. a paused deej closes the port on purpose, so it keeps the normal icon
 func (d *Deej) watchTrayIcon() {
 	if runtime.GOOS != "windows" {
 		return
@@ -122,27 +123,33 @@ func (d *Deej) watchTrayIcon() {
 		d.logger.Warnw("Failed to make the grey tray icon", "error", err)
 		return
 	}
+	if d.serial == nil {
+		return
+	}
 
-	go func() {
-		off := false
-		for {
-			time.Sleep(time.Second)
-			if d.serial == nil {
-				continue
-			}
-			status := d.serial.Status()
-			now := !status.Connected && !status.Paused
-			if now == off {
-				continue
-			}
-			off = now
-			if off {
-				systray.SetIcon(grey)
-				systray.SetTooltip(trayTooltipOff)
-			} else {
-				systray.SetIcon(icon.DeejLogo)
-				systray.SetTooltip(trayTooltipOn)
-			}
+	var lock sync.Mutex
+	off := false
+	update := func() {
+		status := d.serial.Status()
+		now := !status.Connected && !status.Paused
+
+		lock.Lock()
+		defer lock.Unlock()
+		if now == off {
+			return
 		}
-	}()
+		off = now
+		if off {
+			systray.SetIcon(grey)
+			systray.SetTooltip(trayTooltipOff)
+		} else {
+			systray.SetIcon(icon.DeejLogo)
+			systray.SetTooltip(trayTooltipOn)
+		}
+	}
+
+	d.serial.setConnectionChangeHandler(update)
+
+	// the first connection attempt gets a moment before the icon turns grey
+	time.AfterFunc(time.Second, update)
 }

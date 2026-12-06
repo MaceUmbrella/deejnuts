@@ -8,7 +8,6 @@ import (
 	"os"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -67,12 +66,18 @@ type SerialIO struct {
 
 	health boardHealth
 
+	// called (without stateLock) when the connection or the paused state changes
+	onConnectionChange func()
+
 	// slider positions set from the keyboard or the settings window, for use without a board
 	virtualValues []float32
 
 	// volume last set by a keyboard step, per slider (slider index → volume). a keyboard step
 	// starts from it, not from the physical slider, until that slider moves. guarded by stateLock
 	keyboardVolumes map[int]float32
+
+	// reused by handleLine for the numbers of a line (only the serial read goroutine uses it)
+	lineNumbers []int
 
 	lastKnownNumSliders        int
 	currentSliderPercentValues []float32
@@ -172,6 +177,7 @@ func (sio *SerialIO) Start() error {
 	sio.lastGoodPort = portName
 	sio.health.recordConnect()
 	sio.stateLock.Unlock()
+	sio.notifyConnectionChange()
 
 	// treat the first reading after every (re)connect like the very first one: all sliders get
 	// re-applied, through the smooth ramp if it's on
@@ -307,6 +313,7 @@ func (sio *SerialIO) Pause() {
 	for i := 0; i < 20 && sio.connected; i++ {
 		time.Sleep(25 * time.Millisecond)
 	}
+	sio.notifyConnectionChange()
 }
 
 // Resume undoes Pause and reconnects
@@ -316,12 +323,30 @@ func (sio *SerialIO) Resume() {
 	sio.stateLock.Unlock()
 
 	if sio.connected {
+		sio.notifyConnectionChange()
 		return
 	}
 
 	if err := sio.Start(); err != nil {
 		sio.logger.Warnw("Failed to reconnect after resume", "error", err)
 		sio.scheduleReconnect()
+		sio.notifyConnectionChange()
+	}
+}
+
+// setConnectionChangeHandler sets the function that is called when the connection state changes
+func (sio *SerialIO) setConnectionChangeHandler(handler func()) {
+	sio.stateLock.Lock()
+	sio.onConnectionChange = handler
+	sio.stateLock.Unlock()
+}
+
+func (sio *SerialIO) notifyConnectionChange() {
+	sio.stateLock.Lock()
+	handler := sio.onConnectionChange
+	sio.stateLock.Unlock()
+	if handler != nil {
+		handler()
 	}
 }
 
@@ -502,7 +527,11 @@ func (sio *SerialIO) close(logger *zap.SugaredLogger) {
 
 	sio.conn = nil
 	sio.connected = false
+	sio.notifyConnectionChange()
 }
+
+// serialBatchDelay is the longest extra delay a slider move gets, in exchange for fewer wake-ups
+const serialBatchDelay = 40 * time.Millisecond
 
 func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader) chan string {
 	ch := make(chan string)
@@ -528,6 +557,12 @@ func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader) c
 
 			// deliver the line to the channel
 			ch <- line
+
+			// the board sends a line about every 11 ms. when nothing more is waiting, rest a moment so
+			// the next read takes several lines at once: far fewer wake-ups, every line still handled
+			if reader.Buffered() == 0 {
+				time.Sleep(serialBatchDelay)
+			}
 		}
 	}()
 
@@ -539,33 +574,39 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 	// this function receives an unsanitized line which is guaranteed to end with LF,
 	// but most lines will end with CRLF. it may also have garbage instead of
 	// deej-formatted values, so we must check for that! just ignore bad ones
-	if !expectedLinePattern.MatchString(line) {
+	numbers, ok := parseLineInts(line, sio.lineNumbers)
+	if !ok {
 		sio.stateLock.Lock()
 		sio.health.recordLine(false, nil)
 		sio.stateLock.Unlock()
 		return
 	}
+	sio.lineNumbers = numbers
 
-	// trim the suffix
-	line = strings.TrimSuffix(line, "\r\n")
-
-	// split on pipe (|), this gives a slice of numerical strings between "0" and "1023"
-	splitLine := strings.Split(line, "|")
-
-	// keep the latest raw values around for the settings window's live preview
-	if values, ok := parseSliderLine(line + "\r\n"); ok {
-		raw := make([]int, len(values))
-		for i, v := range values {
-			raw[i] = int(v*1023 + 0.5)
+	// keep the latest raw values around for the settings window's live preview. a line with a
+	// number above 1023 is not shown there (the slider loop below drops it when it is the first)
+	inRange := true
+	for _, n := range numbers {
+		if n > 1023 {
+			inRange = false
+			break
+		}
+	}
+	if inRange {
+		// liveValues is read by other goroutines, so each line gets its own slice.
+		// health keeps only the numbers, not the slice, so numbers can be reused
+		values := make([]float32, len(numbers))
+		for i, n := range numbers {
+			values[i] = float32(n) / 1023.0
 		}
 
 		sio.stateLock.Lock()
 		sio.liveValues = values
 		sio.lastLineAt = time.Now()
-		sio.health.recordLine(true, raw)
+		sio.health.recordLine(true, numbers)
 		sio.stateLock.Unlock()
 	}
-	numSliders := len(splitLine)
+	numSliders := len(numbers)
 
 	// update our slider count, if needed - this will send slider move events for all
 	if numSliders != sio.lastKnownNumSliders {
@@ -587,16 +628,13 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 	}
 
 	// for each slider:
-	moveEvents := []SliderMoveEvent{}
-	for sliderIdx, stringValue := range splitLine {
-
-		// convert string values to integers ("1023" -> 1023)
-		number, _ := strconv.Atoi(stringValue)
+	var moveEvents []SliderMoveEvent
+	for sliderIdx, number := range numbers {
 
 		// turns out the first line could come out dirty sometimes (i.e. "4558|925|41|643|220")
 		// so let's check the first number for correctness just in case
 		if sliderIdx == 0 && number > 1023 {
-			sio.logger.Debugw("Got malformed line from serial, ignoring", "line", line)
+			sio.logger.Debugw("Got malformed line from serial, ignoring", "line", strings.TrimSuffix(line, "\r\n"))
 			return
 		}
 

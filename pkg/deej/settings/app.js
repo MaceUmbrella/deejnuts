@@ -1137,7 +1137,19 @@ function revert() {
   renderAll();
 }
 
+// the live poll runs only while the window is visible (the board is read 120 ms apart for smooth
+// faders). liveTimer is the one pending timer, liveBusy is set while a request is in flight
+let liveTimer = null;
+let liveBusy = false;
+
+function startLivePoll() {
+  clearTimeout(liveTimer);
+  if (!liveBusy) pollLive();
+}
+
 async function pollLive() {
+  if (document.hidden || liveBusy) return;
+  liveBusy = true;
   try {
     const l = await api("/api/live");
     const before = JSON.stringify([live.pending, live.approved, live.ignored]);
@@ -1162,7 +1174,22 @@ async function pollLive() {
     $("status").className = "status bad";
     $("statusText").textContent = "deej nuts does not respond";
   }
-  setTimeout(pollLive, document.hidden ? 1000 : 120);
+  liveBusy = false;
+  clearTimeout(liveTimer);
+  if (!document.hidden) liveTimer = setTimeout(pollLive, 120);
+}
+
+let portsTimer = null;
+
+function startPortsPoll(now) {
+  clearInterval(portsTimer);
+  if (document.hidden) return;
+  if (now) loadPorts("quiet");
+  portsTimer = setInterval(() => loadPorts("quiet"), 4000);
+}
+
+function stopPortsPoll() {
+  clearInterval(portsTimer);
 }
 
 // ---------- side menu ----------
@@ -1348,7 +1375,20 @@ function wire() {
     if (e.key === "Escape" && $("picker").classList.contains("open")) closePicker();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (isDirty()) save(); }
   });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollHealth(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      // a hidden or minimized window does no background work at all
+      clearTimeout(liveTimer);
+      clearTimeout(healthTimer);
+      stopPortsPoll();
+      clearInterval(pickerTimer);
+      return;
+    }
+    startLivePoll();
+    pollHealth();
+    startPortsPoll(true);
+    if ($("picker").classList.contains("open")) schedulePickerRefresh();
+  });
   window.addEventListener("beforeunload", (e) => { if (draft && isDirty()) { e.preventDefault(); e.returnValue = ""; } });
 }
 
@@ -1393,8 +1433,8 @@ async function loadChangelog() {
     const hash = location.hash.slice(1);
     const wanted = OLD_PAGES[hash] || hash;
     showPage(document.querySelector(`section.page[data-page="${wanted}"]`) ? wanted : "sliders");
-    pollLive();
-    setInterval(() => loadPorts("quiet"), 4000);
+    startLivePoll();
+    startPortsPoll(false);
   } catch (e) {
     $("loading").textContent = "Cannot load the settings: " + e.message;
   }

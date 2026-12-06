@@ -113,6 +113,7 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 		w.SetSize(int(560*scale), int(480*scale), webview2.HintMin)
 		sw.started(w)
 		setWindowIconFromExe(sw.hwnd)
+		hideWebViewWhenMinimized(w, sw.hwnd)
 
 		// deejTitleBar(dark, caption, text): the page asks for a title bar in its theme colors
 		// (0xRRGGBB). windows 10 only takes dark or light; windows 11 also takes the colors

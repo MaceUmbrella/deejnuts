@@ -3,6 +3,15 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.4.5 (2026-12-06)
+
+- deej uses fewer system resources. Before, each check for new audio apps (every 10 seconds) left open handles behind. After one day, deej held tens of thousands of handles. Now the number stays the same.
+- The check for new audio apps is faster and uses less memory.
+- Each line from the board uses approximately 8 times less work. deej reads the board in small groups of lines, so it wakes up less often. When deej is in the tray, it uses half the processor time.
+- When the settings window is minimized, it stops all updates until you open it again.
+- The tray icon changes when the board connects or disconnects. deej does not check every second.
+- The log file starts again at each start. The log of the run before is kept as deej-previous-run.log.
+
 ## 1.4.4 (2026-12-06)
 
 - Hearing protection: the popup that tells you to move the slider up and down now shows. In 1.4.3 the slider waited, but the popup did not show.

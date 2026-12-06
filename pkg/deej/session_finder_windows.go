@@ -3,12 +3,15 @@ package deej
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
 
 	ole "github.com/go-ole/go-ole"
+	ps "github.com/mitchellh/go-ps"
 	wca "github.com/moutend/go-wca"
 	"go.uber.org/zap"
 )
@@ -27,6 +30,16 @@ type wcaSessionFinder struct {
 	// our master input and output sessions
 	masterOut *masterSession
 	masterIn  *masterSession
+
+	// dedicated COM thread
+	workerOnce    sync.Once
+	workerMu      sync.Mutex
+	workerStopped bool
+	jobs          chan func()
+	workerDone    chan struct{}
+
+	// pid -> executable name snapshot, valid only during a refresh
+	processNames map[int]string
 }
 
 const (
@@ -55,39 +68,83 @@ func newSessionFinder(logger *zap.SugaredLogger) (SessionFinder, error) {
 }
 
 func (sf *wcaSessionFinder) GetAllSessions() ([]Session, error) {
-	sessions := []Session{}
+	var sessions []Session
+	var err error
 
-	// we must call this every time we're about to list devices, i think. could be wrong
-	if err := ole.CoInitializeEx(0, ole.COINIT_APARTMENTTHREADED); err != nil {
+	if doErr := sf.do(func() { sessions, err = sf.getAllSessions() }); doErr != nil {
+		return nil, doErr
+	}
 
-		// if the error is "Incorrect function" that corresponds to 0x00000001,
-		// which represents E_FALSE in COM error handling. this is fine for this function,
-		// and just means that the call was redundant.
+	return sessions, err
+}
+
+// do runs fn on the finder's dedicated COM thread. All WASAPI enumeration happens there, so COM is
+// initialized once for the thread's whole life instead of on every (new) OS thread of every refresh,
+// which used to leak a few handles per refresh.
+func (sf *wcaSessionFinder) do(fn func()) error {
+	sf.workerOnce.Do(func() {
+		sf.jobs = make(chan func())
+		sf.workerDone = make(chan struct{})
+		go sf.worker()
+	})
+
+	sf.workerMu.Lock()
+	defer sf.workerMu.Unlock()
+
+	if sf.workerStopped {
+		return errors.New("session finder released")
+	}
+
+	done := make(chan struct{})
+	sf.jobs <- func() {
+		defer close(done)
+		fn()
+	}
+	<-done
+
+	return nil
+}
+
+func (sf *wcaSessionFinder) worker() {
+	runtime.LockOSThread() // never unlocked: the thread ends together with this goroutine
+	defer close(sf.workerDone)
+
+	// MTA, so the objects we create stay usable from the other goroutines that set volumes.
+	// S_FALSE (1, already initialized) and RPC_E_CHANGED_MODE (thread is already an STA) are fine.
+	if err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED); err != nil {
 		const eFalse = 1
+		const rpcEChangedMode = 0x80010106
 		oleError := &ole.OleError{}
 
-		if errors.As(err, &oleError) {
-			if oleError.Code() == eFalse {
-				sf.logger.Warn("CoInitializeEx failed with E_FALSE due to redundant invocation")
-			} else {
-				sf.logger.Warnw("Failed to call CoInitializeEx",
-					"isOleError", true,
-					"error", err,
-					"oleError", oleError)
-
-				return nil, fmt.Errorf("call CoInitializeEx: %w", err)
-			}
+		if errors.As(err, &oleError) && (oleError.Code() == eFalse || uint32(oleError.Code()) == rpcEChangedMode) {
+			sf.logger.Debugw("CoInitializeEx returned a non-fatal code", "code", oleError.Code())
 		} else {
-			sf.logger.Warnw("Failed to call CoInitializeEx",
-				"isOleError", false,
-				"error", err,
-				"oleError", nil)
-
-			return nil, fmt.Errorf("call CoInitializeEx: %w", err)
+			sf.logger.Warnw("Failed to call CoInitializeEx", "error", err)
 		}
-
+	} else {
+		defer ole.CoUninitialize()
 	}
-	defer ole.CoUninitialize()
+
+	for job := range sf.jobs {
+		job()
+	}
+}
+
+func (sf *wcaSessionFinder) getAllSessions() ([]Session, error) {
+	sessions := []Session{}
+
+	// one process snapshot per refresh, instead of one per session
+	procs, err := ps.Processes()
+	if err != nil {
+		sf.logger.Warnw("Failed to list processes", "error", err)
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+
+	sf.processNames = make(map[int]string, len(procs))
+	for _, p := range procs {
+		sf.processNames[p.Pid()] = p.Executable()
+	}
+	defer func() { sf.processNames = nil }()
 
 	// ensure we have a device enumerator
 	if err := sf.getDeviceEnumerator(); err != nil {
@@ -150,8 +207,22 @@ func (sf *wcaSessionFinder) GetAllSessions() ([]Session, error) {
 func (sf *wcaSessionFinder) Release() error {
 
 	// skip unregistering the mmnotificationclient, as it's not implemented in go-wca
-	if sf.mmDeviceEnumerator != nil {
-		sf.mmDeviceEnumerator.Release()
+	if sf.jobs != nil {
+		_ = sf.do(func() {
+			if sf.mmDeviceEnumerator != nil {
+				sf.mmDeviceEnumerator.Release()
+				sf.mmDeviceEnumerator = nil
+			}
+		})
+
+		// stop the COM thread
+		sf.workerMu.Lock()
+		if !sf.workerStopped {
+			sf.workerStopped = true
+			close(sf.jobs)
+		}
+		sf.workerMu.Unlock()
+		<-sf.workerDone
 	}
 
 	sf.logger.Debug("Released WCA session finder instance")
@@ -249,6 +320,8 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 		sf.logger.Warnw("Failed to enumerate active audio endpoints", "error", err)
 		return fmt.Errorf("enumerate active audio endpoints: %w", err)
 	}
+
+	defer deviceCollection.Release()
 
 	// check how many devices there are
 	var deviceCount uint32
@@ -482,7 +555,7 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 		simpleAudioVolume := (*wca.ISimpleAudioVolume)(unsafe.Pointer(dispatch))
 
 		// create the deej session object
-		newSession, err := newWCASession(sf.sessionLogger, audioSessionControl2, simpleAudioVolume, pid, sf.eventCtx)
+		newSession, err := newWCASession(sf.sessionLogger, audioSessionControl2, simpleAudioVolume, pid, sf.eventCtx, sf.processNames)
 		if err != nil {
 
 			// this could just mean this process is already closed by now, and the session will be cleaned up later by the OS

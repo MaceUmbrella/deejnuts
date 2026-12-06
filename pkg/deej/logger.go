@@ -2,6 +2,7 @@ package deej
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -17,6 +18,8 @@ const (
 
 	logDirectory = "logs"
 	logFilename  = "deej-latest-run.log"
+
+	previousLogFilename = "deej-previous-run.log"
 )
 
 // NewLogger provides a logger instance for the whole program
@@ -27,6 +30,12 @@ func NewLogger(buildType string) (*zap.SugaredLogger, error) {
 	if buildType == buildTypeRelease {
 		if err := util.EnsureDirExists(logDirectory); err != nil {
 			return nil, fmt.Errorf("ensure log directory exists: %w", err)
+		}
+
+		// each run starts a new file. the one of the run before is kept as the previous run
+		latest := filepath.Join(logDirectory, logFilename)
+		if _, err := os.Stat(latest); err == nil {
+			_ = os.Rename(latest, filepath.Join(logDirectory, previousLogFilename))
 		}
 
 		loggerConfig = zap.NewProductionConfig()

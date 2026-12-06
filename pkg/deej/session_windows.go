@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	ole "github.com/go-ole/go-ole"
-	ps "github.com/mitchellh/go-ps"
 	wca "github.com/moutend/go-wca"
 	"go.uber.org/zap"
 )
@@ -42,6 +41,7 @@ func newWCASession(
 	volume *wca.ISimpleAudioVolume,
 	pid uint32,
 	eventCtx *ole.GUID,
+	processNames map[int]string,
 ) (*wcaSession, error) {
 
 	s := &wcaSession{
@@ -58,23 +58,16 @@ func newWCASession(
 		s.humanReadableDesc = "system sounds"
 	} else {
 
-		// find our session's process name
-		process, err := ps.FindProcess(int(pid))
-		if err != nil {
-			logger.Warnw("Failed to find process name by ID", "pid", pid, "error", err)
-			defer s.Release()
-
-			return nil, fmt.Errorf("find process name by pid: %w", err)
-		}
-
+		// find our session's process name in the snapshot taken for this refresh.
 		// this PID may be invalid - this means the process has already been
 		// closed and we shouldn't create a session for it.
-		if process == nil {
+		exe, ok := processNames[int(pid)]
+		if !ok {
 			logger.Debugw("Process already exited, not creating audio session", "pid", pid)
 			return nil, errNoSuchProcess
 		}
 
-		s.processName = process.Executable()
+		s.processName = exe
 		s.name = s.processName
 		s.humanReadableDesc = fmt.Sprintf("%s (pid %d)", s.processName, s.pid)
 	}

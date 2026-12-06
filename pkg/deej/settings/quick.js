@@ -193,7 +193,20 @@ window.deejOpened = () => motion($("q"), {}, { opacity: 1, transform: "none" }, 
 
 // ---------- data ----------
 
+// the poll runs only while the popup is visible. pollTimer is the one pending timer, pollBusy is
+// set while a request is in flight
+let pollTimer = null;
+let pollBusy = false;
+let refreshTimer = null;
+
+function startPoll() {
+  clearTimeout(pollTimer);
+  if (!pollBusy) poll();
+}
+
 async function poll() {
+  if (document.hidden || pollBusy) return;
+  pollBusy = true;
   try {
     const next = await api("/api/live");
     const pendingChanged = !live || JSON.stringify([next.pending, next.approved, next.ignored]) !== JSON.stringify([live.pending, live.approved, live.ignored]);
@@ -205,7 +218,9 @@ async function poll() {
     $("status").className = "status bad";
     $("statusText").textContent = "deej nuts does not respond";
   }
-  setTimeout(poll, document.hidden ? 1000 : 150);
+  pollBusy = false;
+  clearTimeout(pollTimer);
+  if (!document.hidden) pollTimer = setTimeout(poll, 150);
 }
 
 async function refreshState() {
@@ -261,9 +276,19 @@ async function refreshState() {
     enter($("q"), "10px");
 
     // pick up changes made in the settings window while the popup is open
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshState(); });
-    setInterval(refreshState, 5000);
-    poll();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(pollTimer);
+        clearInterval(refreshTimer);
+        return;
+      }
+      refreshState();
+      clearInterval(refreshTimer);
+      refreshTimer = setInterval(refreshState, 5000);
+      startPoll();
+    });
+    refreshTimer = setInterval(refreshState, 5000);
+    startPoll();
   } catch (e) {
     $("statusText").textContent = "Cannot connect to deej nuts";
     watchHeight();
