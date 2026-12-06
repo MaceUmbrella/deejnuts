@@ -26,7 +26,7 @@ deej nuts is a fork of the open-source deej slider volume mixer. Each slider on 
 
 ### Option A: the installer
 
-1. Open the Releases page of https://github.com/MaceUmbrella/deejnuts. The repository is private for now, so sign in first.
+1. Open the Releases page of https://github.com/MaceUmbrella/deejnuts.
 2. Download `deej-setup-<version>.exe`.
 3. Run the file.
 4. If Windows SmartScreen shows a warning, click **More info**, then **Run anyway**. The installer is not code-signed.
@@ -54,8 +54,6 @@ Do not run a portable copy and an installed copy at the same time. They both try
 3. Click **Look now**.
 
 An installed copy can update itself. Click **Update** when it shows. A portable copy shows a link. Download the new file yourself.
-
-> **Note:** The repository is private for now. While it is private, deej nuts cannot see new releases, so **Look now** finds nothing. Download the new installer from the Releases page yourself and run it. Your settings stay.
 
 ### Uninstall
 

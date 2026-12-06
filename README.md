@@ -105,8 +105,6 @@ The installer is not code-signed. Windows SmartScreen can show a warning. Click 
 
 The portable exe needs no install. Put it in a folder and run it. Installed copies keep their settings in `%APPDATA%\deej`.
 
-While the repository is private, the in-app update check cannot see releases. Download updates by hand.
-
 For the first start, daily use, troubleshooting and file locations, read the [user guide](docs/USER-GUIDE.md).
 
 ## Configuration
