@@ -57,7 +57,7 @@ func OpenExternal(logger *zap.SugaredLogger, cmd string, arg string) error {
 
 	// use cmd for windows, bash for linux
 	execCommandArgs := []string{"cmd.exe", "/C", "start", "/b", cmd, arg}
-	if Linux() {
+	if runtime.GOOS != "windows" {
 		execCommandArgs = []string{"/bin/bash", "-c", fmt.Sprintf("%s %s", cmd, arg)}
 	}
 

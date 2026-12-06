@@ -1,0 +1,257 @@
+"use strict";
+
+// shared by the settings window and the quick settings popup
+
+const token = new URLSearchParams(location.search).get("token") || "";
+
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "X-Deej-Token": token, "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  return body;
+}
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "style") node.style.cssText = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v === true) node.setAttribute(k, "");
+    else if (v !== false && v != null) node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c != null && c !== false) node.append(c instanceof Node ? c : document.createTextNode(c));
+  }
+  return node;
+}
+
+function clone(v) { return JSON.parse(JSON.stringify(v)); }
+
+function toast(message, isError = false) {
+  let t = $("toast");
+  if (!t) {
+    t = el("div", { id: "toast", class: "toast", role: "status", "aria-live": "polite" });
+    document.body.append(t);
+  }
+  t.textContent = message;
+  t.className = "toast" + (isError ? " error" : "");
+  t.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (t.hidden = true), isError ? 6000 : 2600);
+}
+
+const SPECIALS = [
+  { value: "master", label: "Master volume", hint: "your default speakers" },
+  { value: "mic", label: "Microphone", hint: "default recording device" },
+  { value: "system", label: "System sounds", hint: "Windows only" },
+  { value: "deej.current", label: "Current app", hint: "whatever window is focused" },
+  { value: "deej.unmapped", label: "Everything else", hint: "apps not on any slider" },
+];
+const SPECIAL_LABELS = Object.fromEntries(SPECIALS.map((s) => [s.value, s.label]));
+
+// slider categories: a "deej.<id>" target makes the slider follow every app of that kind
+const CATEGORY_TEXT = {
+  games: { all: "All games", one: "game", icon: "gamepad" },
+  music: { all: "All music players", one: "music app", icon: "music" },
+  voice: { all: "All voice chat apps", one: "voice chat app", icon: "headphones" },
+  browsers: { all: "All browsers", one: "browser", icon: "globe" },
+};
+for (const [id, t] of Object.entries(CATEGORY_TEXT)) SPECIAL_LABELS["deej." + id] = t.all;
+
+const SPECIAL_ICONS = { master: "speaker", mic: "mic", system: "bell", "deej.current": "cursor", "deej.unmapped": "layers" };
+
+// the icon for a slider target, or "" for a plain app
+function targetIcon(t) {
+  const lower = t.toLowerCase();
+  const c = categoryOfTarget(lower);
+  return c ? CATEGORY_TEXT[c].icon : SPECIAL_ICONS[lower] || "";
+}
+
+const MODE_TEXT = { auto: "Automatically", ask: "Ask me", off: "Off" };
+
+function categoryOfTarget(t) {
+  const lower = t.toLowerCase();
+  return lower.startsWith("deej.") && CATEGORY_TEXT[lower.slice(5)] ? lower.slice(5) : "";
+}
+
+function targetLabel(t) {
+  return SPECIAL_LABELS[t.toLowerCase()] || t;
+}
+
+// short description of what a slider controls, e.g. "Spotify + 1 more"
+function sliderSummary(targets) {
+  if (!targets || !targets.length) return "Nothing assigned";
+  const names = targets.map((t) => targetLabel(t).replace(/\.exe$/i, ""));
+  return names.length === 1 ? names[0] : `${names[0]} + ${names.length - 1} more`;
+}
+
+const DEFAULT_APPEARANCE = { theme: "system", accent: "#3b6cf6", scale: 100 };
+
+// applies theme, accent color and scale to the page
+function applyAppearance(a) {
+  a = { ...DEFAULT_APPEARANCE, ...(a || {}) };
+  const root = document.documentElement;
+  root.dataset.theme = a.theme;
+  root.style.setProperty("--accent", a.accent);
+  root.style.setProperty("--user-scale", String((a.scale || 100) / 100));
+}
+
+function statusText(serial) {
+  if (serial.paused) return ["wait", "Looking for your board…"];
+  if (serial.connected && serial.receiving) {
+    const n = serial.values ? serial.values.length : 0;
+    return ["ok", `Connected on ${serial.port} · ${n} slider${n === 1 ? "" : "s"}`];
+  }
+  if (serial.connected) return ["wait", `Connected on ${serial.port}, waiting for data`];
+  if (serial.reconnecting) {
+    return ["wait", serial.configuredPort.toLowerCase() === "auto" ? "Waiting for your board…" : `Waiting for ${serial.configuredPort}…`];
+  }
+  return ["bad", "Not connected"];
+}
+
+// ---------- icons ----------
+// simple line icons drawn on a 24x24 grid, stroke = currentColor, so they follow the theme and accent
+
+const ICONS = {
+  sliders: '<path d="M6 3v18M12 3v18M18 3v18"/><path d="M3.5 14h5M9.5 8h5M15.5 16h5" stroke-width="3"/>',
+  sparkles: '<path d="M11 3.5l1.8 4.7 4.7 1.8-4.7 1.8L11 16.5l-1.8-4.7L4.5 10l4.7-1.8z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+  popup: '<rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21l3-4M7 9.5h6M7 12.5h10"/>',
+  plug: '<path d="M9 2.5v5M15 2.5v5M6 7.5h12v3.5a6 6 0 0 1-12 0zM12 17v4.5"/>',
+  keyboard: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M8 16h8"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 2-.9 2-2 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A4.6 4.6 0 0 0 21 9.8C21 6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5l1.6 2.6 3-.6.9 2.9 2.9.9-.6 3 2.6 1.7-2.6 1.6.6 3-2.9.9-.9 2.9-3-.6L12 21.5l-1.6-2.6-3 .6-.9-2.9-2.9-.9.6-3L1.6 12l2.6-1.6-.6-3 2.9-.9.9-2.9 3 .6z"/>',
+  gamepad: '<path d="M7 7h10a5 5 0 0 1 5 5v1.5a3.5 3.5 0 0 1-6.2 2.2L14.3 14H9.7l-1.5 1.7A3.5 3.5 0 0 1 2 13.5V12a5 5 0 0 1 5-5z"/><path d="M7.5 9.5v4M5.5 11.5h4M15.5 11h.01M18 12.5h.01"/>',
+  music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  headphones: '<path d="M3.5 15v-3a8.5 8.5 0 0 1 17 0v3"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.5"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3z"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>',
+  cursor: '<path d="M5 3.5l13 6.5-5.5 1.8L10.7 17.5z"/><path d="M13 13l5 5"/>',
+  layers: '<path d="M12 3.5l9 4.5-9 4.5-9-4.5z"/><path d="M3 12.5l9 4.5 9-4.5"/>',
+  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  chevron: '<path d="M6.5 9.5l5.5 5.5 5.5-5.5"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5"/><path d="M20 3.5v5h-5"/>',
+  alert: '<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.2h.01"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+  play: '<path d="M8 5.5l11 6.5-11 6.5z"/>',
+  power: '<path d="M12 3v8.5"/><path d="M7 6.2a8 8 0 1 0 10 0"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2.5h8.8A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+  download: '<path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/>',
+  upload: '<path d="M12 16V5M7 9.5l5-5 5 5M4.5 20h15"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+  tune: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+};
+
+function icon(name, cls = "") {
+  const span = document.createElement("span");
+  span.className = "icon " + cls;
+  span.setAttribute("aria-hidden", "true");
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`;
+  return span;
+}
+
+// replaces <i data-icon="name"></i> placeholders in static markup
+function hydrateIcons(root = document) {
+  for (const i of root.querySelectorAll("i[data-icon]")) i.replaceWith(icon(i.dataset.icon, i.className));
+}
+
+// ---------- dropdown ----------
+// a themed replacement for <select>: a button that opens a menu of options (with icons and hints)
+
+let openDropdown = null;
+
+function closeDropdown(focusButton) {
+  if (!openDropdown) return;
+  const { menu, button } = openDropdown;
+  menu.remove();
+  button.setAttribute("aria-expanded", "false");
+  openDropdown = null;
+  window.removeEventListener("resize", closeDropdown);
+  if (focusButton) button.focus();
+}
+
+document.addEventListener("mousedown", (e) => {
+  if (openDropdown && !openDropdown.menu.contains(e.target) && !openDropdown.button.contains(e.target)) closeDropdown();
+}, true);
+document.addEventListener("scroll", (e) => {
+  if (openDropdown && !openDropdown.menu.contains(e.target)) closeDropdown();
+}, true);
+
+// options: [{ value, label, icon?, hint?, group? }]
+function dropdown({ value, options, onchange, label = "", className = "" }) {
+  const current = options.find((o) => String(o.value) === String(value)) || options[0] || { label: "" };
+  const button = el("button", {
+    type: "button", class: "dd " + className, "aria-haspopup": "listbox", "aria-expanded": "false", "aria-label": label || null,
+  },
+    current.icon ? icon(current.icon) : null,
+    el("span", { class: "dd-label" }, current.label),
+    icon("chevron", "dd-chevron"));
+
+  function open() {
+    if (openDropdown && openDropdown.button === button) { closeDropdown(); return; }
+    closeDropdown();
+    const menu = el("div", { class: "dd-menu", role: "listbox", "aria-label": label || null });
+    let lastGroup = null;
+    for (const o of options) {
+      if (o.group && o.group !== lastGroup) menu.append(el("div", { class: "dd-group" }, o.group));
+      lastGroup = o.group;
+      const selected = String(o.value) === String(value);
+      menu.append(el("button", {
+        type: "button", class: "dd-opt", role: "option", "aria-selected": String(selected), "data-value": String(o.value),
+        onclick: () => { closeDropdown(true); if (!selected) onchange(o.value); },
+      },
+        o.icon ? icon(o.icon) : null,
+        el("span", { class: "dd-text" }, o.label, o.hint ? el("span", { class: "dd-hint" }, o.hint) : null),
+        selected ? icon("check", "dd-check") : null));
+    }
+    document.body.append(menu);
+
+    // place below the button, or above when there's no room
+    const r = button.getBoundingClientRect();
+    menu.style.minWidth = r.width + "px";
+    const mh = Math.min(menu.scrollHeight, window.innerHeight * 0.6);
+    const below = window.innerHeight - r.bottom - 8;
+    const top = below >= mh || below > r.top ? r.bottom + 4 : r.top - mh - 4;
+    menu.style.top = Math.max(8, top) + "px";
+    menu.style.maxHeight = (below >= mh || below > r.top ? below : r.top - 12) + "px";
+    const left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
+    menu.style.left = Math.max(8, left) + "px";
+
+    button.setAttribute("aria-expanded", "true");
+    openDropdown = { menu, button };
+    window.addEventListener("resize", closeDropdown);
+    (menu.querySelector('[aria-selected="true"]') || menu.querySelector(".dd-opt")).focus();
+
+    menu.addEventListener("keydown", (e) => {
+      const items = [...menu.querySelectorAll(".dd-opt")];
+      const i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); items[Math.max(i - 1, 0)].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); items[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); closeDropdown(true); }
+    });
+  }
+
+  button.addEventListener("click", open);
+  button.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); }
+  });
+  return button;
+}
+
+// puts a dropdown into a placeholder element (re-rendering replaces it)
+function mountDropdown(id, config) {
+  const slot = $(id);
+  slot.replaceChildren(dropdown(config));
+}

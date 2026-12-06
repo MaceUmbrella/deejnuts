@@ -526,6 +526,9 @@ func (sf *wcaSessionFinder) defaultDeviceChangedCallback(
 	sf.lastDefaultDeviceChange = now
 
 	sf.logger.Debug("Default audio device changed, marking master sessions as stale")
+	if hook := defaultDeviceChangedHook; hook != nil {
+		go hook()
+	}
 	if sf.masterOut != nil {
 		sf.masterOut.markAsStale()
 	}

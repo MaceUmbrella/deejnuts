@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,6 +51,11 @@ type SerialIO struct {
 	// until settleUntil, volume increases are ramped instead (smooth_volume_on_connect)
 	justConnected bool
 	settleUntil   time.Time
+
+	health boardHealth
+
+	// slider positions set from the keyboard or the settings window, for use without a board
+	virtualValues []float32
 
 	lastKnownNumSliders        int
 	currentSliderPercentValues []float32
@@ -100,7 +106,7 @@ func (sio *SerialIO) Start() error {
 	// this prevents a rare bug on windows where serial reads get congested,
 	// resulting in significant lag
 	minimumReadSize := 0
-	if util.Linux() {
+	if runtime.GOOS != "windows" {
 		minimumReadSize = 1
 	}
 
@@ -137,6 +143,7 @@ func (sio *SerialIO) Start() error {
 
 	sio.stateLock.Lock()
 	sio.justConnected = true
+	sio.health.recordConnect()
 	sio.stateLock.Unlock()
 
 	// treat the first reading after every (re)connect like the very first one: all sliders get
@@ -158,6 +165,9 @@ func (sio *SerialIO) Start() error {
 				if !ok {
 					// the board went away (unplugged, reset, port closed by the os)
 					namedLogger.Warn("Serial connection lost")
+					sio.stateLock.Lock()
+					sio.health.recordDisconnect()
+					sio.stateLock.Unlock()
 					sio.close(namedLogger)
 					sio.scheduleReconnect()
 					return
@@ -303,6 +313,7 @@ type SerialStatus struct {
 	Reconnecting   bool      `json:"reconnecting"`
 	Values         []float32 `json:"values"`
 	Receiving      bool      `json:"receiving"`
+	Virtual        bool      `json:"virtual"` // values come from the keyboard or settings window
 }
 
 // Status returns the current connection state and the latest raw slider values
@@ -324,6 +335,9 @@ func (sio *SerialIO) Status() SerialStatus {
 
 	if status.Receiving {
 		status.Values = append([]float32(nil), sio.liveValues...)
+	} else if len(sio.virtualValues) > 0 {
+		status.Values = append([]float32(nil), sio.virtualValues...)
+		status.Virtual = true
 	}
 
 	return status
@@ -437,6 +451,9 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 	// but most lines will end with CRLF. it may also have garbage instead of
 	// deej-formatted values, so we must check for that! just ignore bad ones
 	if !expectedLinePattern.MatchString(line) {
+		sio.stateLock.Lock()
+		sio.health.recordLine(false, nil)
+		sio.stateLock.Unlock()
 		return
 	}
 
@@ -448,9 +465,15 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 
 	// keep the latest raw values around for the settings window's live preview
 	if values, ok := parseSliderLine(line + "\r\n"); ok {
+		raw := make([]int, len(values))
+		for i, v := range values {
+			raw[i] = int(v*1023 + 0.5)
+		}
+
 		sio.stateLock.Lock()
 		sio.liveValues = values
 		sio.lastLineAt = time.Now()
+		sio.health.recordLine(true, raw)
 		sio.stateLock.Unlock()
 	}
 	numSliders := len(splitLine)
@@ -491,13 +514,9 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 		// map the value from raw to a "dirty" float between 0 and 1 (e.g. 0.15451...)
 		dirtyFloat := float32(number) / 1023.0
 
-		// normalize it to an actual volume scalar between 0.0 and 1.0 with 2 points of precision
-		normalizedScalar := util.NormalizeScalar(dirtyFloat)
-
-		// if sliders are inverted, take the complement of 1.0
-		if sio.deej.config.InvertSliders {
-			normalizedScalar = 1 - normalizedScalar
-		}
+		// apply deadzone, invert and response curve (global or per slider), giving a volume
+		// scalar between 0.0 and 1.0 with 2 points of precision
+		normalizedScalar := sio.deej.config.sliderVolume(sliderIdx, dirtyFloat)
 
 		// check if it changes the desired state (could just be a jumpy raw slider value)
 		if util.SignificantlyDifferent(sio.currentSliderPercentValues[sliderIdx], normalizedScalar, sio.deej.config.NoiseReductionLevel) {
@@ -526,6 +545,14 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 	}
 }
 
+// ReapplyAll makes the next reading re-apply every slider, ramping increases like a reconnect
+func (sio *SerialIO) ReapplyAll() {
+	sio.stateLock.Lock()
+	sio.justConnected = true
+	sio.stateLock.Unlock()
+	sio.lastKnownNumSliders = 0
+}
+
 // Settling reports whether the connection was just (re)established, when slider readings jump
 func (sio *SerialIO) Settling() bool {
 	sio.stateLock.Lock()
@@ -539,17 +566,37 @@ func (sio *SerialIO) CurrentValues() []float32 {
 	sio.stateLock.Lock()
 	defer sio.stateLock.Unlock()
 
+	source := sio.liveValues
 	if time.Since(sio.lastLineAt) > 2*time.Second {
-		return nil
+		if len(sio.virtualValues) == 0 {
+			return nil
+		}
+		source = sio.virtualValues
 	}
 
-	values := make([]float32, len(sio.liveValues))
-	for i, v := range sio.liveValues {
-		v = util.NormalizeScalar(v)
-		if sio.deej.config.InvertSliders {
-			v = 1 - v
-		}
-		values[i] = v
+	values := make([]float32, len(source))
+	for i, v := range source {
+		values[i] = sio.deej.config.sliderVolume(i, v)
 	}
 	return values
+}
+
+// InjectValue moves a slider without the board (keyboard shortcuts, settings window).
+// position is 0..1, before invert/curve/deadzone, like a reading from the board
+func (sio *SerialIO) InjectValue(slider int, position float32) {
+	if slider < 0 || slider > 63 {
+		return
+	}
+
+	sio.stateLock.Lock()
+	for len(sio.virtualValues) <= slider {
+		sio.virtualValues = append(sio.virtualValues, 0)
+	}
+	sio.virtualValues[slider] = position
+	sio.stateLock.Unlock()
+
+	event := SliderMoveEvent{SliderID: slider, PercentValue: sio.deej.config.sliderVolume(slider, position)}
+	for _, consumer := range sio.sliderMoveConsumers {
+		consumer <- event
+	}
 }

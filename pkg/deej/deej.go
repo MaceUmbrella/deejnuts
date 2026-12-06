@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	"go.uber.org/zap"
 
@@ -34,6 +35,16 @@ type Deej struct {
 
 	openSettingsOnStart bool
 	firstRun            bool
+
+	// while paused, slider moves don't change any volume (quick settings on/off switch)
+	paused         atomic.Bool
+	testing        atomic.Bool
+	onPauseChanged func(paused bool)
+
+	overlay *volumeOverlay
+
+	versionTag string // e.g. v1.3.0, empty for development builds
+	updates    updateChecker
 }
 
 // NewDeej creates a Deej instance
@@ -133,6 +144,11 @@ func (d *Deej) Initialize() error {
 	return nil
 }
 
+// SetVersionTag records the release version (e.g. v1.3.0), used for update checks
+func (d *Deej) SetVersionTag(tag string) {
+	d.versionTag = tag
+}
+
 // SetVersion causes deej to add a version string to its tray menu if called before Initialize
 func (d *Deej) SetVersion(version string) {
 	d.version = version
@@ -165,6 +181,9 @@ func (d *Deej) run() {
 	d.startSettingsServer()
 	d.applyInstallerAutostart()
 	d.startVolumeOverlay()
+	d.startHotkeys()
+	d.startUpdateChecks()
+	d.watchDefaultDevice()
 
 	if d.firstRun {
 		d.notifier.Notify("Welcome to deej!", "Pick your COM port and apps in the settings window.")

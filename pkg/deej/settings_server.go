@@ -9,14 +9,13 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
 
 	ps "github.com/mitchellh/go-ps"
 	"go.uber.org/zap"
-
-	"github.com/omriharel/deej/pkg/deej/util"
 )
 
 //go:embed settings/*
@@ -90,6 +89,16 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/classify", s.api(s.handleClassify))
 	mux.HandleFunc("/api/show", s.api(s.handleShow))
 	mux.HandleFunc("/api/choice", s.api(s.handleChoice))
+	mux.HandleFunc("/api/quick", s.api(s.handleQuick))
+	mux.HandleFunc("/api/overlay-preview", s.api(s.handleOverlayPreview))
+	mux.HandleFunc("/api/uninstall", s.api(s.handleUninstall))
+	mux.HandleFunc("/api/health", s.api(s.handleHealth))
+	mux.HandleFunc("/api/virtual", s.api(s.handleVirtual))
+	mux.HandleFunc("/api/backup", s.api(s.handleBackup))
+	mux.HandleFunc("/api/import", s.api(s.handleImport))
+	mux.HandleFunc("/api/update-check", s.api(s.handleUpdateCheck))
+	mux.HandleFunc("/api/update-install", s.api(s.handleUpdateInstall))
+	mux.HandleFunc("/api/open-folder", s.api(s.handleOpenFolder))
 
 	go func() {
 		if err := http.Serve(listener, mux); err != nil {
@@ -100,6 +109,11 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	s.logger.Debugw("Settings server listening", "addr", listener.Addr().String())
 
 	return s, nil
+}
+
+// pageURL returns the address of one of the settings pages, with the access token
+func (s *settingsServer) pageURL(page string) string {
+	return fmt.Sprintf("http://%s/%s?token=%s", s.listener.Addr().String(), page, s.token)
 }
 
 // api wraps a handler with the token check and JSON encoding
@@ -136,6 +150,12 @@ type settingsState struct {
 	AudioDevices []string       `json:"audioDevices"`
 	Categories   []CategoryInfo `json:"categories"`
 	ConfigDir    string         `json:"configDir"`
+	Installed    bool           `json:"installed"`
+	VersionTag   string         `json:"versionTag"`
+	UpdateRepo   string         `json:"updateRepo"`
+	Update       UpdateInfo     `json:"update"`
+	Downloads    string         `json:"downloads"`
+	SliderKeys   [][4]string    `json:"sliderKeys"` // keyboard columns, e.g. "1qaz"
 }
 
 type liveState struct {
@@ -144,6 +164,8 @@ type liveState struct {
 	Pending         []PendingApp        `json:"pending"`
 	Approved        map[string]string   `json:"approved"`
 	Ignored         map[string]string   `json:"ignored"`
+	Paused          bool                `json:"paused"`
+	Testing         bool                `json:"testing"`
 }
 
 func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
@@ -154,10 +176,7 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 
 	apps, devices := s.deej.sessions.audioTargets()
 
-	platform := "windows"
-	if util.Linux() {
-		platform = "linux"
-	}
+	platform := runtime.GOOS
 
 	return settingsState{
 		Config:       s.deej.config.Editable(),
@@ -169,6 +188,12 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 		AudioDevices: devices,
 		Categories:   allCategories,
 		ConfigDir:    configDir(),
+		Installed:    uninstallerPath() != "",
+		VersionTag:   s.deej.versionTag,
+		UpdateRepo:   UpdateRepo,
+		Update:       s.deej.LastUpdateCheck(),
+		Downloads:    downloadsDir(),
+		SliderKeys:   keyboardSliderColumns,
 	}, nil
 }
 
@@ -181,6 +206,8 @@ func (s *settingsServer) handleLive(r *http.Request) (interface{}, error) {
 		Pending:         s.deej.sessions.PendingApps(),
 		Approved:        approved,
 		Ignored:         ignored,
+		Paused:          s.deej.paused.Load(),
+		Testing:         s.deej.Testing(),
 	}, nil
 }
 
@@ -292,7 +319,7 @@ func (s *settingsServer) handleProcesses(r *http.Request) (interface{}, error) {
 
 	for _, p := range procs {
 		name := p.Executable()
-		if !util.Linux() && !strings.HasSuffix(strings.ToLower(name), ".exe") {
+		if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(name), ".exe") {
 			continue
 		}
 		add(name, p.Pid())

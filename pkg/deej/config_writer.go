@@ -26,12 +26,26 @@ type EditableConfig struct {
 	AutoReconnect          bool        `json:"autoReconnect"`
 	SessionRefreshInterval int         `json:"sessionRefreshInterval"`
 	Automations            Automations `json:"automations"`
+	Appearance             Appearance  `json:"appearance"`
+
+	SliderCurve    string                  `json:"sliderCurve"`
+	SliderDeadzone int                     `json:"sliderDeadzone"`
+	SliderOptions  map[string]SliderOption `json:"sliderOptions"` // keyed by slider index
+
+	Hotkeys     Hotkeys `json:"hotkeys"`
+	UpdateCheck bool    `json:"updateCheck"`
 }
 
 // comments written above keys that the original config.yaml doesn't have yet
 var newKeyComments = map[string]string{
 	configKeyAutoReconnect:  "keep trying to connect when the board is missing or gets unplugged",
 	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
+	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
+	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
+	configKeySliderOptions:  "per-slider overrides, e.g. 0: {invert: true, curve: log, deadzone: 3}",
+	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: ctrl+shift + 1/q/a/z sets slider 1 to 100/75/50/25%, 2/w/s/x slider 2, and so on",
+	configKeyUpdates:        "check github for new deej versions once a day",
+	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
 
@@ -44,6 +58,10 @@ func defaultEditableConfig() EditableConfig {
 		NoiseReduction: "default",
 		AutoReconnect:  true,
 		Automations:    defaultAutomations(),
+		Appearance:     defaultAppearance(),
+		SliderCurve:    curveLinear,
+		Hotkeys:        defaultHotkeys(),
+		UpdateCheck:    true,
 	}
 }
 
@@ -57,6 +75,16 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		AutoReconnect:          cc.AutoReconnect,
 		SessionRefreshInterval: cc.SessionRefreshInterval,
 		Automations:            cc.Automations,
+		Appearance:             cc.Appearance,
+		SliderCurve:            cc.SliderCurve,
+		SliderDeadzone:         cc.SliderDeadzone,
+		SliderOptions:          map[string]SliderOption{},
+		Hotkeys:                cc.Hotkeys,
+		UpdateCheck:            cc.UpdateCheck,
+	}
+
+	for idx, opt := range cc.SliderOptions {
+		ec.SliderOptions[strconv.Itoa(idx)] = opt
 	}
 
 	if ec.NoiseReduction == "" {
@@ -152,6 +180,22 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyAutoReconnect, boolNode(ec.AutoReconnect))
 	setMappingValue(root, configKeySessionRefresh, intNode(ec.SessionRefreshInterval))
 	setMappingValue(root, configKeyAutomations, automationsNode(ec.Automations))
+	setMappingValue(root, configKeyAppearance, appearanceNode(ec.Appearance))
+
+	curve := ec.SliderCurve
+	if !validCurve(curve) {
+		curve = curveLinear
+	}
+	setMappingValue(root, configKeySliderCurve, strNode(curve))
+	setMappingValue(root, configKeySliderDeadzone, intNode(clampInt(ec.SliderDeadzone, 0, 25)))
+	setMappingValue(root, configKeySliderOptions, sliderOptionsNode(ec.SliderOptions))
+	setMappingValue(root, configKeyHotkeys, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		strNode("pause"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause))),
+		strNode("keyboard_sliders"), boolNode(ec.Hotkeys.KeyboardSliders),
+	}})
+	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		strNode("check"), boolNode(ec.UpdateCheck),
+	}})
 
 	var sb strings.Builder
 	enc := yaml.NewEncoder(&sb)
@@ -258,9 +302,62 @@ func automationsNode(a Automations) *yaml.Node {
 		strNode("suggest_similar_apps"), boolNode(a.SuggestSimilar),
 		strNode("match_new_apps_to_slider"), boolNode(a.MatchNewApps),
 		strNode("smooth_volume_on_connect"), boolNode(a.SmoothVolume),
-		strNode("volume_overlay"), boolNode(a.VolumeOverlay))
+		strNode("volume_overlay"), boolNode(a.VolumeOverlay),
+		strNode("volume_overlay_position"), strNode(overlayPositionOrDefault(a.OverlayPosition)),
+		strNode("follow_default_device"), boolNode(a.FollowDeviceChange))
 
 	return node
+}
+
+func sliderOptionsNode(options map[string]SliderOption) *yaml.Node {
+	node := &yaml.Node{Kind: yaml.MappingNode}
+
+	indexes := []int{}
+	for key := range options {
+		if idx, err := strconv.Atoi(key); err == nil && idx >= 0 {
+			indexes = append(indexes, idx)
+		}
+	}
+	sort.Ints(indexes)
+
+	for _, idx := range indexes {
+		opt := options[strconv.Itoa(idx)]
+		fields := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
+		if name := cleanSliderName(opt.Name); name != "" {
+			fields.Content = append(fields.Content, strNode("name"), strNode(name))
+		}
+		if opt.Invert != nil {
+			fields.Content = append(fields.Content, strNode("invert"), boolNode(*opt.Invert))
+		}
+		if validCurve(opt.Curve) {
+			fields.Content = append(fields.Content, strNode("curve"), strNode(opt.Curve))
+		}
+		if opt.Deadzone != nil {
+			fields.Content = append(fields.Content, strNode("deadzone"), intNode(clampInt(*opt.Deadzone, 0, 25)))
+		}
+		if len(fields.Content) == 0 {
+			continue
+		}
+		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(idx)}, fields)
+	}
+
+	return node
+}
+
+func overlayPositionOrDefault(p string) string {
+	if overlayPositions[p] {
+		return p
+	}
+	return defaultOverlayPosition
+}
+
+func appearanceNode(a Appearance) *yaml.Node {
+	a = a.normalized()
+	return &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		strNode("theme"), strNode(a.Theme),
+		strNode("accent"), {Kind: yaml.ScalarNode, Tag: "!!str", Value: a.Accent, Style: yaml.DoubleQuotedStyle},
+		strNode("scale"), intNode(a.Scale),
+	}}
 }
 
 func strNode(v string) *yaml.Node {

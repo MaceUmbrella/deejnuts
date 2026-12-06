@@ -1,0 +1,166 @@
+package deej
+
+import (
+	"runtime"
+	"strings"
+
+	"github.com/lxn/win"
+	"golang.org/x/sys/windows"
+)
+
+var (
+	procRegisterHotKey     = user32.NewProc("RegisterHotKey")
+	procUnregisterHotKey   = user32.NewProc("UnregisterHotKey")
+	procPostThreadMessageW = user32.NewProc("PostThreadMessageW")
+)
+
+const (
+	modAlt      = 0x1
+	modControl  = 0x2
+	modShift    = 0x4
+	modWin      = 0x8
+	modNoRepeat = 0x4000
+
+	hotkeyReloadMsg = win.WM_APP + 2
+	hotkeyPauseID   = 1
+	hotkeySliderID  = 100 // + slider*4 + level
+)
+
+// parseHotkey turns "ctrl+shift+alt+p" into RegisterHotKey's modifiers and virtual key
+func parseHotkey(s string) (mods uint32, vk uint32, ok bool) {
+	for _, part := range strings.Split(strings.ToLower(s), "+") {
+		part = strings.TrimSpace(part)
+		switch part {
+		case "ctrl", "control":
+			mods |= modControl
+		case "shift":
+			mods |= modShift
+		case "alt":
+			mods |= modAlt
+		case "win", "super":
+			mods |= modWin
+		default:
+			if vk != 0 {
+				return 0, 0, false
+			}
+			vk = keyCode(part)
+			if vk == 0 {
+				return 0, 0, false
+			}
+		}
+	}
+	return mods, vk, vk != 0 && mods != 0
+}
+
+func keyCode(key string) uint32 {
+	switch {
+	case len(key) == 1 && key[0] >= 'a' && key[0] <= 'z':
+		return uint32(key[0] - 'a' + 'A')
+	case len(key) == 1 && key[0] >= '0' && key[0] <= '9':
+		return uint32(key[0])
+	case len(key) >= 2 && key[0] == 'f':
+		n := 0
+		for _, c := range key[1:] {
+			if c < '0' || c > '9' {
+				return 0
+			}
+			n = n*10 + int(c-'0')
+		}
+		if n >= 1 && n <= 24 {
+			return uint32(0x70 + n - 1)
+		}
+	}
+
+	switch key {
+	case ";":
+		return 0xBA
+	case ",":
+		return 0xBC
+	case ".":
+		return 0xBE
+	case "/":
+		return 0xBF
+	case "space":
+		return 0x20
+	case "pause":
+		return 0x13
+	case "home":
+		return 0x24
+	case "end":
+		return 0x23
+	case "insert":
+		return 0x2D
+	case "delete":
+		return 0x2E
+	}
+	return 0
+}
+
+// startHotkeys registers deej's global shortcuts on a dedicated thread and re-registers them
+// whenever the config changes
+func (d *Deej) startHotkeys() {
+	threadID := make(chan uint32, 1)
+
+	go func() {
+		runtime.LockOSThread()
+		threadID <- windows.GetCurrentThreadId()
+
+		registered := []int{}
+		register := func() {
+			for _, id := range registered {
+				procUnregisterHotKey.Call(0, uintptr(id))
+			}
+			registered = registered[:0]
+
+			hk := d.config.Hotkeys
+			if mods, vk, ok := parseHotkey(hk.Pause); ok {
+				if r, _, _ := procRegisterHotKey.Call(0, hotkeyPauseID, uintptr(mods|modNoRepeat), uintptr(vk)); r != 0 {
+					registered = append(registered, hotkeyPauseID)
+				} else {
+					d.logger.Warnw("Couldn't register pause shortcut, another app may use it", "shortcut", hk.Pause)
+				}
+			}
+
+			if hk.KeyboardSliders {
+				for slider := 0; slider < d.sliderCount(); slider++ {
+					for level, key := range keyboardSliderColumns[slider] {
+						id := hotkeySliderID + slider*4 + level
+						r, _, _ := procRegisterHotKey.Call(0, uintptr(id), modControl|modShift|modNoRepeat, uintptr(keyCode(key)))
+						if r != 0 {
+							registered = append(registered, id)
+						}
+					}
+				}
+			}
+
+			d.logger.Debugw("Registered hotkeys", "count", len(registered))
+		}
+
+		register()
+
+		var msg win.MSG
+		for win.GetMessage(&msg, 0, 0, 0) > 0 {
+			switch msg.Message {
+			case win.WM_HOTKEY:
+				id := int(msg.WParam)
+				switch {
+				case id == hotkeyPauseID:
+					go d.togglePauseFromHotkey()
+				case id >= hotkeySliderID:
+					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4
+					go d.serial.InjectValue(slider, keyboardSliderLevels[level])
+				}
+			case hotkeyReloadMsg:
+				register()
+			}
+		}
+	}()
+
+	tid := <-threadID
+	reload := d.config.SubscribeToChanges()
+	go func() {
+		for range reload {
+			procPostThreadMessageW.Call(uintptr(tid), hotkeyReloadMsg, 0, 0)
+		}
+	}()
+}

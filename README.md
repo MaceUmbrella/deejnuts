@@ -1,5 +1,7 @@
 # deej
 
+> **This is a community fork of [omriharel/deej](https://github.com/omriharel/deej)** with a settings app, an installer, automations and more. See [what this fork adds](#settings-window-this-fork). All credit for deej itself goes to its original author and contributors.
+
 deej is an **open-source hardware volume mixer** for Windows and Linux PCs. It lets you use real-life sliders (like a DJ!) to **seamlessly control the volumes of different apps** (such as your music player, the game you're playing and your voice chat session) without having to stop what you're doing.
 
 **Join the [deej Discord server](https://discord.gg/nf88NJu) if you need help or have any questions!**
@@ -10,7 +12,7 @@ deej is an **open-source hardware volume mixer** for Windows and Linux PCs. It l
 
 deej consists of a [lightweight desktop client](#features) written in Go, and an Arduino-based hardware setup that's simple and cheap to build. [**Check out some versions built by members of our community!**](./community.md)
 
-**[Download the latest release](https://github.com/omriharel/deej/releases/latest) | [Video demonstration](https://youtu.be/VoByJ4USMr8) | [Build video by Tech Always](https://youtu.be/x2yXbFiiAeI)**
+**[Download the latest release](../../releases/latest) | [Video demonstration](https://youtu.be/VoByJ4USMr8) | [Build video by Tech Always](https://youtu.be/x2yXbFiiAeI)**
 
 ![deej](assets/build-3d-annotated.png)
 
@@ -74,44 +76,65 @@ deej is written in Go and [distributed](https://github.com/omriharel/deej/releas
 
 ## Settings window (this fork)
 
-This fork adds a settings window, so you don't have to edit `config.yaml` by hand. Right-click deej's tray icon and pick **Settings**, or start deej with `deej.exe --settings`. On a first run with no `config.yaml`, deej creates one and opens the window for you.
+This fork adds a full settings app, an installer and a set of automations on top of deej. Nothing changes on the Arduino side: it reads the same serial stream, and your existing `config.yaml` keeps working. See [How it works](./docs/HOW-IT-WORKS.md) for a tour of the code, and [Building](./docs/BUILDING.md) to build it on Windows, macOS or Linux.
 
-- **Sliders:** each card shows the slider's live level, so moving a slider on your board lights up its card. Click **+ Add app** to pick from the apps that are running (apps playing audio are listed first), from the special targets (master, mic, system sounds, current app, everything else), from your audio devices, or browse for an `.exe`. You can also type a name for an app that isn't running.
-- **Connection:** pick a COM port from the list (with the device's name), or click **Find my board**. deej listens on every port for slider data and shows which one is your board and how many sliders it has. Choose **Automatic** and deej looks for the board by itself every time it starts.
-- **General:** start deej with Windows, reconnect automatically when the board is unplugged, auto refresh audio sessions on a timer, invert sliders, and noise reduction.
+![Settings window](./docs/assets/settings.png)
 
-- **Categories:** set a slider to *All games*, *All music players*, *All voice chat apps* or *All browsers*, and it controls every running app of that kind. A newly started game joins your games slider by itself, and deej shows a notification when it does. Games are recognized by where they're installed (Steam, Epic, GOG, Xbox, EA, Ubisoft, Riot, Battle.net and `Games` folders), by Unreal Engine's `-Win64-Shipping.exe` naming, and by a list of well-known titles. If you put Spotify on a slider by hand, the window offers to pair VLC, Apple Music, iTunes and other music players with it too. An app you put on a slider by name always stays on that slider.
+Open it from the tray icon (right-click, **Settings**), or run `deej.exe --settings`. A left click on the tray icon opens a small **quick settings** popup with an on/off switch, live slider levels and the most used toggles.
 
-- **Automations:** for each category, choose what happens when deej finds a new app: *Automatically* adds it, *Ask me* shows a notification and a prompt at the top of the settings window (and a "Review new apps" tray item) where you pick *Add to slider* or *Not this one*, and *Off* adds nothing new. deej remembers your answers. You can also turn off the new-app notifications and the "pair similar apps" suggestions.
-- **Volume:** *Match new apps to their slider* sets an app that just opened to where its slider physically is. *Smooth volume when the board reconnects* raises volume over about 2.5 seconds instead of jumping, so a slider left at 100% can't blast you. *Show volume on screen* pops up a small volume bar at the bottom of the screen while you move a slider (Windows).
+| Page | What's there |
+| --- | --- |
+| **Sliders** | One card per slider with its live level. Name a slider (the name shows in the volume popup), pick what it controls (apps you choose, or a category like *All games*), and open its options for a per-slider curve, dead zone and invert. Global curve (linear, log, exp), dead zone and invert are at the bottom. |
+| **Automations** | Per category (games, music, voice chat, browsers): add new apps *Automatically*, *Ask me* first, or *Off*. Notifications, "pair similar apps" suggestions, volume memory, smooth volume on reconnect, and following default device changes (optional). |
+| **Volume popup** | Turn the on-screen popup on or off, and click one of 9 spots on a little screen to choose where it shows. |
+| **Board** | COM port (or *Automatic*), **Find my board**, baud rate, noise reduction. **Board health** shows updates per second, garbled lines, disconnects, and jitter per slider, with plain-language warnings. **Testing mode** reads the board without changing any volume, and on-screen sliders let you try deej with no board at all. |
+| **Keyboard** | A global pause hotkey (default Ctrl+Shift+Alt+P) and **keyboard sliders**: hold Ctrl+Shift and press 1/Q/A/Z for slider 1 at 100/75/50/25%, 2/W/S/X for slider 2, and so on. Handy on a laptop or before your board is built. |
+| **Appearance** | Match Windows, light, dark or midnight theme, an accent color, and an interface size. The window also scales with its own size. |
+| **General** | Start with Windows, how often to look for new apps, **backup and restore** (backups go to your Downloads folder as a `.zip`), **updates** from this repository's GitHub releases, and a clean **uninstall**. |
 
-Saving writes `config.yaml` and keeps its comments, and deej applies the changes right away. The window needs the Microsoft Edge WebView2 runtime, which comes with Windows 10 and 11. Without it, the settings open in your default browser.
+Saving writes `config.yaml` and keeps its comments, and deej applies changes right away. On Windows the window uses the Microsoft Edge WebView2 runtime that comes with Windows 10 and 11. Elsewhere, or without WebView2, it opens in your browser.
 
-### Installer
+### Installer and updates
 
-`installer/build-installer.sh` builds `deej.exe` and `build/deej-setup-<version>.exe` (needs Go and NSIS). The installer puts deej in `C:\Program Files\deej`, adds Start Menu shortcuts (deej, deej Settings, Uninstall), an entry in Apps & features, and can start deej with Windows. An installed deej keeps `config.yaml` and its logs in `%APPDATA%\deej`. A copy of deej.exe run from any other folder keeps working portably from its own folder. Launching deej while it's already running opens the settings window instead of starting a second copy.
+The installer puts deej in `C:\Program Files\deej`, adds Start Menu shortcuts and an Apps & features entry, and can start deej with Windows. An installed deej keeps `config.yaml` and its logs in `%APPDATA%\deej`. The uninstaller removes deej, its shortcuts, its startup entry and its browser cache, and has a checkbox to also remove your settings for a completely clean uninstall.
 
-New `config.yaml` keys used by the window (all optional):
+deej checks this repository's latest GitHub release once a day (you can turn this off). When a newer version is out, **General > Updates** offers a one-click update: it downloads the installer, checks it against the release's `checksums.txt`, installs it silently and restarts deej. A portable `deej.exe` links you to the release page instead.
+
+### New config keys
+
+All optional. The settings window writes them for you.
 
 ```yaml
-com_port: auto                # find the board automatically
-auto_reconnect: true          # keep trying when the board is missing or unplugged (default true)
-session_refresh_interval: 10  # re-scan audio sessions every 10 seconds (0 = off, the default;
-                              # 10 seconds is used anyway while a slider follows a category)
+com_port: auto                 # find the board automatically
+auto_reconnect: true
+session_refresh_interval: 10   # seconds between scans for new apps (0 = only when needed)
+
+slider_mapping:
+  0: deej.games                # every game
+  1:
+    - deej.music               # every music player...
+    - spotify.exe              # ...plus anything listed by name
+  2: master
+
+slider_curve: linear           # linear, log (finer at low volume) or exp
+slider_deadzone: 2             # percent snapped to 0% and 100% at each end
+slider_options:                # per-slider overrides
+  0: {name: Games, curve: log}
+  1: {name: Music, invert: false, deadzone: 0}
 
 automations:
-  games: ask                  # auto, ask or off, per category (games, music, voice, browsers)
+  games: ask                   # auto, ask or off, per category (games, music, voice, browsers)
   notify_new_apps: true
   suggest_similar_apps: true
   match_new_apps_to_slider: true
   smooth_volume_on_connect: true
   volume_overlay: true
+  volume_overlay_position: bottom-center   # top-left ... bottom-right, or center
+  follow_default_device: false
 
-slider_mapping:
-  0: deej.games               # every game
-  1:
-    - deej.music              # every music player...
-    - spotify.exe             # ...plus anything listed by name
+appearance: {theme: system, accent: "#3b6cf6", scale: 100}
+hotkeys: {pause: ctrl+shift+alt+p, keyboard_sliders: false}
+updates: {check: true}
 ```
 
 ## Slider mapping (configuration)
@@ -216,17 +239,20 @@ With many different 3D-printed designs being added to our [community showcase](.
 
 #### Linux
 
-- Install `libgtk-3-dev`, `libappindicator3-dev` and `libwebkit2gtk-4.0-dev` for system tray support. Pre-built Linux binaries aren't currently released, so you'll need to [build from source](#building-from-source). If there's demand for pre-built binaries, please [let me know](https://discord.gg/nf88NJu)!
+- Install `libgtk-3-dev` and `libayatana-appindicator3-dev` for system tray support, then [build from source](./docs/BUILDING.md).
+
+#### macOS (experimental)
+
+- macOS has no per-app volume API, so deej controls `master` and `mic` only. Build from source, see [Building](./docs/BUILDING.md).
 
 ### Download and installation
 
-- Head over to the [releases page](https://github.com/omriharel/deej/releases) and download the [latest version](https://github.com/omriharel/deej/releases/latest)'s executable and configuration file (`deej.exe` and `config.yaml`)
-- Place them in the same directory anywhere on your machine
-- (Optional, on Windows) Create a shortcut to `deej.exe` and copy it to `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup` to have deej run on boot
+- Download `deej-setup-<version>.exe` from the [latest release](../../releases/latest) and run it. deej starts in your system tray and opens its settings on the first run
+- Prefer a portable copy? Download `deej-<version>-portable.zip` instead, unzip it anywhere and run `deej.exe`. It keeps `config.yaml` next to itself
 
 ### Building from source
 
-If you'd rather not download a compiled executable, or want to extend deej or modify it to your needs, feel free to clone the repository and build it yourself. All you need is a Go 1.14 (or above) environment on your machine. If you go this route, make sure to check out the [developer scripts](./pkg/deej/scripts).
+If you'd rather not download a compiled executable, or want to extend deej or modify it to your needs, clone the repository and build it yourself with Go 1.22 or later. [Building](./docs/BUILDING.md) has the steps for Windows, macOS and Linux, and for the installer.
 
 Like other Go packages, you can also use the `go get` tool: `go get -u github.com/omriharel/deej`. Please note that the package code now resides in the `pkg/deej` directory, and needs to be imported from there if used inside another project.
 

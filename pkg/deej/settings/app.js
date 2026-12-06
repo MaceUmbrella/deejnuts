@@ -1,33 +1,12 @@
 "use strict";
 
-const token = new URLSearchParams(location.search).get("token") || "";
-
-const SPECIALS = [
-  { value: "master", label: "Master volume", hint: "your default speakers" },
-  { value: "mic", label: "Microphone", hint: "default recording device" },
-  { value: "system", label: "System sounds", hint: "Windows only" },
-  { value: "deej.current", label: "Current app", hint: "whatever window is focused" },
-  { value: "deej.unmapped", label: "Everything else", hint: "apps not on any slider" },
-];
-const SPECIAL_LABELS = Object.fromEntries(SPECIALS.map((s) => [s.value, s.label]));
-
-// slider categories: a "deej.<id>" target makes the slider follow every app of that kind
-const CATEGORY_TEXT = {
-  games: { all: "All games", one: "game", icon: "🎮" },
-  music: { all: "All music players", one: "music app", icon: "🎵" },
-  voice: { all: "All voice chat apps", one: "voice chat app", icon: "🎧" },
-  browsers: { all: "All browsers", one: "browser", icon: "🌐" },
-};
-for (const [id, t] of Object.entries(CATEGORY_TEXT)) SPECIAL_LABELS["deej." + id] = `${t.icon} ${t.all}`;
-
-let categoryMatches = {};   // category -> running apps it controls right now
-let pending = [];           // new apps waiting for a yes (automation "ask")
-let choices = { approved: {}, ignored: {} };
-let classified = {};        // app name (lowercase) -> category, from the server
+// the settings window. common.js has the shared helpers (api, el, toast, labels, appearance)
 
 let state = null;      // last state from the server
 let saved = null;      // config + autostart as last saved, for dirty checks
 let draft = null;      // what the user is editing
+let live = { approved: {}, ignored: {}, pending: [], categoryMatches: {}, paused: false, testing: false };
+let classified = {};   // app name (lowercase) -> category, from the server
 let processes = [];
 let ports = [];
 let pickerSlider = -1;
@@ -35,56 +14,30 @@ let pickerTimer = null;
 let lastValues = [];
 let classifyPending = false;
 let moveTimers = {};
+let openOptions = new Set(); // slider cards with the ⚙ panel open
+let page = "sliders";
 
-const $ = (id) => document.getElementById(id);
-
-// ---------- api ----------
-
-async function api(path, options = {}) {
-  const res = await fetch(path, {
-    ...options,
-    headers: { "X-Deej-Token": token, "Content-Type": "application/json", ...(options.headers || {}) },
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
-  return body;
-}
+const CURVES = [
+  { value: "linear", label: "Linear" },
+  { value: "log", label: "Log" },
+  { value: "exp", label: "Exp" },
+];
+const ACCENTS = ["#3b6cf6", "#7c4dff", "#e0457b", "#e5534b", "#f08c00", "#2f9e44", "#0ca678", "#1098ad", "#868e96"];
+const THEMES = [
+  { value: "system", label: "Match Windows" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "midnight", label: "Midnight" },
+];
+const POSITIONS = ["top-left", "top-center", "top-right", "middle-left", "center", "middle-right",
+  "bottom-left", "bottom-center", "bottom-right"];
 
 // ---------- helpers ----------
 
-function clone(v) { return JSON.parse(JSON.stringify(v)); }
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else if (v === true) node.setAttribute(k, "");
-    else if (v !== false && v != null) node.setAttribute(k, v);
-  }
-  for (const c of children.flat()) {
-    if (c != null) node.append(c instanceof Node ? c : document.createTextNode(c));
-  }
-  return node;
-}
-
-function toast(message, isError = false) {
-  const t = $("toast");
-  t.textContent = message;
-  t.className = "toast" + (isError ? " error" : "");
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), isError ? 6000 : 2600);
-}
-
 function sameTarget(a, b) { return a.toLowerCase() === b.toLowerCase(); }
 
-function targetLabel(t) {
-  return SPECIAL_LABELS[t.toLowerCase()] || t;
-}
-
 function sliderCount() {
-  const live = (state && state.serial.values) ? state.serial.values.length : 0;
+  const live = lastValues.length;
   return Math.max(draft.config.sliders.length, live, 1);
 }
 
@@ -96,13 +49,8 @@ function sliderOf(target) {
   return draft.config.sliders.findIndex((list) => list.some((t) => sameTarget(t, target)));
 }
 
-function categoryOfTarget(t) {
-  const lower = t.toLowerCase();
-  return lower.startsWith("deej.") && CATEGORY_TEXT[lower.slice(5)] ? lower.slice(5) : "";
-}
-
 function sliderCategory(idx) {
-  for (const t of draft.config.sliders[idx]) {
+  for (const t of draft.config.sliders[idx] || []) {
     const c = categoryOfTarget(t);
     if (c) return c;
   }
@@ -112,6 +60,86 @@ function sliderCategory(idx) {
 function categorySlider(category) {
   return draft.config.sliders.findIndex((list) => list.some((t) => categoryOfTarget(t) === category));
 }
+
+function opts(idx) {
+  return draft.config.sliderOptions[String(idx)] || {};
+}
+
+function setOpt(idx, key, value) {
+  const o = { ...opts(idx) };
+  if (value === undefined || value === "" || value === null) delete o[key];
+  else o[key] = value;
+  if (Object.keys(o).length) draft.config.sliderOptions[String(idx)] = o;
+  else delete draft.config.sliderOptions[String(idx)];
+  changed();
+}
+
+function sliderName(idx) {
+  return opts(idx).name || `Slider ${idx + 1}`;
+}
+
+// what the popup will say for this slider
+function popupTitle(idx) {
+  if (opts(idx).name) return opts(idx).name;
+  const targets = draft.config.sliders[idx] || [];
+  return targets.length ? `Slider ${idx + 1} · ${sliderSummary(targets)}` : `Slider ${idx + 1}`;
+}
+
+// how a slider maps a raw position to volume, same as the backend
+function effective(idx) {
+  const o = opts(idx);
+  const c = draft.config;
+  return {
+    invert: o.invert != null ? o.invert : c.invertSliders,
+    curve: o.curve || c.sliderCurve || "linear",
+    deadzone: o.deadzone != null ? o.deadzone : (c.sliderDeadzone || 0),
+  };
+}
+
+function shapeVolume(idx, v) {
+  const e = effective(idx);
+  if (e.deadzone > 0) {
+    const dz = e.deadzone / 100;
+    v = Math.max(0, Math.min(1, (v - dz) / (1 - 2 * dz)));
+  }
+  if (e.invert) v = 1 - v;
+  if (e.curve === "log") v = v * v;
+  else if (e.curve === "exp") v = Math.sqrt(v);
+  return v;
+}
+
+function normalized(cfg) {
+  const c = clone(cfg);
+  while (c.sliders.length && c.sliders[c.sliders.length - 1].length === 0 && !c.sliderOptions[String(c.sliders.length - 1)]) c.sliders.pop();
+  return c;
+}
+
+function isDirty() {
+  return JSON.stringify({ c: normalized(draft.config), a: draft.autostart }) !==
+         JSON.stringify({ c: normalized(saved.config), a: saved.autostart });
+}
+
+function changed() {
+  $("saveBar").hidden = !isDirty();
+}
+
+function switchRow(id, checked) { const n = $(id); if (n) n.checked = !!checked; }
+
+// ---------- navigation ----------
+
+function showPage(name) {
+  page = name;
+  for (const s of document.querySelectorAll("section.page")) s.hidden = s.dataset.page !== name;
+  for (const b of document.querySelectorAll(".nav")) {
+    if (b.dataset.page === name) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  $("content").scrollTop = 0;
+  if (name === "connection") pollHealth();
+  history.replaceState(null, "", location.search + "#" + name);
+}
+
+// ---------- sliders ----------
 
 function setSliderCategory(idx, category) {
   // a category belongs to one slider, and a slider follows one category
@@ -127,7 +155,6 @@ function setSliderCategory(idx, category) {
   changed();
 }
 
-// ask the server what kind of app each named target is, for the pairing suggestions
 async function classifyTargets() {
   const names = [...new Set(draft.config.sliders.flat().filter((t) => !t.toLowerCase().startsWith("deej.")
     && !SPECIAL_LABELS[t.toLowerCase()] && !(t.toLowerCase() in classified)))];
@@ -135,13 +162,13 @@ async function classifyTargets() {
   classifyPending = true;
   try {
     const result = await api("/api/classify", { method: "POST", body: JSON.stringify(names) });
+    for (const n of names) classified[n.toLowerCase()] = "";
     for (const [k, v] of Object.entries(result)) classified[k.toLowerCase()] = v;
     renderSliders();
   } catch (e) { /* suggestions are optional */ }
   finally { classifyPending = false; }
 }
 
-// "spotify.exe is a music app, pair other music players with this slider?"
 function suggestionFor(idx) {
   if (!draft.config.automations.suggestSimilar || sliderCategory(idx)) return null;
   for (const t of draft.config.sliders[idx]) {
@@ -151,71 +178,108 @@ function suggestionFor(idx) {
   return null;
 }
 
-function isDirty() {
-  const trim = (cfg) => {
-    const c = clone(cfg);
-    while (c.sliders.length && c.sliders[c.sliders.length - 1].length === 0) c.sliders.pop();
-    return c;
-  };
-  return JSON.stringify({ c: trim(draft.config), a: draft.autostart }) !==
-         JSON.stringify({ c: trim(saved.config), a: saved.autostart });
+function optionSelect(label, value, choices, onchange) {
+  return el("div", { class: "opt-row" }, el("span", {}, label),
+    dropdown({ label, value, options: choices.map(([v, text]) => ({ value: v, label: text })), onchange, className: "small" }));
 }
 
-function changed() {
-  $("saveBar").hidden = !isDirty();
-}
+function renderSliderOptions(idx) {
+  const o = opts(idx);
+  const c = draft.config;
+  const g = (text) => `${text} (default)`;
+  const curveName = (v) => (CURVES.find((x) => x.value === v) || CURVES[0]).label;
 
-// ---------- rendering ----------
+  return el("div", { class: "slider-options" },
+    optionSelect("Curve", o.curve || "", [["", g(curveName(c.sliderCurve))], ...CURVES.map((x) => [x.value, x.label])],
+      (v) => { setOpt(idx, "curve", v || undefined); paintLevels(lastValues); }),
+    optionSelect("Dead zone", o.deadzone != null ? String(o.deadzone) : "",
+      [["", g(`${c.sliderDeadzone || 0}%`)], ...[0, 1, 2, 3, 5, 8, 10].map((n) => [String(n), `${n}%`])],
+      (v) => { setOpt(idx, "deadzone", v === "" ? undefined : parseInt(v, 10)); paintLevels(lastValues); }),
+    optionSelect("Invert", o.invert == null ? "" : String(o.invert),
+      [["", g(c.invertSliders ? "On" : "Off")], ["true", "On"], ["false", "Off"]],
+      (v) => { setOpt(idx, "invert", v === "" ? undefined : v === "true"); paintLevels(lastValues); }));
+}
 
 function renderSliders() {
   ensureSliders(sliderCount());
   const wrap = $("sliders");
   wrap.replaceChildren();
+  const last = draft.config.sliders.length - 1;
 
   draft.config.sliders.forEach((targets, idx) => {
-    // the mode dropdown already shows a category target, so it gets no chip
     const shown = targets.filter((t) => !categoryOfTarget(t));
+    const category = sliderCategory(idx);
     const chips = shown.length
       ? shown.map((t) => el("span", { class: "chip" + (SPECIAL_LABELS[t.toLowerCase()] ? " special" : ""), title: t },
+          targetIcon(t) ? icon(targetIcon(t)) : null,
           el("span", {}, targetLabel(t)),
-          el("button", { "aria-label": `Remove ${t}`, onclick: () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); } }, "✕")))
-      : sliderCategory(idx) ? [] : [el("span", { class: "empty" }, "Nothing assigned")];
+          el("button", { "aria-label": `Remove ${t}`, onclick: () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); } }, icon("x"))))
+      : category ? [] : [el("span", { class: "empty" }, "Nothing assigned")];
 
-    const category = sliderCategory(idx);
-    const mode = el("select", { class: "mode", "aria-label": `What Slider ${idx + 1} controls`,
-      onchange: (e) => setSliderCategory(idx, e.target.value) },
-      el("option", { value: "" }, "Apps I pick"),
-      ...Object.entries(CATEGORY_TEXT).map(([id, t]) => {
-        const other = categorySlider(id);
-        const note = other >= 0 && other !== idx ? ` (on Slider ${other + 1})` : "";
-        return el("option", { value: id }, `${t.icon} ${t.all}${note}`);
-      }));
-    mode.value = category;
+    const mode = dropdown({
+      label: `What ${sliderName(idx)} controls`, value: category, className: "mode",
+      onchange: (v) => setSliderCategory(idx, v),
+      options: [
+        { value: "", label: "Apps I pick", icon: "tune" },
+        ...Object.entries(CATEGORY_TEXT).map(([id, t]) => {
+          const other = categorySlider(id);
+          return { value: id, label: t.all, icon: t.icon, hint: other >= 0 && other !== idx ? `now on ${sliderName(other)}` : "" };
+        }),
+      ],
+    });
 
+    const name = el("input", {
+      type: "text", class: "slider-name", value: opts(idx).name || "", placeholder: `Slider ${idx + 1}`,
+      maxlength: "32", "aria-label": `Name for slider ${idx + 1}`, title: "Name shown in the volume popup",
+      oninput: (e) => { setOpt(idx, "name", e.target.value.trim() || undefined); renderPopupNames(); },
+    });
+
+    const isOpen = openOptions.has(idx);
+    const custom = Object.keys(opts(idx)).some((k) => k !== "name");
     const suggestion = suggestionFor(idx);
 
     wrap.append(el("div", { class: "slider", id: `slider-${idx}` },
       el("div", { class: "slider-head" },
-        el("strong", {}, `Slider ${idx + 1}`),
-        el("span", { class: "idx", title: "Index used in config.yaml" }, `#${idx}`)),
+        name,
+        el("button", { class: "btn icon" + (custom ? " on" : ""), title: "Curve, dead zone and invert for this slider",
+          "aria-expanded": String(isOpen), "aria-label": `Options for ${sliderName(idx)}`,
+          onclick: () => { isOpen ? openOptions.delete(idx) : openOptions.add(idx); renderSliders(); } }, icon("tune")),
+        idx === last && last > 0 ? el("button", { class: "btn icon remove", title: "Remove this slider", "aria-label": "Remove this slider",
+          onclick: () => removeSlider() }, icon("x")) : null),
       el("div", { class: "level-row" },
         el("div", { class: "level" }, el("div", { id: `level-${idx}` })),
         el("span", { class: "pct", id: `pct-${idx}` }, "–")),
+      isOpen ? renderSliderOptions(idx) : null,
       mode,
       chips.length ? el("div", { class: "chips" }, chips) : null,
-      category ? el("div", { class: "matches small muted", id: `matches-${idx}` }) : null,
+      category ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
       el("div", { class: "spacer" }),
-      suggestion ? el("div", { class: "suggest small" },
+      suggestion ? el("div", { class: "suggest" },
         el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Pair other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} with this slider too?`),
-        el("button", { class: "btn", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
-      el("button", { class: "btn ghost add-target", onclick: () => openPicker(idx) }, "+ Add app")));
+        el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
+      el("button", { class: "btn ghost small add-target", onclick: () => openPicker(idx) }, icon("plus"), "Add app")));
   });
+
+  wrap.append(el("button", { class: "add-slider", onclick: () => {
+    draft.config.sliders.push([]); renderSliders(); renderVirtual(); changed();
+  } }, icon("plus"), el("span", {}, "Add a slider")));
 
   paintMatches();
   classifyTargets();
-
-  $("removeSlider").disabled = draft.config.sliders.length <= 1;
   paintLevels(lastValues);
+  renderPopupNames();
+}
+
+function removeSlider() {
+  const n = draft.config.sliders.length;
+  const last = draft.config.sliders[n - 1];
+  if (last.length && !confirm(`${sliderName(n - 1)} has apps on it. Remove it anyway?`)) return;
+  draft.config.sliders.pop();
+  delete draft.config.sliderOptions[String(n - 1)];
+  openOptions.delete(n - 1);
+  renderSliders();
+  renderVirtual();
+  changed();
 }
 
 function paintLevels(values) {
@@ -224,14 +288,11 @@ function paintLevels(values) {
     const bar = $(`level-${idx}`);
     const pct = $(`pct-${idx}`);
     if (!bar) return;
-    let v = values[idx];
-    if (v == null) { bar.style.width = "0"; pct.textContent = "–"; return; }
-    if (draft.config.invertSliders) v = 1 - v;
-    const p = Math.round(v * 100);
+    if (values[idx] == null) { bar.style.width = "0"; pct.textContent = "–"; return; }
+    const p = Math.round(shapeVolume(idx, values[idx]) * 100);
     bar.style.width = p + "%";
     pct.textContent = p + "%";
 
-    // highlight the card whose slider is being moved
     if (lastValues[idx] != null && Math.abs(lastValues[idx] - values[idx]) > 0.015) {
       const card = $(`slider-${idx}`);
       card.classList.add("moving");
@@ -246,58 +307,65 @@ function paintMatches() {
     const box = $(`matches-${idx}`);
     if (!box) return;
     const category = sliderCategory(idx);
-    const apps = categoryMatches[category] || [];
+    const apps = (live.categoryMatches || {})[category] || [];
     const mode = draft.config.automations.modes[category] || "auto";
-    const join = {
-      auto: "New ones join this slider when they start.",
-      ask: "deej asks before adding new ones.",
-      off: "New ones aren't added.",
-    }[mode];
+    const join = { auto: "New ones join on their own.", ask: "deej asks before adding new ones.", off: "New ones aren't added." }[mode];
 
     if (!apps.length) {
-      box.replaceChildren(`No ${CATEGORY_TEXT[category].one} on this slider right now. ${join}`);
+      box.replaceChildren(`No ${CATEGORY_TEXT[category].one} running. ${join}`);
       return;
     }
-
     box.replaceChildren(el("span", {}, "Controlling now:"),
       el("div", { class: "chips" }, apps.map((a) => el("span", { class: "chip", title: a },
         el("span", {}, a),
-        el("button", {
-          "aria-label": `Keep ${a} off this slider`,
-          title: `Not a ${CATEGORY_TEXT[category].one}? Keep it off this slider`,
-          onclick: () => choose(a, category, "ignore"),
-        }, "✕")))));
+        el("button", { "aria-label": `Keep ${a} off this slider`, title: `Not a ${CATEGORY_TEXT[category].one}? Keep it off this slider`,
+          onclick: () => choose(a, category, "ignore") }, icon("x"))))));
   });
 }
+
+function renderGlobalResponse() {
+  const c = draft.config;
+  $("globalCurve").replaceChildren(...CURVES.map((x) => el("button", {
+    role: "radio", "aria-checked": String((c.sliderCurve || "linear") === x.value),
+    onclick: () => { c.sliderCurve = x.value; renderGlobalResponse(); renderSliders(); changed(); },
+  }, x.label)));
+
+  mountDropdown("globalDeadzone", {
+    label: "Dead zone", value: String(c.sliderDeadzone || 0),
+    options: [0, 1, 2, 3, 5, 8, 10].map((n) => ({ value: String(n), label: n ? `${n}% at each end` : "Off" })),
+    onchange: (v) => { c.sliderDeadzone = parseInt(v, 10); renderGlobalResponse(); renderSliders(); changed(); },
+  });
+  switchRow("invertSliders", c.invertSliders);
+}
+
+// ---------- choices / pending ----------
 
 async function choose(app, category, action) {
   try {
     await api("/api/choice", { method: "POST", body: JSON.stringify({ app, category, action }) });
-    const done = {
-      add: `Added ${app}.`,
-      ignore: `${app} will stay off that slider.`,
-      reset: `Forgot your choice for ${app}.`,
-    }[action];
-    toast(done);
+    toast({ add: `Added ${app}.`, ignore: `${app} will stay off that slider.`, reset: `Forgot your choice for ${app}.` }[action]);
   } catch (e) {
     toast(e.message, true);
   }
 }
 
-// the "GeForce style" prompt: new apps found while a category is set to "Ask me"
 function renderPending() {
-  const box = $("pending");
-  const items = pending.filter((p) => !(p.app in choices.approved) && !(p.app in choices.ignored));
-  box.hidden = !items.length;
-  box.replaceChildren(...items.map((p) => {
+  const items = (live.pending || []).filter((p) => !(p.app in live.approved) && !(p.app in live.ignored));
+  $("pending").hidden = !items.length;
+  $("pendingCount").hidden = !items.length;
+  $("pendingCount").textContent = items.length;
+  $("pending").replaceChildren(...items.map((p) => {
     const t = CATEGORY_TEXT[p.category];
     return el("div", { class: "pending-item" },
-      el("span", {}, `${t.icon} New ${t.one} found: `, el("strong", {}, p.app), `. Add it to Slider ${p.slider + 1}?`),
+      icon(t.icon, "pending-icon"),
+      el("span", { class: "grow" }, `New ${t.one} found: `, el("strong", {}, p.app), `. Add it to ${sliderName(p.slider)}?`),
       el("div", { class: "actions" },
-        el("button", { class: "btn ghost", onclick: () => choose(p.app, p.category, "ignore") }, "Not this one"),
-        el("button", { class: "btn primary", onclick: () => choose(p.app, p.category, "add") }, "Add to slider")));
+        el("button", { class: "btn ghost small", onclick: () => choose(p.app, p.category, "ignore") }, "Not this one"),
+        el("button", { class: "btn primary small", onclick: () => choose(p.app, p.category, "add") }, "Add to slider")));
   }));
 }
+
+// ---------- automations ----------
 
 function renderAutomations() {
   const a = draft.config.automations;
@@ -305,121 +373,422 @@ function renderAutomations() {
   $("automationRows").replaceChildren(...Object.entries(CATEGORY_TEXT).map(([id, t]) => {
     const slider = categorySlider(id);
     const current = a.modes[id] || "auto";
-
     const seg = el("div", { class: "segmented", role: "radiogroup", "aria-label": `New ${t.one}s` },
       ...["auto", "ask", "off"].map((mode) => el("button", {
-        role: "radio",
-        "aria-checked": String(current === mode),
+        role: "radio", "aria-checked": String(current === mode),
         onclick: () => { a.modes[id] = mode; renderAutomations(); paintMatches(); changed(); },
       }, MODE_TEXT[mode])));
-
     const where = slider >= 0
-      ? `Slider ${slider + 1} follows ${t.all.toLowerCase()}.`
-      : `No slider follows ${t.all.toLowerCase()} yet. Pick it in a slider's dropdown.`;
-
-    return el("div", { class: "automation-row" },
-      el("span", {}, el("strong", {}, `${t.icon} New ${t.one}s`), el("span", { class: "muted small block" }, where)),
+      ? `${sliderName(slider)} follows ${t.all.toLowerCase()}.`
+      : `No slider follows ${t.all.toLowerCase()} yet. Pick it on the Sliders page.`;
+    return el("div", { class: "setting" },
+      el("div", { class: "text with-icon" }, icon(t.icon, "row-icon"), el("div", {}, el("strong", {}, `New ${t.one}s`), el("span", { class: "muted small block" }, where))),
       seg);
   }));
 
-  $("notifyNewApps").checked = a.notifyNewApps;
-  $("suggestSimilar").checked = a.suggestSimilar;
-  $("matchNewApps").checked = a.matchNewApps;
-  $("smoothVolume").checked = a.smoothVolume;
-  $("volumeOverlay").checked = a.volumeOverlay;
+  for (const id of ["notifyNewApps", "suggestSimilar", "matchNewApps", "smoothVolume", "volumeOverlay", "followDeviceChange"]) {
+    switchRow(id, a[id]);
+  }
   renderRemembered();
 }
 
 function renderRemembered() {
   const list = (map, label, title) => {
-    const names = Object.keys(map).sort();
+    const names = Object.keys(map || {}).sort();
     if (!names.length) return null;
-    return el("div", {},
-      el("span", { class: "muted small" }, label),
+    return el("div", { class: "remembered-group" },
+      el("span", { class: "muted" }, label),
       el("div", { class: "chips" }, names.map((n) => el("span", { class: "chip", title },
-        el("span", {}, `${CATEGORY_TEXT[map[n]] ? CATEGORY_TEXT[map[n]].icon + " " : ""}${n}`),
-        el("button", { "aria-label": `Forget your choice for ${n}`, onclick: () => choose(n, map[n], "reset") }, "✕")))));
+        CATEGORY_TEXT[map[n]] ? icon(CATEGORY_TEXT[map[n]].icon) : null,
+        el("span", {}, n),
+        el("button", { "aria-label": `Forget your choice for ${n}`, onclick: () => choose(n, map[n], "reset") }, icon("x"))))));
   };
-
-  $("remembered").replaceChildren(...[
-    list(choices.approved, "Apps you added:", "Remove to forget this choice"),
-    list(choices.ignored, "Apps you keep off category sliders:", "Remove to let it join again"),
-  ].filter(Boolean));
+  const groups = [
+    list(live.approved, "Apps you added:", "Remove to forget this choice"),
+    list(live.ignored, "Apps you keep off category sliders:", "Remove to let it join again"),
+  ].filter(Boolean);
+  $("remembered").replaceChildren(...(groups.length ? groups : [el("span", { class: "muted" }, "Nothing yet. Apps you add or keep off a slider show up here.")]));
 }
 
+// ---------- popup ----------
 
-function renderStatus(serial) {
-  const box = $("status");
-  const text = $("statusText");
-  box.className = "status";
-
-  if (serial.paused) {
-    box.classList.add("wait");
-    text.textContent = "Looking for your board…";
-  } else if (serial.connected && serial.receiving) {
-    box.classList.add("ok");
-    const n = serial.values ? serial.values.length : 0;
-    text.textContent = `Connected on ${serial.port} · ${n} slider${n === 1 ? "" : "s"}`;
-  } else if (serial.connected) {
-    box.classList.add("wait");
-    text.textContent = `Connected on ${serial.port}, waiting for data`;
-  } else if (serial.reconnecting) {
-    box.classList.add("wait");
-    text.textContent = serial.configuredPort.toLowerCase() === "auto"
-      ? "Waiting for your board…" : `Waiting for ${serial.configuredPort}…`;
-  } else {
-    box.classList.add("bad");
-    text.textContent = "Not connected";
-  }
+function renderPopup() {
+  const a = draft.config.automations;
+  switchRow("volumeOverlay", a.volumeOverlay);
+  const current = a.overlayPosition || "bottom-center";
+  $("positionPicker").replaceChildren(...POSITIONS.map((pos) => el("button", {
+    role: "radio", "data-pos": pos, "aria-checked": String(pos === current), title: pos.replace("-", " "),
+    "aria-label": pos.replace("-", " "),
+    onclick: () => { a.overlayPosition = pos; renderPopup(); changed(); preview(pos); },
+  }, el("span", { class: "pill" }))));
 }
+
+function renderPopupNames() {
+  const box = $("popupNames");
+  if (!box) return;
+  box.replaceChildren(...draft.config.sliders.map((_, idx) => el("label", { class: "name-row" },
+    el("span", { class: "muted small" }, `Slider ${idx + 1}`),
+    el("input", { type: "text", maxlength: "32", value: opts(idx).name || "", placeholder: popupTitle(idx),
+      oninput: (e) => {
+        setOpt(idx, "name", e.target.value.trim() || undefined);
+        const card = document.querySelector(`#slider-${idx} .slider-name`);
+        if (card) card.value = e.target.value;
+      } }))));
+}
+
+async function preview(pos) {
+  try { await api("/api/overlay-preview", { method: "POST", body: JSON.stringify({ position: pos }) }); }
+  catch (e) { /* the preview is a nicety */ }
+}
+
+// ---------- connection ----------
 
 function renderPorts() {
-  const sel = $("comPort");
-  const current = draft.config.comPort;
-  sel.replaceChildren(el("option", { value: "auto" }, "Automatic (find the board at startup)"));
-
+  const current = draft.config.comPort || "auto";
+  const options = [{ value: "auto", label: "Automatic (recommended)", hint: "finds the board on its own" }];
   const names = new Set();
   for (const p of ports) {
     names.add(p.name.toLowerCase());
-    const desc = p.product ? ` – ${p.product}` : "";
-    sel.append(el("option", { value: p.name }, `${p.name}${desc}${p.likely ? "  ★" : ""}`));
+    options.push({ value: p.name, label: p.name, hint: [p.product, p.likely ? "looks like an Arduino" : ""].filter(Boolean).join(" · ") });
   }
-  if (current && current.toLowerCase() !== "auto" && !names.has(current.toLowerCase())) {
-    const active = state && state.serial.connected && state.serial.port.toLowerCase() === current.toLowerCase();
-    sel.append(el("option", { value: current }, active ? current : `${current} (not plugged in)`));
+  if (current.toLowerCase() !== "auto" && !names.has(current.toLowerCase())) {
+    const active = state.serial.connected && state.serial.port.toLowerCase() === current.toLowerCase();
+    options.push({ value: current, label: current, hint: active ? "" : "not plugged in" });
   }
-
-  sel.value = current && current.toLowerCase() === "auto" ? "auto" : current;
+  const sig = JSON.stringify([options, current]);
+  if (renderPorts.sig === sig && $("comPort").firstChild) return;
+  renderPorts.sig = sig;
+  mountDropdown("comPort", {
+    label: "COM port", value: current.toLowerCase() === "auto" ? "auto" : current, options,
+    onchange: (v) => { draft.config.comPort = v; renderPorts(); changed(); },
+  });
 }
 
-function renderGeneral() {
+function renderConnection() {
   const c = draft.config;
-  $("baudRate").value = String(c.baudRate);
-  if ($("baudRate").value !== String(c.baudRate)) {
-    $("baudRate").append(el("option", {}, String(c.baudRate)));
-    $("baudRate").value = String(c.baudRate);
-  }
-  $("autostart").checked = draft.autostart;
-  $("autoReconnect").checked = c.autoReconnect;
-  $("invertSliders").checked = c.invertSliders;
-
-  const refresh = $("sessionRefresh");
-  refresh.value = String(c.sessionRefreshInterval);
-  if (refresh.value !== String(c.sessionRefreshInterval)) {
-    refresh.append(el("option", { value: c.sessionRefreshInterval }, `Every ${c.sessionRefreshInterval} s`));
-    refresh.value = String(c.sessionRefreshInterval);
-  }
-
+  const rates = [9600, 19200, 38400, 57600, 115200];
+  if (!rates.includes(c.baudRate)) rates.push(c.baudRate);
+  mountDropdown("baudRate", {
+    label: "Baud rate", value: String(c.baudRate),
+    options: rates.map((r) => ({ value: String(r), label: String(r), hint: r === 9600 ? "deej's default" : "" })),
+    onchange: (v) => { c.baudRate = parseInt(v, 10); renderConnection(); changed(); },
+  });
+  switchRow("autoReconnect", c.autoReconnect);
   for (const b of $("noiseReduction").querySelectorAll("button")) {
     b.setAttribute("aria-checked", String(b.dataset.value === c.noiseReduction));
   }
+  renderPorts();
 }
+
+async function detect() {
+  const btn = $("detect");
+  const results = $("detectResults");
+  btn.disabled = true;
+  btn.textContent = "Looking…";
+  results.replaceChildren(el("p", { class: "muted small" }, "Listening on every port. This takes a few seconds."));
+  try {
+    const found = await api("/api/detect", { method: "POST" });
+    results.replaceChildren();
+    const boards = found.filter((r) => r.isDeej);
+    if (!boards.length) {
+      results.append(el("p", { class: "muted small" },
+        found.length ? "No port is sending slider data. Check the cable, and that the deej sketch is on the board."
+                     : "No serial ports found. Plug the board in and try again."));
+    }
+    for (const r of found) {
+      const label = r.isDeej
+        ? `${r.port}: deej board, ${r.numSliders} slider${r.numSliders === 1 ? "" : "s"} at ${r.baudRate} baud`
+        : `${r.port}: ${r.error ? r.error : "no slider data"}`;
+      results.append(el("div", { class: "result" + (r.isDeej ? " found" : "") },
+        el("span", {}, label),
+        r.isDeej ? el("button", { class: "btn small", onclick: () => useBoard(r) }, "Use this port") : null));
+    }
+    if (boards.length === 1 && draft.config.comPort.toLowerCase() !== boards[0].port.toLowerCase()) useBoard(boards[0]);
+  } catch (e) {
+    results.replaceChildren();
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Find my board";
+  }
+}
+
+function useBoard(r) {
+  draft.config.comPort = r.port;
+  draft.config.baudRate = r.baudRate;
+  ensureSliders(r.numSliders);
+  renderAll();
+  toast(`Using ${r.port}. Save to apply.`);
+}
+
+async function loadPorts(announce) {
+  try {
+    const before = new Set(ports.map((p) => p.name));
+    ports = await api("/api/ports");
+    if (announce === true) {
+      const added = ports.filter((p) => !before.has(p.name));
+      if (before.size && added.length) toast(`${added.map((p) => p.name).join(", ")} plugged in`);
+    }
+    if (draft) renderPorts();
+  } catch (e) {
+    if (announce !== "quiet") toast(e.message, true);
+  }
+}
+
+// ---------- board health ----------
+
+let healthTimer = null;
+
+async function pollHealth() {
+  clearTimeout(healthTimer);
+  if (page !== "connection" || document.hidden) return;
+  try {
+    const h = await api("/api/health");
+    renderHealth(h);
+  } catch (e) { /* the status pill already says so */ }
+  healthTimer = setTimeout(pollHealth, 1000);
+}
+
+function renderHealth(h) {
+  const total = h.goodLines + h.badLines;
+  const garbled = total ? (100 * h.badLines / total) : 0;
+  const up = h.connectedSeconds;
+  const upText = !up ? "–" : up < 90 ? `${up} s` : up < 5400 ? `${Math.round(up / 60)} min` : `${(up / 3600).toFixed(1)} h`;
+
+  const stat = (label, value, bad) => el("div", { class: "stat" + (bad ? " bad" : "") }, el("strong", {}, value), el("span", { class: "muted small" }, label));
+  $("healthStats").replaceChildren(
+    stat("updates per second", h.linesPerSecond ? h.linesPerSecond.toFixed(0) : "0", state.serial.connected && h.linesPerSecond < 5),
+    stat("garbled lines", total ? `${garbled.toFixed(garbled < 1 ? 1 : 0)}%` : "–", garbled >= 5),
+    stat("disconnects (1 h)", String(h.disconnectsHour), h.disconnectsHour >= 3),
+    stat("connected for", upText));
+
+  const warnings = h.warnings || [];
+  $("healthSummary").textContent = !state.serial.connected ? "No board connected" : warnings.length ? "" : "Looks healthy";
+  $("healthSummary").className = "small " + (warnings.length ? "" : "good-text");
+  $("healthWarnings").replaceChildren(...warnings.map((w) => el("div", { class: "warning" }, icon("alert"), el("span", {}, w))));
+
+  const raw = h.raw || [];
+  $("healthSliders").replaceChildren(...raw.map((r, i) => {
+    const noise = (h.noise || [])[i] || 0;
+    return el("div", { class: "health-slider" },
+      el("span", { class: "name" }, sliderName(i)),
+      el("div", { class: "level" }, el("div", { style: `width:${Math.round(r / 1023 * 100)}%` })),
+      el("span", { class: "raw" }, String(r)),
+      el("span", { class: "noise" + (noise >= 1.5 ? " bad" : "") }, `±${noise.toFixed(1)}%`));
+  }));
+  if (raw.length) $("healthSliders").prepend(el("div", { class: "health-slider head muted small" },
+    el("span", {}, "Slider"), el("span", {}, "Raw position"), el("span", { class: "raw" }, "0–1023"), el("span", { class: "noise" }, "Jitter")));
+}
+
+// ---------- testing / virtual sliders ----------
+
+const virtualTimers = {};
+
+function renderVirtual() {
+  const boardLive = state.serial.connected && state.serial.receiving && !state.serial.virtual;
+  $("virtualBox").hidden = boardLive;
+  if (boardLive) return;
+  const box = $("virtualSliders");
+  box.replaceChildren(...draft.config.sliders.map((_, idx) => el("label", { class: "virtual-row" },
+    el("span", { class: "name" }, sliderName(idx)),
+    el("input", { type: "range", min: "0", max: "100", value: String(Math.round((lastValues[idx] ?? 0) * 100)),
+      "aria-label": `Move ${sliderName(idx)}`,
+      oninput: (e) => {
+        const v = parseInt(e.target.value, 10) / 100;
+        clearTimeout(virtualTimers[idx]);
+        virtualTimers[idx] = setTimeout(() => api("/api/virtual", { method: "POST", body: JSON.stringify({ slider: idx, value: v }) }).catch((err) => toast(err.message, true)), 40);
+      } }))));
+}
+
+async function quick(key, value) {
+  try { await api("/api/quick", { method: "POST", body: JSON.stringify({ key, value }) }); return true; }
+  catch (e) { toast(e.message, true); return false; }
+}
+
+// ---------- keyboard ----------
+
+function renderKeyboard() {
+  const h = draft.config.hotkeys;
+  $("pauseHotkey").value = prettyHotkey(h.pause);
+  switchRow("keyboardSliders", h.keyboardSliders);
+  const cols = (state.sliderKeys || []).slice(0, Math.max(draft.config.sliders.length, 1));
+  const levels = ["100%", "75%", "50%", "25%"];
+  $("keyTable").replaceChildren(el("table", { class: h.keyboardSliders ? "" : "dim" },
+    el("thead", {}, el("tr", {}, el("th", {}, ""), ...cols.map((_, i) => el("th", {}, sliderName(i))))),
+    el("tbody", {}, ...levels.map((lvl, row) => el("tr", {},
+      el("th", {}, lvl), ...cols.map((c) => el("td", {}, el("kbd", {}, c[row].toUpperCase()))))))));
+  if (state.platform !== "windows") {
+    $("keyTable").append(el("p", { class: "muted small" }, "Global shortcuts are Windows-only for now."));
+  }
+}
+
+function prettyHotkey(s) {
+  if (!s) return "";
+  return s.split("+").map((p) => p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)).join(" + ");
+}
+
+function captureHotkey(e) {
+  e.preventDefault();
+  if (e.key === "Escape") { e.target.blur(); return; }
+  if (e.key === "Backspace" || e.key === "Delete") { draft.config.hotkeys.pause = ""; renderKeyboard(); changed(); return; }
+  const mods = [];
+  if (e.ctrlKey) mods.push("ctrl");
+  if (e.shiftKey) mods.push("shift");
+  if (e.altKey) mods.push("alt");
+  if (e.metaKey) mods.push("win");
+  let key = "";
+  if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3).toLowerCase();
+  else if (/^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) key = e.code.toLowerCase();
+  else if (e.code === "Pause") key = "pause";
+  else if (e.code === "Space") key = "space";
+  if (!key) { $("pauseHotkey").value = prettyHotkey(mods.join("+")) + (mods.length ? " + …" : ""); return; }
+  if (!mods.length) { toast("Use at least one of Ctrl, Shift, Alt or Win with the key.", true); return; }
+  draft.config.hotkeys.pause = [...mods, key].join("+");
+  renderKeyboard();
+  changed();
+}
+
+// ---------- appearance ----------
+
+function renderAppearance() {
+  const a = draft.config.appearance;
+  $("themes").replaceChildren(...THEMES.map((t) => el("button", {
+    class: "theme-card", role: "radio", "aria-checked": String(a.theme === t.value),
+    onclick: () => { a.theme = t.value; appearanceChanged(); },
+  }, el("span", { class: `swatch sw-${t.value}` }, el("i"), el("i")), el("span", {}, t.label))));
+
+  const isPreset = ACCENTS.includes(a.accent.toLowerCase());
+  $("accents").replaceChildren(
+    ...ACCENTS.map((c) => el("button", { class: "accent-dot", role: "radio", style: `background:${c}`,
+      "aria-checked": String(a.accent.toLowerCase() === c), "aria-label": c,
+      onclick: () => { a.accent = c; appearanceChanged(); } })),
+    el("label", { class: "accent-pick" + (isPreset ? "" : " on"), title: "Pick any color" },
+      el("input", { type: "color", class: "accent-custom", value: a.accent, "aria-label": "Custom accent color",
+        oninput: (e) => { a.accent = e.target.value; applyAppearance(a); changed(); },
+        onchange: () => appearanceChanged() }),
+      el("span", { class: "small" }, "Custom")));
+
+  $("scale").value = String(a.scale);
+  $("scaleValue").textContent = a.scale + "%";
+}
+
+function appearanceChanged() {
+  applyAppearance(draft.config.appearance);
+  renderAppearance();
+  changed();
+}
+
+// ---------- general ----------
+
+function renderGeneral() {
+  const c = draft.config;
+  switchRow("autostart", draft.autostart);
+  const choices = [[0, "Only when needed"], [5, "Every 5 seconds"], [10, "Every 10 seconds"], [30, "Every 30 seconds"], [60, "Every minute"]];
+  if (!choices.some(([v]) => v === c.sessionRefreshInterval)) choices.push([c.sessionRefreshInterval, `Every ${c.sessionRefreshInterval} seconds`]);
+  mountDropdown("sessionRefresh", {
+    label: "Look for new apps", value: String(c.sessionRefreshInterval),
+    options: choices.map(([v, label]) => ({ value: String(v), label })),
+    onchange: (v) => { c.sessionRefreshInterval = parseInt(v, 10); renderGeneral(); changed(); },
+  });
+  switchRow("updateCheck", c.updateCheck);
+  $("updateSource").textContent = state.updateRepo ? `New versions come from github.com/${state.updateRepo}.` : "";
+  renderUpdate(state.update);
+}
+
+function renderUpdate(u) {
+  $("currentVersion").textContent = state.versionTag || "a development build";
+  const text = $("updateText");
+  $("installUpdate").hidden = true;
+  if (!u || !u.checkedAt) { text.textContent = "Not checked yet."; return; }
+  if (u.error) { text.textContent = `Couldn't check: ${u.error}.`; return; }
+  if (u.available) {
+    text.replaceChildren(`${u.latest} is available. `,
+      u.pageUrl ? el("a", { href: u.pageUrl, target: "_blank", rel: "noopener" }, "What's new") : "");
+    $("installUpdate").hidden = !u.canInstall;
+    $("installUpdate").textContent = `Update to ${u.latest}`;
+    if (!u.canInstall && u.pageUrl) text.append(". Download it from the release page.");
+    return;
+  }
+  text.textContent = `You have the latest version (checked ${new Date(u.checkedAt * 1000).toLocaleString()}).`;
+}
+
+async function checkUpdate() {
+  const btn = $("checkUpdate");
+  btn.disabled = true;
+  btn.lastChild.textContent = "Checking…";
+  try { state.update = await api("/api/update-check", { method: "POST" }); renderUpdate(state.update); }
+  catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; btn.lastChild.textContent = "Check now"; }
+}
+
+async function installUpdate() {
+  if (!confirm(`Download and install ${state.update.latest}? deej will close and reopen.`)) return;
+  const btn = $("installUpdate");
+  btn.disabled = true;
+  btn.textContent = "Downloading…";
+  try {
+    await api("/api/update-install", { method: "POST" });
+    toast("Installing the update. deej will restart in a moment.");
+  } catch (e) {
+    toast(e.message, true);
+    btn.disabled = false;
+    btn.textContent = `Update to ${state.update.latest}`;
+  }
+}
+
+async function backup() {
+  try {
+    const r = await api("/api/backup", { method: "POST" });
+    toast(`Saved ${r.path.replace(/^.*[\\/]/, "")} to your Downloads.`);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function importBackup(file) {
+  if (!file) return;
+  if (isDirty() && !confirm("You have unsaved changes. Restoring a backup replaces them. Continue?")) return;
+  try {
+    const r = await api("/api/import", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
+    toast(`Restored. Your previous settings were saved as ${r.safetyBackup.replace(/^.*[\\/]/, "")}.`);
+    setTimeout(async () => { await loadState(); }, 800);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function uninstall() {
+  if (!confirm("Uninstall deej? The uninstaller will ask whether to keep your settings.")) return;
+  try { await api("/api/uninstall", { method: "POST" }); toast("Starting the uninstaller…"); }
+  catch (e) { toast(e.message, true); }
+}
+
+// ---------- status / pause ----------
+
+function renderStatus() {
+  const s = state.serial;
+  let [cls, text] = statusText(s);
+  if (s.virtual && !s.connected) [cls, text] = ["ok", "Keyboard sliders (no board)"];
+  if (live.testing) [cls, text] = ["wait", "Testing mode: volume isn't changed"];
+  else if (live.paused) [cls, text] = ["wait", "Paused"];
+  $("status").className = "status " + cls;
+  $("statusText").textContent = text;
+  const btn = $("pauseBtn");
+  btn.replaceChildren(icon(live.paused ? "play" : "pause"), live.paused ? "Resume" : "Pause");
+  btn.classList.toggle("primary", live.paused);
+  switchRow("testing", live.testing);
+}
+
+// ---------- render all ----------
 
 function renderAll() {
   renderSliders();
+  renderGlobalResponse();
   renderAutomations();
-  renderPorts();
+  renderPopup();
+  renderConnection();
+  renderVirtual();
+  renderKeyboard();
+  renderAppearance();
   renderGeneral();
+  renderStatus();
   changed();
 }
 
@@ -427,7 +796,7 @@ function renderAll() {
 
 function openPicker(idx) {
   pickerSlider = idx;
-  $("pickerTitle").textContent = `Add to Slider ${idx + 1}`;
+  $("pickerTitle").textContent = `Add to ${sliderName(idx)}`;
   $("pickerSearch").value = "";
   $("picker").hidden = false;
   renderPicker();
@@ -453,9 +822,7 @@ async function loadProcesses(rescan) {
   try {
     processes = await api("/api/processes" + (rescan ? "?rescan=1" : ""));
     if (!$("picker").hidden) renderPicker();
-  } catch (e) {
-    toast(e.message, true);
-  }
+  } catch (e) { toast(e.message, true); }
 }
 
 function toggleTarget(name) {
@@ -470,7 +837,6 @@ function toggleTarget(name) {
   if (i >= 0) {
     list.splice(i, 1);
   } else {
-    // a target only makes sense on one slider, so move it here
     const other = sliderOf(name);
     if (other >= 0) {
       const ol = draft.config.sliders[other];
@@ -485,12 +851,24 @@ function toggleTarget(name) {
 function option(name, label, hint, badge) {
   const on = draft.config.sliders[pickerSlider].some((t) => sameTarget(t, name));
   const other = sliderOf(name);
-  const where = !on && other >= 0 ? `on Slider ${other + 1}` : hint;
+  const where = !on && other >= 0 ? `on ${sliderName(other)}` : hint;
   return el("button", { class: "opt", "aria-pressed": String(on), onclick: () => toggleTarget(name), title: name },
-    el("span", { class: "box" }, on ? "✓" : ""),
+    el("span", { class: "box" }, on ? icon("check") : ""),
+    targetIcon(name) ? icon(targetIcon(name), "opt-icon") : null,
     el("span", { class: "name" }, label),
     badge ? el("span", { class: "badge" }, badge) : null,
     where ? el("span", { class: "hint" }, where) : null);
+}
+
+function categoryHint(p) {
+  if (p.category) classified[p.name.toLowerCase()] = p.category;
+  return p.category && CATEGORY_TEXT[p.category] ? CATEGORY_TEXT[p.category].one : "";
+}
+
+function normalizeExe(name) {
+  name = name.replace(/^.*[\\/]/, "");
+  if (state.platform === "windows" && !/\.exe$/i.test(name) && !name.includes(" ") && !name.startsWith("deej.")) name += ".exe";
+  return name;
 }
 
 function renderPicker() {
@@ -500,162 +878,65 @@ function renderPicker() {
   const body = $("pickerBody");
   body.replaceChildren();
 
-  // things already on this slider that aren't in any list below (closed apps, typed names)
   const known = new Set([
     ...processes.map((p) => p.name.toLowerCase()),
     ...SPECIALS.map((s) => s.value),
     ...Object.keys(CATEGORY_TEXT).map((id) => "deej." + id),
-    ...(state.audioDevices || []),
+    ...(state.audioDevices || []).map((d) => d.toLowerCase()),
   ]);
-  const assignedElsewhere = draft.config.sliders[pickerSlider].filter((t) => !known.has(t.toLowerCase()) && match(t));
-
+  const notRunning = draft.config.sliders[pickerSlider].filter((t) => !known.has(t.toLowerCase()) && match(t));
   const playing = processes.filter((p) => p.hasAudio && match(p.name));
   const running = processes.filter((p) => !p.hasAudio && match(p.name));
   const specials = SPECIALS.filter((s) => match(s.label) || match(s.value));
   const devices = (state.audioDevices || []).filter(match);
-
-  if (assignedElsewhere.length) {
-    body.append(el("div", { class: "group-title" }, "On this slider"));
-    assignedElsewhere.forEach((t) => body.append(option(t, t, "not running")));
-  }
   const cats = Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id));
-  if (cats.length) {
-    body.append(el("div", { class: "group-title" }, "Categories (new apps join automatically)"));
-    cats.forEach(([id, t]) => body.append(option("deej." + id, `${t.icon} ${t.all}`, "")));
-  }
-  if (specials.length) {
-    body.append(el("div", { class: "group-title" }, "Special"));
-    specials.forEach((s) => body.append(option(s.value, s.label, s.hint)));
-  }
-  if (playing.length) {
-    body.append(el("div", { class: "group-title" }, "Playing audio"));
-    playing.forEach((p) => body.append(option(p.name, p.name, categoryHint(p), "audio")));
-  }
-  if (running.length) {
-    body.append(el("div", { class: "group-title" }, "Running apps"));
-    running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p))));
-  }
-  if (devices.length) {
-    body.append(el("div", { class: "group-title" }, "Audio devices"));
-    devices.forEach((d) => body.append(option(d, d, "")));
-  }
+  const group = (title) => body.append(el("div", { class: "group-title" }, title));
+
+  if (notRunning.length) { group("On this slider"); notRunning.forEach((t) => body.append(option(t, t, "not running"))); }
+  if (playing.length) { group("Playing audio"); playing.forEach((p) => body.append(option(p.name, p.name, categoryHint(p), "audio"))); }
+  if (cats.length) { group("Categories (new apps join automatically)"); cats.forEach(([id, t]) => body.append(option("deej." + id, t.all, ""))); }
+  if (specials.length) { group("Special"); specials.forEach((s) => body.append(option(s.value, s.label, s.hint))); }
+  if (running.length) { group("Other running apps"); running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p)))); }
+  if (devices.length) { group("Audio devices"); devices.forEach((d) => body.append(option(d, d, ""))); }
 
   if (q && !processes.some((p) => p.name.toLowerCase() === q) && !SPECIALS.some((s) => s.value === q)) {
     const name = normalizeExe($("pickerSearch").value.trim());
-    body.append(el("div", { class: "group-title" }, "Not running right now?"));
+    group("Not running right now?");
     body.append(option(name, `Add "${name}"`, "press Enter"));
   } else if (!body.childElementCount) {
     body.append(el("p", { class: "empty" }, "No matches."));
   }
 }
 
-function categoryHint(p) {
-  if (p.category) classified[p.name.toLowerCase()] = p.category;
-  return p.category && CATEGORY_TEXT[p.category] ? `${CATEGORY_TEXT[p.category].icon} ${CATEGORY_TEXT[p.category].one}` : "";
-}
-
-function normalizeExe(name) {
-  name = name.replace(/^.*[\\/]/, "");
-  if (state.platform === "windows" && !/\.exe$/i.test(name) && !name.includes(" ") && !name.startsWith("deej.")) {
-    name += ".exe";
-  }
-  return name;
-}
-
-// ---------- detection ----------
-
-async function detect() {
-  const btn = $("detect");
-  const results = $("detectResults");
-  btn.disabled = true;
-  btn.textContent = "Looking…";
-  results.replaceChildren(el("p", { class: "muted small" }, "Listening on every port. This takes a few seconds."));
-
-  try {
-    const found = await api("/api/detect", { method: "POST" });
-    results.replaceChildren();
-    const boards = found.filter((r) => r.isDeej);
-
-    if (!boards.length) {
-      results.append(el("p", { class: "muted small" },
-        found.length ? "No port is sending slider data. Check the cable, and that the deej sketch is uploaded to the board."
-                     : "No serial ports found. Plug the board in and try again."));
-    }
-
-    for (const r of found) {
-      const label = r.isDeej
-        ? `${r.port}: deej board, ${r.numSliders} slider${r.numSliders === 1 ? "" : "s"} at ${r.baudRate} baud`
-        : `${r.port}: ${r.error ? r.error : "no slider data"}`;
-      results.append(el("div", { class: "result" + (r.isDeej ? " found" : "") },
-        el("span", {}, label),
-        r.isDeej ? el("button", { class: "btn", onclick: () => useBoard(r) }, "Use this port") : null));
-    }
-
-    // one board and nothing chosen yet: just take it
-    if (boards.length === 1 && draft.config.comPort.toLowerCase() !== boards[0].port.toLowerCase()) {
-      useBoard(boards[0]);
-    }
-  } catch (e) {
-    results.replaceChildren();
-    toast(e.message, true);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Find my board";
-  }
-}
-
-function useBoard(r) {
-  draft.config.comPort = r.port;
-  draft.config.baudRate = r.baudRate;
-  ensureSliders(r.numSliders);
-  renderAll();
-  toast(`Using ${r.port}. Save to apply.`);
-}
-
-// ---------- load / save ----------
-
-const MODE_TEXT = { auto: "Automatically", ask: "Ask me", off: "Off" };
+// ---------- load / save / poll ----------
 
 async function loadState() {
   state = await api("/api/state");
-  if (!state.config.automations || !state.config.automations.modes) {
-    state.config.automations = { modes: {}, notifyNewApps: true, suggestSimilar: true,
-      matchNewApps: true, smoothVolume: true, volumeOverlay: true };
-  }
-  saved = { config: clone(state.config), autostart: state.autostart };
+  const c = state.config;
+  c.sliderOptions = c.sliderOptions || {};
+  c.appearance = { ...DEFAULT_APPEARANCE, ...(c.appearance || {}) };
+  c.hotkeys = c.hotkeys || { pause: "", keyboardSliders: false };
+  saved = { config: clone(c), autostart: state.autostart };
   draft = clone(saved);
   lastValues = state.serial.values || [];
+  applyAppearance(c.appearance);
 
-  $("version").textContent = state.version || "";
+  $("version").textContent = state.versionTag || state.version || "";
   $("configDir").textContent = state.configDir || "";
+  $("backupWhere").textContent = `Saves your settings as a .zip in ${state.downloads || "Downloads"}.`;
+  $("uninstallRow").hidden = !state.installed;
   if (state.platform !== "windows") {
-    $("autostartLabel").textContent = "Start deej on login";
+    $("autostartLabel").textContent = "Start deej when you log in";
+    $("followDeviceRow").hidden = true;
   }
-
-  renderStatus(state.serial);
   renderAll();
-}
-
-async function loadPorts(announce) {
-  try {
-    const before = new Set(ports.map((p) => p.name));
-    ports = await api("/api/ports");
-    if (announce) {
-      const added = ports.filter((p) => !before.has(p.name));
-      if (before.size && added.length) toast(`${added.map((p) => p.name).join(", ")} plugged in`);
-    }
-    if (draft) renderPorts();
-  } catch (e) {
-    if (announce !== "quiet") toast(e.message, true);
-  }
 }
 
 async function save() {
   const btn = $("save");
   btn.disabled = true;
   try {
-    const cfg = clone(draft.config);
-    await api("/api/save", { method: "POST", body: JSON.stringify({ config: cfg, autostart: draft.autostart }) });
+    await api("/api/save", { method: "POST", body: JSON.stringify({ config: normalized(draft.config), autostart: draft.autostart }) });
     saved = clone(draft);
     changed();
     toast("Saved. deej applied your changes.");
@@ -666,114 +947,134 @@ async function save() {
   }
 }
 
+function revert() {
+  draft = clone(saved);
+  applyAppearance(draft.config.appearance);
+  renderAll();
+}
+
 async function pollLive() {
   try {
-    const serial = await api("/api/live");
-    state.serial = serial;
-    const nextChoices = { approved: serial.approved || {}, ignored: serial.ignored || {} };
-    if (JSON.stringify(nextChoices) !== JSON.stringify(choices) || JSON.stringify(serial.pending || []) !== JSON.stringify(pending)) {
-      choices = nextChoices;
-      pending = serial.pending || [];
-      renderPending();
-      renderRemembered();
-    }
-    const matches = JSON.stringify(serial.categoryMatches || {});
-    if (matches !== JSON.stringify(categoryMatches)) {
-      categoryMatches = serial.categoryMatches || {};
-      paintMatches();
-    }
-    renderStatus(serial);
+    const l = await api("/api/live");
+    const before = JSON.stringify([live.pending, live.approved, live.ignored]);
+    const matchesBefore = JSON.stringify(live.categoryMatches);
+    const wasVirtual = state.serial.connected && state.serial.receiving && !state.serial.virtual;
+    live = { ...l, approved: l.approved || {}, ignored: l.ignored || {}, pending: l.pending || [], categoryMatches: l.categoryMatches || {} };
+    state.serial = l;
 
-    const values = serial.values || [];
-    if (values.length > draft.config.sliders.length) {
-      ensureSliders(values.length);
-      renderSliders();
-    }
+    if (JSON.stringify([live.pending, live.approved, live.ignored]) !== before) { renderPending(); renderRemembered(); }
+    if (JSON.stringify(live.categoryMatches) !== matchesBefore) paintMatches();
+    renderStatus();
+
+    const values = l.values || [];
+    if (values.length > draft.config.sliders.length) { ensureSliders(values.length); renderSliders(); renderVirtual(); }
+    const isBoard = l.connected && l.receiving && !l.virtual;
+    if (isBoard !== wasVirtual) renderVirtual();
     paintLevels(values);
     lastValues = values;
   } catch (e) {
     $("status").className = "status bad";
     $("statusText").textContent = "deej isn't responding";
   }
-  setTimeout(pollLive, 120);
+  setTimeout(pollLive, document.hidden ? 1000 : 120);
 }
 
 // ---------- wiring ----------
 
 function wire() {
-  $("addSlider").onclick = () => { draft.config.sliders.push([]); renderSliders(); changed(); };
-  $("removeSlider").onclick = () => {
-    const last = draft.config.sliders[draft.config.sliders.length - 1];
-    if (last.length && !confirm(`Slider ${draft.config.sliders.length} has apps on it. Remove it anyway?`)) return;
-    draft.config.sliders.pop();
-    renderSliders();
-    changed();
-  };
+  hydrateIcons();
+  for (const b of document.querySelectorAll(".nav")) b.onclick = () => showPage(b.dataset.page);
 
-  $("comPort").onchange = (e) => { draft.config.comPort = e.target.value; changed(); };
-  $("baudRate").onchange = (e) => { draft.config.baudRate = parseInt(e.target.value, 10); changed(); };
+  const bindSwitch = (id, set) => { $(id).onchange = (e) => { set(e.target.checked); changed(); }; };
+  const auto = (k) => (v) => { draft.config.automations[k] = v; };
+
+  bindSwitch("invertSliders", (v) => { draft.config.invertSliders = v; renderSliders(); });
+
+  bindSwitch("notifyNewApps", auto("notifyNewApps"));
+  bindSwitch("suggestSimilar", (v) => { draft.config.automations.suggestSimilar = v; renderSliders(); });
+  bindSwitch("matchNewApps", auto("matchNewApps"));
+  bindSwitch("smoothVolume", auto("smoothVolume"));
+  bindSwitch("followDeviceChange", auto("followDeviceChange"));
+  bindSwitch("volumeOverlay", auto("volumeOverlay"));
+  $("previewOverlay").onclick = () => preview(draft.config.automations.overlayPosition || "bottom-center");
+
   $("refreshPorts").onclick = () => loadPorts(true);
   $("detect").onclick = detect;
-
-  $("autostart").onchange = (e) => { draft.autostart = e.target.checked; changed(); };
-  $("autoReconnect").onchange = (e) => { draft.config.autoReconnect = e.target.checked; changed(); };
-  $("invertSliders").onchange = (e) => { draft.config.invertSliders = e.target.checked; paintLevels(lastValues); changed(); };
-  $("sessionRefresh").onchange = (e) => { draft.config.sessionRefreshInterval = parseInt(e.target.value, 10); changed(); };
+  bindSwitch("autoReconnect", (v) => { draft.config.autoReconnect = v; });
   $("noiseReduction").onclick = (e) => {
     const v = e.target.dataset && e.target.dataset.value;
     if (!v) return;
     draft.config.noiseReduction = v;
-    renderGeneral();
+    renderConnection();
     changed();
   };
-  $("rescan").onclick = async () => {
-    try { await api("/api/rescan", { method: "POST" }); toast("Audio sessions re-scanned."); }
-    catch (e) { toast(e.message, true); }
+
+  // testing mode and pause act right away, they aren't saved
+  $("testing").onchange = async (e) => {
+    const on = e.target.checked;
+    if (await quick("testing", on)) { live.testing = on; renderStatus(); toast(on ? "Testing mode on. deej won't change any volume." : "Testing mode off."); }
+  };
+  $("pauseBtn").onclick = async () => {
+    const next = !live.paused;
+    if (await quick("paused", next)) { live.paused = next; renderStatus(); }
   };
 
-  $("notifyNewApps").onchange = (e) => { draft.config.automations.notifyNewApps = e.target.checked; changed(); };
-  $("suggestSimilar").onchange = (e) => { draft.config.automations.suggestSimilar = e.target.checked; renderSliders(); changed(); };
-  for (const id of ["matchNewApps", "smoothVolume", "volumeOverlay"]) {
-    $(id).onchange = (e) => { draft.config.automations[id] = e.target.checked; changed(); };
-  }
+  $("pauseHotkey").onkeydown = captureHotkey;
+  $("pauseHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Press the keys…"; };
+  $("pauseHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
+  $("clearHotkey").onclick = () => { draft.config.hotkeys.pause = ""; renderKeyboard(); changed(); };
+  bindSwitch("keyboardSliders", (v) => { draft.config.hotkeys.keyboardSliders = v; renderKeyboard(); });
+
+  $("scale").oninput = (e) => { draft.config.appearance.scale = parseInt(e.target.value, 10); $("scaleValue").textContent = e.target.value + "%"; applyAppearance(draft.config.appearance); changed(); };
+  $("scaleReset").onclick = () => { draft.config.appearance.scale = 100; appearanceChanged(); };
+
+  $("autostart").onchange = (e) => { draft.autostart = e.target.checked; changed(); };
+  $("rescan").onclick = async () => {
+    try { await api("/api/rescan", { method: "POST" }); toast("Audio re-scanned."); }
+    catch (e) { toast(e.message, true); }
+  };
+  $("backup").onclick = backup;
+  $("importFile").onchange = (e) => { importBackup(e.target.files && e.target.files[0]); e.target.value = ""; };
+  bindSwitch("updateCheck", (v) => { draft.config.updateCheck = v; });
+  $("checkUpdate").onclick = checkUpdate;
+  $("installUpdate").onclick = installUpdate;
+  $("openFolder").onclick = () => api("/api/open-folder", { method: "POST" }).catch((e) => toast(e.message, true));
+  $("uninstall").onclick = uninstall;
 
   $("save").onclick = save;
-  $("revert").onclick = () => { draft = clone(saved); renderAll(); };
+  $("revert").onclick = revert;
 
   $("pickerClose").onclick = closePicker;
   $("pickerDone").onclick = closePicker;
   $("picker").onclick = (e) => { if (e.target === $("picker")) closePicker(); };
   $("pickerSearch").oninput = renderPicker;
   $("pickerSearch").onkeydown = (e) => {
-    if (e.key === "Enter") {
-      const raw = e.target.value.trim();
-      if (!raw) return;
-      // Enter adds the top match, or the typed name when nothing matches
-      const top = $("pickerBody").querySelector('.opt[aria-pressed="false"]');
-      if (top) {
-        top.click();
-      } else {
-        const name = normalizeExe(raw);
-        if (!draft.config.sliders[pickerSlider].some((t) => sameTarget(t, name))) toggleTarget(name);
-      }
-      e.target.value = "";
-      renderPicker();
+    if (e.key !== "Enter") return;
+    const raw = e.target.value.trim();
+    if (!raw) return;
+    const top = $("pickerBody").querySelector('.opt[aria-pressed="false"]');
+    if (top) top.click();
+    else {
+      const name = normalizeExe(raw);
+      if (!draft.config.sliders[pickerSlider].some((t) => sameTarget(t, name))) toggleTarget(name);
     }
+    e.target.value = "";
+    renderPicker();
   };
   $("pickerAuto").onchange = schedulePickerRefresh;
   $("pickerRefresh").onclick = () => loadProcesses(true);
   $("pickerBrowse").onchange = (e) => {
-    // deej matches by process name, so the file name is all we need
     const file = e.target.files && e.target.files[0];
     if (file && !draft.config.sliders[pickerSlider].some((t) => sameTarget(t, file.name))) toggleTarget(file.name);
     e.target.value = "";
   };
 
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && openDropdown) return;
     if (e.key === "Escape" && !$("picker").hidden) closePicker();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (isDirty()) save(); }
   });
-
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollHealth(); });
   window.addEventListener("beforeunload", (e) => { if (draft && isDirty()) { e.preventDefault(); e.returnValue = ""; } });
 }
 
@@ -783,7 +1084,8 @@ function wire() {
     await Promise.all([loadState(), loadPorts(false)]);
     renderPorts();
     $("loading").hidden = true;
-    $("app").hidden = false;
+    const wanted = location.hash.slice(1);
+    showPage(document.querySelector(`section.page[data-page="${wanted}"]`) ? wanted : "sliders");
     pollLive();
     setInterval(() => loadPorts("quiet"), 4000);
   } catch (e) {

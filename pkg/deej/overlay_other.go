@@ -1,3 +1,5 @@
+//go:build !windows
+
 package deej
 
 import "go.uber.org/zap"
@@ -8,4 +10,4 @@ type volumeOverlay struct{}
 func newVolumeOverlay(logger *zap.SugaredLogger) *volumeOverlay { return &volumeOverlay{} }
 
 // Show does nothing on linux
-func (o *volumeOverlay) Show(title string, value float32) {}
+func (o *volumeOverlay) Show(title string, value float32, style overlayStyle) {}

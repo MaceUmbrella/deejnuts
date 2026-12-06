@@ -3,6 +3,7 @@ package deej
 import (
 	"fmt"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -10,6 +11,7 @@ import (
 	"github.com/lxn/win"
 	"go.uber.org/zap"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // volumeOverlay is a small on-screen popup showing a slider's volume, like the one Windows shows
@@ -24,6 +26,7 @@ type volumeOverlay struct {
 	lock  sync.Mutex
 	title string
 	value float32
+	style overlayStyle
 }
 
 const (
@@ -65,7 +68,7 @@ func newVolumeOverlay(logger *zap.SugaredLogger) *volumeOverlay {
 }
 
 // Show displays (or updates) the overlay. safe to call from any goroutine
-func (o *volumeOverlay) Show(title string, value float32) {
+func (o *volumeOverlay) Show(title string, value float32, style overlayStyle) {
 	o.once.Do(func() { go o.run() })
 	<-o.ready
 
@@ -76,6 +79,7 @@ func (o *volumeOverlay) Show(title string, value float32) {
 	o.lock.Lock()
 	o.title = title
 	o.value = value
+	o.style = style
 	o.lock.Unlock()
 
 	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
@@ -129,8 +133,12 @@ func (o *volumeOverlay) scale(v int32) int32 {
 	return v * dpi / 96
 }
 
-// position the overlay at the bottom center of the screen the user is looking at
+// position the overlay on the screen the user is looking at, where they chose
 func (o *volumeOverlay) place() {
+	o.lock.Lock()
+	position := o.style.Position
+	o.lock.Unlock()
+
 	monitor := win.MonitorFromWindow(win.GetForegroundWindow(), win.MONITOR_DEFAULTTOPRIMARY)
 
 	var info win.MONITORINFO
@@ -141,8 +149,23 @@ func (o *volumeOverlay) place() {
 
 	w, h := o.scale(overlayWidth), o.scale(overlayHeight)
 	work := info.RcWork
+	margin := o.scale(32)
+
 	x := work.Left + (work.Right-work.Left-w)/2
-	y := work.Bottom - h - o.scale(56)
+	y := work.Top + (work.Bottom-work.Top-h)/2
+
+	switch {
+	case strings.HasSuffix(position, "left"):
+		x = work.Left + margin
+	case strings.HasSuffix(position, "right"):
+		x = work.Right - w - margin
+	}
+	switch {
+	case strings.HasPrefix(position, "top"):
+		y = work.Top + margin
+	case strings.HasPrefix(position, "bottom"):
+		y = work.Bottom - h - o.scale(56)
+	}
 
 	win.SetWindowPos(o.hwnd, win.HWND_TOPMOST, x, y, w, h, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW)
 
@@ -179,13 +202,15 @@ func (o *volumeOverlay) paint() {
 	defer win.EndPaint(o.hwnd, &ps)
 
 	o.lock.Lock()
-	title, value := o.title, o.value
+	title, value, style := o.title, o.value, o.style
 	o.lock.Unlock()
+
+	colors := style.colors()
 
 	var client win.RECT
 	win.GetClientRect(o.hwnd, &client)
 
-	fillRect(hdc, &client, rgb(0x1e, 0x21, 0x28))
+	fillRect(hdc, &client, colors.background)
 
 	pad := o.scale(18)
 	win.SetBkMode(hdc, win.TRANSPARENT)
@@ -193,7 +218,7 @@ func (o *volumeOverlay) paint() {
 	// title on the left, percentage on the right
 	titleFont := o.font(14, win.FW_SEMIBOLD)
 	old := win.SelectObject(hdc, win.HGDIOBJ(titleFont))
-	win.SetTextColor(hdc, win.COLORREF(rgb(0xe8, 0xea, 0xef)))
+	win.SetTextColor(hdc, win.COLORREF(colors.text))
 	titleRect := win.RECT{Left: pad, Top: o.scale(12), Right: client.Right - pad - o.scale(64), Bottom: o.scale(40)}
 	drawText(hdc, title, &titleRect, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis|dtNoPrefix)
 
@@ -210,12 +235,12 @@ func (o *volumeOverlay) paint() {
 	barTop := o.scale(50)
 	barHeight := o.scale(8)
 	track := win.RECT{Left: pad, Top: barTop, Right: client.Right - pad, Bottom: barTop + barHeight}
-	fillRect(hdc, &track, rgb(0x3a, 0x3f, 0x4b))
+	fillRect(hdc, &track, colors.track)
 
 	fill := track
 	fill.Right = track.Left + int32(float32(track.Right-track.Left)*value)
 	if fill.Right > fill.Left {
-		fillRect(hdc, &fill, rgb(0x6b, 0x8c, 0xff))
+		fillRect(hdc, &fill, colors.accent)
 	}
 }
 
@@ -243,4 +268,40 @@ func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	}
 
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)
+}
+
+type overlayColors struct {
+	background, text, track, accent uintptr
+}
+
+func (s overlayStyle) colors() overlayColors {
+	r, g, b := s.Accent[0], s.Accent[1], s.Accent[2]
+	accent := rgb(r, g, b)
+
+	theme := s.Theme
+	if theme == "system" || theme == "" {
+		theme = "dark"
+		if windowsUsesLightTheme() {
+			theme = "light"
+		}
+	}
+
+	switch theme {
+	case "light":
+		return overlayColors{background: rgb(0xff, 0xff, 0xff), text: rgb(0x1b, 0x1d, 0x22), track: rgb(0xe2, 0xe5, 0xea), accent: accent}
+	case "midnight":
+		return overlayColors{background: rgb(0x05, 0x06, 0x0a), text: rgb(0xe8, 0xea, 0xef), track: rgb(0x1f, 0x23, 0x2c), accent: accent}
+	default:
+		return overlayColors{background: rgb(0x1e, 0x21, 0x28), text: rgb(0xe8, 0xea, 0xef), track: rgb(0x3a, 0x3f, 0x4b), accent: accent}
+	}
+}
+
+func windowsUsesLightTheme() bool {
+	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer key.Close()
+	v, _, err := key.GetIntegerValue("AppsUseLightTheme")
+	return err == nil && v == 1
 }

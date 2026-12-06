@@ -36,6 +36,20 @@ type CanonicalConfig struct {
 	// how sliders that follow a category pick up new apps
 	Automations Automations
 
+	// how the settings window and volume popup look
+	Appearance Appearance
+
+	// slider response: global curve and deadzone, plus per-slider overrides
+	SliderCurve    string
+	SliderDeadzone int
+	SliderOptions  map[int]SliderOption
+
+	// global keyboard shortcuts
+	Hotkeys Hotkeys
+
+	// check GitHub for new versions daily
+	UpdateCheck bool
+
 	logger             *zap.SugaredLogger
 	notifier           Notifier
 	stopWatcherChannel chan bool
@@ -255,6 +269,20 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.AutoReconnect = cc.userConfig.GetBool(configKeyAutoReconnect)
 
 	cc.Automations = automationsFromMap(cc.userConfig.GetStringMapString(configKeyAutomations))
+	cc.Appearance = appearanceFromMap(cc.userConfig.GetStringMapString(configKeyAppearance))
+
+	cc.SliderCurve = strings.ToLower(cc.userConfig.GetString(configKeySliderCurve))
+	if !validCurve(cc.SliderCurve) {
+		cc.SliderCurve = curveLinear
+	}
+	cc.SliderDeadzone = clampInt(cc.userConfig.GetInt(configKeySliderDeadzone), 0, 25)
+	cc.SliderOptions = parseSliderOptions(cc.userConfig.GetStringMap(configKeySliderOptions))
+	cc.Hotkeys = hotkeysFromMap(cc.userConfig.GetStringMapString(configKeyHotkeys))
+
+	cc.UpdateCheck = true
+	if v, ok := cc.userConfig.GetStringMapString(configKeyUpdates)["check"]; ok {
+		cc.UpdateCheck = strings.EqualFold(strings.TrimSpace(v), "true")
+	}
 
 	cc.SessionRefreshInterval = cc.userConfig.GetInt(configKeySessionRefresh)
 	if cc.SessionRefreshInterval < 0 {

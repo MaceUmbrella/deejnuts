@@ -72,6 +72,8 @@ func main() {
 		d.SetVersion(versionString)
 	}
 
+	d.SetVersionTag(versionTag)
+
 	if openSettings {
 		d.OpenSettingsOnStart()
 	}

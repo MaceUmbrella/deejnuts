@@ -5,18 +5,26 @@ import (
 	"strings"
 )
 
+// overlayStyle is where the volume popup goes and how it looks
+type overlayStyle struct {
+	Position string
+	Theme    string
+	Accent   [3]byte
+}
+
 // startVolumeOverlay shows the on-screen overlay whenever a slider moves (volume_overlay)
 func (d *Deej) startVolumeOverlay() {
 	overlay := newVolumeOverlay(d.logger)
+	d.overlay = overlay
 	events := d.serial.SubscribeToSliderMoveEvents()
 
 	go func() {
 		for event := range events {
 			// the burst of readings right after a (re)connect isn't the user moving a slider
-			if !d.config.Automations.VolumeOverlay || d.serial.Settling() {
+			if !d.config.Automations.VolumeOverlay || d.serial.Settling() || d.Paused() {
 				continue
 			}
-			overlay.Show(d.sliderTitle(event.SliderID), event.PercentValue)
+			overlay.Show(d.sliderTitle(event.SliderID), event.PercentValue, d.overlayStyle(d.config.Automations.OverlayPosition))
 		}
 	}()
 }
@@ -31,6 +39,10 @@ func (d *Deej) sliderTitle(idx int) string {
 	}
 
 	title := fmt.Sprintf("Slider %d", idx+1)
+	if opt, ok := d.config.SliderOptions[idx]; ok && opt.Name != "" {
+		// a custom name stands on its own: "Games", "Music"
+		return opt.Name
+	}
 	switch len(names) {
 	case 0:
 		return title
@@ -70,4 +82,17 @@ func friendlyTargetName(target string) string {
 		name = strings.ToUpper(name[:1]) + name[1:]
 	}
 	return name
+}
+
+func (d *Deej) overlayStyle(position string) overlayStyle {
+	r, g, b := d.config.Appearance.accentRGB()
+	return overlayStyle{Position: position, Theme: d.config.Appearance.Theme, Accent: [3]byte{r, g, b}}
+}
+
+// PreviewOverlay shows the volume popup at a position, for the settings window's position picker
+func (d *Deej) PreviewOverlay(position string) {
+	if d.overlay == nil {
+		return
+	}
+	d.overlay.Show("Slider 1 · Preview", 0.65, d.overlayStyle(overlayPositionOrDefault(position)))
 }

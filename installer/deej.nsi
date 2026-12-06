@@ -15,6 +15,7 @@ ManifestDPIAware true
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
+!include "FileFunc.nsh"
 
 Name "${APPNAME}"
 OutFile "..\build\deej-setup-${VERSION}.exe"
@@ -47,7 +48,9 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
+!define MUI_UNCOMPONENTSPAGE_TEXT_TOP "deej will be removed from this computer. Tick the box below for a completely clean uninstall."
 !insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
@@ -110,17 +113,33 @@ Section "deej" SecMain
 SectionEnd
 
 Section "Start deej with Windows" SecAutostart
+  ; silent installs are updates: keep whatever the user chose in deej's settings
+  IfSilent autostart_done
   ; the Run entry has to be written by deej itself, as the signed-in user (this installer runs as
   ; admin, which can be a different account). this marker makes deej turn it on at its first start
   FileOpen $0 "$INSTDIR\enable-autostart" w
   FileWrite $0 "1"
   FileClose $0
+  autostart_done:
 SectionEnd
 
 Section /o "Desktop shortcut" SecDesktop
+  IfSilent desktop_done
   SetShellVarContext all
   CreateShortcut "$DESKTOP\deej Settings.lnk" "$INSTDIR\deej.exe" "--settings" "$INSTDIR\deej.exe" 0
   SetShellVarContext current
+  desktop_done:
+SectionEnd
+
+; updates from deej's settings run "deej-setup.exe /S /RELAUNCH": start deej again once installed
+Section "-Relaunch"
+  IfSilent 0 relaunch_done
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors relaunch_done
+  Call LaunchDeej
+  relaunch_done:
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
@@ -134,7 +153,7 @@ Function LaunchDeej
   Exec '"$WINDIR\explorer.exe" "$INSTDIR\deej.exe"'
 FunctionEnd
 
-Section "Uninstall"
+Section "-un.deej" SecUnMain
   !insertmacro StopDeej
 
   Delete "$INSTDIR\deej.exe"
@@ -152,12 +171,19 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\deej"
   Delete "$DESKTOP\deej Settings.lnk"
   SetShellVarContext current
+  Delete "$DESKTOP\deej Settings.lnk"
 
+  ; start with Windows entry, and the settings window's browser cache
   DeleteRegValue HKCU "${RUNKEY}" "deej"
+  RMDir /r "$LOCALAPPDATA\deej"
   DeleteRegKey HKLM "${UNINSTKEY}"
-
-  IfSilent done
-  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your deej settings (slider apps, COM port) in $APPDATA\deej?" IDNO done
-  RMDir /r "$APPDATA\deej"
-  done:
 SectionEnd
+
+; off by default, so reinstalling later brings your sliders back
+Section /o "un.Also remove my settings and logs" SecUnData
+  RMDir /r "$APPDATA\deej"
+SectionEnd
+
+!insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecUnData} "Deletes %APPDATA%\deej: your slider setup, COM port, look and remembered app choices. Backups you saved to Downloads are kept."
+!insertmacro MUI_UNFUNCTION_DESCRIPTION_END

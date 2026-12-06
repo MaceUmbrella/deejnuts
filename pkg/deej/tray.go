@@ -2,6 +2,7 @@ package deej
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/getlantern/systray"
@@ -19,6 +20,20 @@ func (d *Deej) initializeTray(onDone func()) {
 		systray.SetTemplateIcon(icon.DeejLogo, icon.DeejLogo)
 		systray.SetTitle("deej")
 		systray.SetTooltip("deej")
+
+		quickSettings := systray.AddMenuItem("Quick settings", "Volume control on/off and common switches")
+
+		pause := systray.AddMenuItem("Pause volume control", "Sliders stop changing volume until you turn this off")
+		d.onPauseChanged = func(paused bool) {
+			if paused {
+				pause.Check()
+			} else {
+				pause.Uncheck()
+			}
+		}
+
+		// left-clicking the tray icon opens quick settings too, like a VPN app's mini panel
+		systray.SetOnLeftClick(d.ToggleQuickSettings)
 
 		openSettings := systray.AddMenuItem("Settings", "Pick apps for each slider, COM port and startup options")
 		openSettings.SetIcon(icon.EditConfig)
@@ -54,6 +69,12 @@ func (d *Deej) initializeTray(onDone func()) {
 
 					d.signalStop()
 
+				case <-quickSettings.ClickedCh:
+					d.ToggleQuickSettings()
+
+				case <-pause.ClickedCh:
+					d.SetPaused(!d.Paused())
+
 				// review apps waiting for the user's ok
 				case <-reviewApps.ClickedCh:
 					logger.Info("Review new apps menu item clicked")
@@ -69,8 +90,11 @@ func (d *Deej) initializeTray(onDone func()) {
 					logger.Info("Edit config menu item clicked, opening config for editing")
 
 					editor := "notepad.exe"
-					if util.Linux() {
-						editor = "gedit"
+					switch runtime.GOOS {
+					case "linux":
+						editor = "xdg-open"
+					case "darwin":
+						editor = "open -t"
 					}
 
 					if err := util.OpenExternal(logger, editor, userConfigFilepath); err != nil {

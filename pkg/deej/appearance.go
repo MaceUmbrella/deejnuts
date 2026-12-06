@@ -1,0 +1,78 @@
+package deej
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Appearance holds how the settings window, quick settings and volume popup look
+type Appearance struct {
+	Theme  string `json:"theme"`  // system, light, dark or midnight
+	Accent string `json:"accent"` // #rrggbb
+	Scale  int    `json:"scale"`  // percent, 80-150
+}
+
+const configKeyAppearance = "appearance"
+
+var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func defaultAppearance() Appearance {
+	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100}
+}
+
+func appearanceFromMap(raw map[string]string) Appearance {
+	a := defaultAppearance()
+
+	switch t := strings.ToLower(strings.TrimSpace(raw["theme"])); t {
+	case "light", "dark", "midnight", "system":
+		a.Theme = t
+	}
+
+	if c := strings.TrimSpace(raw["accent"]); hexColorPattern.MatchString(c) {
+		a.Accent = strings.ToLower(c)
+	}
+
+	if v, err := strconv.Atoi(strings.TrimSpace(raw["scale"])); err == nil {
+		a.Scale = clampInt(v, 80, 150)
+	}
+
+	return a
+}
+
+func (a Appearance) normalized() Appearance {
+	n := appearanceFromMap(map[string]string{"theme": a.Theme, "accent": a.Accent, "scale": strconv.Itoa(a.Scale)})
+	if a.Scale == 0 {
+		n.Scale = 100
+	}
+	return n
+}
+
+// accentRGB returns the accent color's components
+func (a Appearance) accentRGB() (byte, byte, byte) {
+	c := a.Accent
+	if !hexColorPattern.MatchString(c) {
+		c = defaultAppearance().Accent
+	}
+	v, _ := strconv.ParseUint(c[1:], 16, 32)
+	return byte(v >> 16), byte(v >> 8), byte(v)
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// where the volume popup appears on screen
+var overlayPositions = map[string]bool{
+	"top-left": true, "top-center": true, "top-right": true,
+	"middle-left": true, "center": true, "middle-right": true,
+	"bottom-left": true, "bottom-center": true, "bottom-right": true,
+}
+
+const defaultOverlayPosition = "bottom-center"

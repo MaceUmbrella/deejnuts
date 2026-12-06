@@ -44,3 +44,11 @@ func startDetached(name string, args ...string) error {
 func (d *Deej) OpenSettingsOnStart() {
 	d.openSettingsOnStart = true
 }
+
+// ToggleQuickSettings opens or closes the small quick settings popup
+func (d *Deej) ToggleQuickSettings() {
+	if d.settings == nil {
+		return
+	}
+	toggleQuickWindow(d.logger.Named("settings"), d.settings.pageURL("quick.html"))
+}

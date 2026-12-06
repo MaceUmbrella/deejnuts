@@ -25,6 +25,11 @@ type Automations struct {
 	MatchNewApps  bool `json:"matchNewApps"`  // set newly opened apps to their slider's position
 	SmoothVolume  bool `json:"smoothVolume"`  // ramp volume up gently when the board (re)connects
 	VolumeOverlay bool `json:"volumeOverlay"` // show an on-screen volume popup when a slider moves
+
+	OverlayPosition string `json:"overlayPosition"` // e.g. bottom-center, top-right
+
+	// when Windows switches the default output (headset plugged in, etc.), set it to the slider's position
+	FollowDeviceChange bool `json:"followDeviceChange"`
 }
 
 func defaultAutomations() Automations {
@@ -35,6 +40,8 @@ func defaultAutomations() Automations {
 		MatchNewApps:   true,
 		SmoothVolume:   true,
 		VolumeOverlay:  true,
+
+		OverlayPosition: defaultOverlayPosition,
 	}
 	for _, c := range allCategories {
 		a.Modes[c.ID] = automationAuto
@@ -68,6 +75,12 @@ func automationsFromMap(raw map[string]string) Automations {
 	}
 	if v, ok := raw["volume_overlay"]; ok {
 		a.VolumeOverlay, _ = strconv.ParseBool(v)
+	}
+	if v, ok := raw["follow_default_device"]; ok {
+		a.FollowDeviceChange, _ = strconv.ParseBool(v)
+	}
+	if v := strings.ToLower(strings.TrimSpace(raw["volume_overlay_position"])); overlayPositions[v] {
+		a.OverlayPosition = v
 	}
 
 	return a
@@ -166,4 +179,12 @@ func (c *appChoices) snapshot() (approved map[string]string, ignored map[string]
 		ignored[k] = v
 	}
 	return approved, ignored
+}
+
+// reload re-reads app_choices.json, e.g. after a backup was imported
+func (c *appChoices) reload() {
+	fresh := loadAppChoices()
+	c.lock.Lock()
+	c.Approved, c.Ignored = fresh.Approved, fresh.Ignored
+	c.lock.Unlock()
 }
