@@ -82,6 +82,9 @@ Section "deej" SecMain
   File "..\build\deej.exe"
   File "..\LICENSE"
   File /oname=README.md "..\README.md"
+  ; standalone icons: full (16-256 px) and mini (16/32 px); shortcuts and Apps list use deej.ico
+  File /oname=deej.ico "..\pkg\deej\assets\logo.ico"
+  File /oname=deej-small.ico "..\pkg\deej\assets\logo-small.ico"
 
   ; tells deej to keep config.yaml and logs in %APPDATA%\deej instead of Program Files
   FileOpen $0 "$INSTDIR\deej-installed" w
@@ -91,8 +94,8 @@ Section "deej" SecMain
   ; start menu, for every user
   SetShellVarContext all
   CreateDirectory "$SMPROGRAMS\deej"
-  CreateShortcut "$SMPROGRAMS\deej\deej.lnk" "$INSTDIR\deej.exe" "" "$INSTDIR\deej.exe" 0
-  CreateShortcut "$SMPROGRAMS\deej\deej Settings.lnk" "$INSTDIR\deej.exe" "--settings" "$INSTDIR\deej.exe" 0
+  CreateShortcut "$SMPROGRAMS\deej\deej.lnk" "$INSTDIR\deej.exe" "" "$INSTDIR\deej.ico" 0
+  CreateShortcut "$SMPROGRAMS\deej\deej Settings.lnk" "$INSTDIR\deej.exe" "--settings" "$INSTDIR\deej.ico" 0
   CreateShortcut "$SMPROGRAMS\deej\Uninstall deej.lnk" "$INSTDIR\uninstall.exe"
   SetShellVarContext current
 
@@ -102,7 +105,7 @@ Section "deej" SecMain
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "deej"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "deej (community build)"
-  WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\deej.exe"
+  WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\deej.ico"
   WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
@@ -126,7 +129,7 @@ SectionEnd
 Section /o "Desktop shortcut" SecDesktop
   IfSilent desktop_done
   SetShellVarContext all
-  CreateShortcut "$DESKTOP\deej Settings.lnk" "$INSTDIR\deej.exe" "--settings" "$INSTDIR\deej.exe" 0
+  CreateShortcut "$DESKTOP\deej Settings.lnk" "$INSTDIR\deej.exe" "--settings" "$INSTDIR\deej.ico" 0
   SetShellVarContext current
   desktop_done:
 SectionEnd
@@ -159,6 +162,8 @@ Section "-un.deej" SecUnMain
   Delete "$INSTDIR\deej.exe"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\README.md"
+  Delete "$INSTDIR\deej.ico"
+  Delete "$INSTDIR\deej-small.ico"
   Delete "$INSTDIR\deej-installed"
   Delete "$INSTDIR\enable-autostart"
   Delete "$INSTDIR\uninstall.exe"

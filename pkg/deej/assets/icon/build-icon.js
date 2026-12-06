@@ -37,14 +37,18 @@ for (const s of SIZES) {
   }
   entries.push({ s, buf: Buffer.concat([hdr, px, mask]) });
 }
-const head = Buffer.alloc(6 + 16 * entries.length);
-head.writeUInt16LE(1, 2); head.writeUInt16LE(entries.length, 4);
-let off = head.length;
-entries.forEach((e, k) => {
-  const p = 6 + 16 * k;
-  head[p] = e.s >= 256 ? 0 : e.s; head[p + 1] = e.s >= 256 ? 0 : e.s;
-  head.writeUInt16LE(1, p + 4); head.writeUInt16LE(32, p + 6);
-  head.writeUInt32LE(e.buf.length, p + 8); head.writeUInt32LE(off, p + 12); off += e.buf.length;
-});
-fs.writeFileSync('../logo.ico', Buffer.concat([head, ...entries.map(e => e.buf)]));
-console.log('wrote ../logo.ico with sizes', SIZES.join(','), 'and png/');
+function writeIco(file, list) {
+  const head = Buffer.alloc(6 + 16 * list.length);
+  head.writeUInt16LE(1, 2); head.writeUInt16LE(list.length, 4);
+  let off = head.length;
+  list.forEach((e, k) => {
+    const p = 6 + 16 * k;
+    head[p] = e.s >= 256 ? 0 : e.s; head[p + 1] = e.s >= 256 ? 0 : e.s;
+    head.writeUInt16LE(1, p + 4); head.writeUInt16LE(32, p + 6);
+    head.writeUInt32LE(e.buf.length, p + 8); head.writeUInt32LE(off, p + 12); off += e.buf.length;
+  });
+  fs.writeFileSync(file, Buffer.concat([head, ...list.map(e => e.buf)]));
+  console.log('wrote', file, 'sizes', list.map(e => e.s).join(','));
+}
+writeIco('../logo.ico', entries);                                    // main icon: exe, installer, deej.ico
+writeIco('../logo-small.ico', entries.filter(e => e.s === 16 || e.s === 32)); // mini icon: deej-small.ico
