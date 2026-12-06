@@ -280,7 +280,7 @@ select.inline { width: auto; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem;
   padding: 0.75rem 0; border-top: 1px solid var(--line);
 }
-.setting:first-of-type { border-top: 0; padding-top: 0.2rem; }
+.card > h3 + .setting, .card > .setting:first-child, #automationRows > .setting:first-child { border-top: 0; padding-top: 0.2rem; }
 .setting > .text { flex: 1 1 14rem; min-width: 0; }
 label.setting { cursor: pointer; }
 
@@ -900,3 +900,29 @@ kbd {
 .menu-item .switch { margin-left: auto; }
 .menu-version { padding: 0.3rem 0.6rem 0.2rem; }
 :root[data-touch] .menu-item { padding: 0.75rem 0.7rem; }
+
+/* ---------- settings search ---------- */
+.sidebar { z-index: 10; }
+.search { position: relative; margin-bottom: 0.5rem; }
+.search-btn { position: absolute; left: 0; top: 0; bottom: 0; width: 2.2rem; padding: 0; justify-content: center; pointer-events: none; background: transparent; }
+.search input#searchInput { width: 100%; padding-left: 2.1rem; }
+html.nav-collapsed .search { margin-bottom: 0.15rem; }
+html.nav-collapsed .search-btn { position: relative; width: 100%; padding: 0.55rem 0; pointer-events: auto; }
+html.nav-collapsed .search input#searchInput { display: none; }
+html.nav-collapsed .search.open input#searchInput { display: block; position: fixed; width: 17rem; z-index: 61; box-shadow: var(--shadow); }
+.search-list {
+  position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius); box-shadow: 0 8px 28px rgba(0,0,0,.28); padding: 0.3rem;
+}
+.search-item { display: flex; flex-direction: column; gap: 0.05rem; padding: 0.45rem 0.65rem; border-radius: 0.45rem; cursor: pointer; overflow-wrap: anywhere; }
+.search-item.active { background: var(--accent-soft); }
+.search-item mark { background: transparent; color: var(--accent); font-weight: 700; }
+.search-empty { padding: 0.6rem 0.65rem; }
+.search-hit { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 0.5rem; animation: search-pulse 1.2s ease-out; }
+@keyframes search-pulse {
+  0% { background: color-mix(in srgb, var(--accent) 30%, transparent); outline-color: var(--accent); }
+  70% { background: color-mix(in srgb, var(--accent) 12%, transparent); outline-color: var(--accent); }
+  100% { background: transparent; outline-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .search-hit { animation: none; } }
+html.nav-collapsed .search.open input#searchInput { padding-left: 0.75rem; }

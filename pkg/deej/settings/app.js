@@ -1389,7 +1389,9 @@ async function loadChangelog() {
     loadChangelog();
     renderPorts();
     $("loading").hidden = true;
-    const wanted = location.hash.slice(1);
+    const OLD_PAGES = { automations: "apps" }; // old links keep working
+    const hash = location.hash.slice(1);
+    const wanted = OLD_PAGES[hash] || hash;
     showPage(document.querySelector(`section.page[data-page="${wanted}"]`) ? wanted : "sliders");
     pollLive();
     setInterval(() => loadPorts("quiet"), 4000);

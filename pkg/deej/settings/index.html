@@ -21,9 +21,14 @@
 
   <div class="body">
     <nav class="sidebar" id="nav" aria-label="Settings sections">
+      <div class="search" id="search" role="search">
+        <button type="button" class="nav search-btn" id="searchBtn" aria-label="Search settings" title="Search settings (Ctrl+F)"><i data-icon="search" class="ico"></i></button>
+        <input type="text" id="searchInput" placeholder="Search settings" autocomplete="off" spellcheck="false" role="combobox" aria-label="Search settings" aria-expanded="false" aria-controls="searchList" aria-autocomplete="list">
+        <div class="search-list" id="searchList" role="listbox" aria-label="Search results" hidden></div>
+      </div>
       <button class="nav" data-page="sliders"><i data-icon="sliders" class="ico"></i><span class="nav-label">Sliders</span><span class="count" id="pendingCount" hidden></span></button>
-      <button class="nav" data-page="automations"><i data-icon="sparkles" class="ico"></i><span class="nav-label">Automations</span></button>
-      <button class="nav" data-page="popup"><i data-icon="popup" class="ico"></i><span class="nav-label">Volume popup</span></button>
+      <button class="nav" data-page="apps"><i data-icon="sparkles" class="ico"></i><span class="nav-label">Apps</span></button>
+      <button class="nav" data-page="popup"><i data-icon="popup" class="ico"></i><span class="nav-label">Popup and safety</span></button>
       <button class="nav" data-page="connection"><i data-icon="plug" class="ico"></i><span class="nav-label">Board</span></button>
       <button class="nav" data-page="keyboard"><i data-icon="keyboard" class="ico"></i><span class="nav-label">Keyboard</span></button>
       <button class="nav" data-page="appearance"><i data-icon="palette" class="ico"></i><span class="nav-label">Appearance</span></button>
@@ -64,10 +69,10 @@
         </div>
       </section>
 
-      <!-- automations -->
-      <section class="page" data-page="automations" hidden>
+      <!-- apps -->
+      <section class="page" data-page="apps" hidden>
         <div class="page-head">
-          <h2>Automations</h2>
+          <h2>Apps</h2>
           <p class="muted">A slider can follow a category, for example all games. New apps of that category can then join it automatically.</p>
         </div>
         <div class="card">
@@ -82,6 +87,43 @@
             <input type="checkbox" class="switch-input" id="suggestSimilar"><span class="switch"></span></label>
           <label class="setting"><div class="text"><strong>Volume memory</strong><span class="muted small block">An app that starts later gets the volume of its slider.</span></div>
             <input type="checkbox" class="switch-input" id="matchNewApps"><span class="switch"></span></label>
+        </div>
+        <div class="card">
+          <h3>Finding apps</h3>
+          <div class="setting">
+            <div class="text"><strong>Look for new apps</strong><span class="muted small block">How frequently deej nuts looks for apps that started to play audio.</span></div>
+            <div class="dd-slot" id="sessionRefresh"></div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Scan audio again</strong><span class="muted small block">Do this if an app does not respond to its slider.</span></div>
+            <button class="btn small" id="rescan">Scan again</button>
+          </div>
+        </div>
+        <div class="card" id="rememberedCard">
+          <h3>Saved choices</h3>
+          <div id="remembered" class="small"></div>
+        </div>
+      </section>
+
+      <!-- popup -->
+      <section class="page" data-page="popup" hidden>
+        <div class="page-head">
+          <h2>Popup and safety</h2>
+          <p class="muted">A small box on the screen shows the name and level of each slider that you move.</p>
+        </div>
+        <div class="card">
+          <h3>Volume popup</h3>
+          <label class="setting"><div class="text"><strong>Show the volume popup</strong></div>
+            <input type="checkbox" class="switch-input" id="volumeOverlay"><span class="switch"></span></label>
+          <div class="setting">
+            <div class="text"><strong>Position</strong><span class="muted small block">The popup shows on the monitor that has your mouse pointer.</span>
+              <div class="row" style="margin-top:.7rem"><button class="btn small" id="previewOverlay">Show a preview</button></div>
+            </div>
+            <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Hearing protection</h3>
           <label class="setting"><div class="text"><strong>Smooth volume after reconnect</strong><span class="muted small block">When the board connects again, the volume changes slowly. It does not jump.</span></div>
             <input type="checkbox" class="switch-input" id="smoothVolume"><span class="switch"></span></label>
           <div class="warning" id="smoothWarn" hidden><i data-icon="alert"></i><span>Volume can change fast when the board connects.</span></div>
@@ -93,28 +135,6 @@
             <input type="checkbox" class="switch-input" id="rampPickup"><span class="switch"></span></label>
           <label class="setting" id="followDeviceRow"><div class="text"><strong>Follow device changes</strong><span class="muted small block">When you change speakers or connect a headset, deej nuts sets it to the level of the master slider. This is off by default.</span></div>
             <input type="checkbox" class="switch-input" id="followDeviceChange"><span class="switch"></span></label>
-        </div>
-        <div class="card" id="rememberedCard">
-          <h3>Saved choices</h3>
-          <div id="remembered" class="small"></div>
-        </div>
-      </section>
-
-      <!-- popup -->
-      <section class="page" data-page="popup" hidden>
-        <div class="page-head">
-          <h2>Volume popup</h2>
-          <p class="muted">A small box on the screen. It shows the name and level of each slider that you move. To give a slider a name, type it at the top of its card on the Sliders page.</p>
-        </div>
-        <div class="card">
-          <label class="setting"><div class="text"><strong>Show the volume popup</strong></div>
-            <input type="checkbox" class="switch-input" id="volumeOverlay"><span class="switch"></span></label>
-          <div class="setting">
-            <div class="text"><strong>Position</strong><span class="muted small block">The popup shows on the monitor that has your mouse pointer.</span>
-              <div class="row" style="margin-top:.7rem"><button class="btn small" id="previewOverlay">Show a preview</button></div>
-            </div>
-            <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>
-          </div>
         </div>
       </section>
 
@@ -149,6 +169,7 @@
         </div>
 
         <div class="card">
+          <h3>Testing</h3>
           <label class="setting"><div class="text"><strong>Testing mode</strong><span class="muted small block">deej nuts reads the board and shows the values, but it does not change the volume. This mode stops when deej nuts starts again.</span></div>
             <input type="checkbox" class="switch-input" id="testing"><span class="switch"></span></label>
           <div id="virtualBox">
@@ -167,6 +188,7 @@
           <p class="muted">These shortcuts work in all of Windows, also when the deej nuts window is closed.</p>
         </div>
         <div class="card">
+          <h3>Pause shortcut</h3>
           <div class="setting">
             <div class="text"><strong>Pause or resume deej nuts</strong><span class="muted small block">Click the box, then push the keys.</span></div>
             <div class="row" style="flex-wrap:nowrap">
@@ -177,7 +199,8 @@
           <div class="key-warnings" id="pauseWarnings"></div>
         </div>
         <div class="card">
-          <label class="setting"><div class="text"><strong>Keyboard sliders</strong><span class="muted small block">For laptops, or to try deej nuts without a board. Hold the modifier keys and push a key in the column of a slider.</span></div>
+          <h3>Keyboard sliders</h3>
+          <label class="setting"><div class="text"><strong>Use keyboard sliders</strong><span class="muted small block">For laptops, or to try deej nuts without a board. Hold the modifier keys and push a key in the column of a slider.</span></div>
             <input type="checkbox" class="switch-input" id="keyboardSliders"><span class="switch"></span></label>
           <div class="setting">
             <div class="text"><strong>Modifier keys</strong><span class="muted small block">Hold these keys with the slider keys. Some combinations are not available because Windows uses them.</span></div>
@@ -234,30 +257,26 @@
             <button class="btn small ghost" id="scaleReset">Reset</button>
           </div>
         </div>
-      </section>
-
-      <!-- general -->
-      <section class="page" data-page="general" hidden>
-        <div class="page-head"><h2>General</h2></div>
         <div class="card">
-          <label class="setting"><div class="text"><strong id="autostartLabel">Start deej nuts with Windows</strong></div>
-            <input type="checkbox" class="switch-input" id="autostart"><span class="switch"></span></label>
-          <label class="setting" id="startInTrayRow"><div class="text"><strong>Start in the system tray</strong><span class="muted small block">When Windows starts deej nuts, no window opens.</span></div>
-            <input type="checkbox" class="switch-input" id="startInTray"><span class="switch"></span></label>
+          <h3>Start screen</h3>
           <label class="setting"><div class="text"><strong>Show a start screen when deej nuts opens slowly</strong><span class="muted small block">Shows when deej nuts takes longer to start than the time below.</span></div>
             <input type="checkbox" class="switch-input" id="splash"><span class="switch"></span></label>
           <div class="setting" id="splashDelayRow">
             <div class="text"><strong>Wait before it shows</strong></div>
             <div class="dd-slot" id="splashDelay"></div>
           </div>
-          <div class="setting">
-            <div class="text"><strong>Look for new apps</strong><span class="muted small block">How frequently deej nuts looks for apps that started to play audio.</span></div>
-            <div class="dd-slot" id="sessionRefresh"></div>
-          </div>
-          <div class="setting">
-            <div class="text"><strong>Scan audio again</strong><span class="muted small block">Do this if an app does not respond to its slider.</span></div>
-            <button class="btn small" id="rescan">Scan again</button>
-          </div>
+        </div>
+      </section>
+
+      <!-- general -->
+      <section class="page" data-page="general" hidden>
+        <div class="page-head"><h2>General</h2></div>
+        <div class="card">
+          <h3>Startup</h3>
+          <label class="setting"><div class="text"><strong id="autostartLabel">Start deej nuts with Windows</strong></div>
+            <input type="checkbox" class="switch-input" id="autostart"><span class="switch"></span></label>
+          <label class="setting" id="startInTrayRow"><div class="text"><strong>Start in the system tray</strong><span class="muted small block">When Windows starts deej nuts, no window opens.</span></div>
+            <input type="checkbox" class="switch-input" id="startInTray"><span class="switch"></span></label>
         </div>
 
         <div class="card">
@@ -326,6 +345,7 @@
 
 <script src="common.js"></script>
 <script src="app.js"></script>
+<script src="search.js"></script>
 <script src="flash.js"></script>
 </body>
 </html>

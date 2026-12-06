@@ -1,0 +1,83 @@
+// Tests for the settings search: node scripts/test-search.mjs
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+const require = createRequire(import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const S = require(path.join(here, "../pkg/deej/settings/search.js"));
+
+const item = (page, group, label, hint, extra) => ({ page, pageLabel: page, group, label, hint: hint || "", extra: extra || "" });
+const index = [
+  item("Sliders", "How all sliders respond", "Volume curve", "Log gives more control at low volume", "log linear curve"),
+  item("Popup and safety", "Hearing protection", "Smooth volume after reconnect", "The volume changes slowly", "hearing ears loud safety protection"),
+  item("Popup and safety", "Hearing protection", "Confirm louder volume with the slider", "", "hearing ears loud safety"),
+  item("Board", "Connection", "COM port", "", "port com usb serial connect"),
+  item("Board", "Connection", "Speed (baud rate)", "", "speed baud serial usb"),
+  item("Board", "Program a board", "Program a board", "", "flash firmware arduino upload"),
+  item("Keyboard", "Pause shortcut", "Pause or resume deej nuts", "", "hotkey shortcut keys keyboard"),
+  item("Keyboard", "Keyboard sliders", "Use keyboard sliders", "For laptops", "hotkey shortcut keys laptop keyboard"),
+  item("Appearance", "Theme", "Theme", "", "dark light color colour mode brightness"),
+  item("Appearance", "Accent color", "Accent color", "", "color colour dark light theme"),
+  item("General", "Startup", "Start deej nuts with Windows", "", "startup start boot login windows"),
+  item("General", "Updates", "Look for updates every day", "", "update upgrade version"),
+];
+
+let failed = 0, passed = 0;
+function check(name, ok, detail) {
+  if (ok) passed++; else { failed++; console.log("FAIL", name, detail || ""); }
+}
+const top = (q, n = 3) => S.search(index, q, n).map((r) => r.item.label);
+function expectTop(q, label, n = 3) {
+  const got = top(q, n);
+  check(`"${q}" -> ${label}`, got.includes(label), `got ${JSON.stringify(got)}`);
+}
+
+// distance
+check("DL equal", S.damerauLevenshtein("abc", "abc") === 0);
+check("DL swap", S.damerauLevenshtein("hearign", "hearing") === 1);
+check("DL two edits", S.damerauLevenshtein("procetion", "protection") === 2);
+check("DL replace", S.damerauLevenshtein("cat", "cut") === 1);
+check("DL empty", S.damerauLevenshtein("", "abc") === 3);
+check("normalize keeps length", S.normalize("Café (COM)").length === 10 && S.normalize("Café (COM)") === "cafe  com ");
+
+// matchWord rules
+check("exact", S.matchWord("port", "port").score === 1);
+check("prefix", S.matchWord("hear", "hearing").score > 0.8);
+check("typo len 4 (1)", S.matchWord("hearr", "hearing") !== null);
+check("typo len 4 (2) rejected", S.matchWord("hxyr", "heat") === null);
+check("typo len 8 (2) accepted", S.matchWord("kyebaord", "keyboard") !== null);
+check("subsequence", S.matchWord("hrng", "hearing") !== null);
+check("no match", S.matchWord("zzz", "hearing") === null);
+
+// search
+expectTop("hearing", "Smooth volume after reconnect");
+expectTop("hearign", "Smooth volume after reconnect");
+expectTop("hrng prot", "Smooth volume after reconnect");
+expectTop("procetion", "Smooth volume after reconnect");
+expectTop("keybaord", "Use keyboard sliders", 4);
+expectTop("ears", "Smooth volume after reconnect");
+expectTop("loud", "Confirm louder volume with the slider", 3);
+expectTop("safety", "Smooth volume after reconnect");
+expectTop("usb", "COM port");
+expectTop("serial", "COM port", 3);
+expectTop("com", "COM port", 1);
+expectTop("dark", "Theme", 3);
+expectTop("colour", "Accent color", 3);
+expectTop("hotkey", "Pause or resume deej nuts", 3);
+expectTop("laptop", "Use keyboard sliders", 1);
+expectTop("boot", "Start deej nuts with Windows", 1);
+expectTop("login", "Start deej nuts with Windows", 1);
+expectTop("firmware", "Program a board", 1);
+expectTop("arduino", "Program a board", 1);
+expectTop("flash", "Program a board", 1);
+expectTop("update", "Look for updates every day", 1);
+expectTop("version", "Look for updates every day", 1);
+expectTop("brigtness", "Theme", 3); // typo for brightness (keyword of the theme)
+check("nothing found", S.search(index, "qqqqzz").length === 0);
+check("empty query", S.search(index, "  ").length === 0);
+check("limit", S.search(index, "e", 5).length <= 5);
+const hl = S.search(index, "hearign")[0];
+check("highlight ranges", hl && hl.ranges.length === 0 || hl.ranges.every(([a, b]) => b > a));
+
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

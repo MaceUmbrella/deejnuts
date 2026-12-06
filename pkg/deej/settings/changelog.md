@@ -3,6 +3,13 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.4.4 (2026-12-06)
+
+- Hearing protection: the popup that tells you to move the slider up and down now shows. In 1.4.3 the slider waited, but the popup did not show.
+- The hearing protection settings are on the volume popup page.
+- Settings are in a more logical order. Each setting is in one place.
+- New: search the settings (Ctrl + F). Search also finds settings when you make a typing error.
+
 ## 1.4.3 (2026-12-06)
 
 - Hearing protection works now. When the board connects and a slider would make an app louder, the volume stays low. A popup at the volume popup position tells you which slider to move. Move it up and down, and the volume goes up slowly to the slider. This is on by default.

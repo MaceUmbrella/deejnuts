@@ -18,6 +18,16 @@ func (d *Deej) startVolumeOverlay() {
 	d.overlay = overlay
 	events := d.serial.SubscribeToSliderMoveEvents()
 
+	// hearing protection prompts (pickup.go) show as pinned rows, also when volume_overlay is off
+	if d.sessions != nil {
+		d.sessions.setLockPrompt(
+			func(slider int, title string, text string) {
+				overlay.ShowPinned(slider, title, text, d.overlayStyle(d.config.Automations.OverlayPosition))
+			},
+			func(slider int) { overlay.Remove(slider) },
+		)
+	}
+
 	go func() {
 		for event := range events {
 			// the burst of readings right after a (re)connect isn't the user moving a slider

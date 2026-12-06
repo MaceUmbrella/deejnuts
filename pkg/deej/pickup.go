@@ -162,8 +162,12 @@ func (m *sessionMap) gateSlider(slider int, value float32, sessions []Session, s
 	}
 	m.rampLock.Unlock()
 
-	if text != "" && show != nil {
-		show(slider, title, text)
+	if text != "" {
+		if show != nil {
+			show(slider, title, text)
+		} else {
+			m.logger.Warnw("Slider is locked but no prompt can show", "slider", slider)
+		}
 	}
 	return decision
 }
