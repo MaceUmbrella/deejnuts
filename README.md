@@ -1,288 +1,181 @@
-# deej
+# deej nuts
+
+*just twist the knob or slide it in*
 
 > **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update.
->
-> **Start here:** [User guide (install, use, settings Q&A)](docs/USER-GUIDE.md) · [Download the latest release](../../releases/latest) · [Build it yourself](docs/BUILDING.md)
 
-> **This is a community fork of [omriharel/deej](https://github.com/omriharel/deej)** with a settings app, an installer, automations and more. See [what this fork adds](#settings-window-this-fork). All credit for deej itself goes to its original author and contributors.
+[User guide](docs/USER-GUIDE.md) · [Download](../../releases/latest) · [Build it yourself](docs/BUILDING.md) · [Changelog](CHANGELOG.md)
 
-deej is an **open-source hardware volume mixer** for Windows and Linux PCs. It lets you use real-life sliders (like a DJ!) to **seamlessly control the volumes of different apps** (such as your music player, the game you're playing and your voice chat session) without having to stop what you're doing.
+deej nuts is a fork of [deej by omriharel](https://github.com/omriharel/deej). The license is MIT. The original copyright stays (see [LICENSE](LICENSE)).
 
-**Join the [deej Discord server](https://discord.gg/nf88NJu) if you need help or have any questions!**
+![Settings window](docs/assets/settings.png)
 
-[![Discord](https://img.shields.io/discord/702940502038937667?logo=discord)](https://discord.gg/nf88NJu)
+## Contents
 
-> **_New:_** [work-in-progress deej FAQ](./docs/faq/faq.md)!
-
-deej consists of a [lightweight desktop client](#features) written in Go, and an Arduino-based hardware setup that's simple and cheap to build. [**Check out some versions built by members of our community!**](./community.md)
-
-**[Download the latest release](../../releases/latest) | [Video demonstration](https://youtu.be/VoByJ4USMr8) | [Build video by Tech Always](https://youtu.be/x2yXbFiiAeI)**
-
-![deej](assets/build-3d-annotated.png)
-
-> _**Psst!** [No 3D printer? No problem!](./assets/build-shoebox.jpg)_ You can build deej on some cardboard, a shoebox or even a breadboard :)
-
-## Table of contents
-
+- [What it does](#what-it-does)
 - [Features](#features)
-- [How it works](#how-it-works)
-  - [Hardware](#hardware)
-    - [Schematic](#schematic)
-  - [Software](#software)
-- [Settings window (this fork)](#settings-window-this-fork)
-  - [User guide](docs/USER-GUIDE.md)
-- [Slider mapping (configuration)](#slider-mapping-configuration)
-- [Build your own!](#build-your-own)
-  - [FAQ](#faq)
-  - [Build video](#build-video)
-  - [Bill of Materials](#bill-of-materials)
-  - [Thingiverse collection](#thingiverse-collection)
-  - [Build procedure](#build-procedure)
-- [How to run](#how-to-run)
-  - [Requirements](#requirements)
-  - [Download and installation](#download-and-installation)
-  - [Building from source](#building-from-source)
-- [Community](#community)
+- [Platforms](#platforms)
+- [Install](#install)
+- [Configuration](#configuration)
+- [Hardware](#hardware)
+- [Build from source](#build-from-source)
 - [License](#license)
+
+## What it does
+
+deej nuts lets you control the volume of your PC with real sliders or knobs. A small Arduino board reads the sliders and sends the values to the PC over USB. The program sets the volume of the master output, the microphone, single apps or groups of apps. A settings window lets you set up everything without a text editor.
 
 ## Features
 
-deej is written in Go and [distributed](https://github.com/omriharel/deej/releases/latest) as a portable (no installer needed) executable.
+### Sliders and apps
 
-- Bind apps to different sliders
-  - Bind multiple apps per slider (i.e. one slider for all your games)
-  - Bind the master channel
-  - Bind "system sounds" (on Windows)
-  - Bind specific audio devices by name (on Windows)
-  - Bind currently active app (on Windows)
-  - Bind all other unassigned apps
-- Control your microphone's input level
-- Lightweight desktop client, consuming around 10MB of memory
-- Runs from your system tray
-- Helpful notifications to let you know if something isn't working
+- One slider can control the master volume, the microphone, the system sounds, the current app, all apps that are not mapped, or one or more named apps.
+- Category sliders: games, music, voice and browsers. New games join the games slider by themselves.
+- An app picker shows the running apps (apps that play audio first). You can also browse for an .exe file or type a name.
+- App icons show on the slider cards, also for apps that do not run now.
+- Slider names, a curve (linear, log, exp), a dead zone and invert are available. The curve, dead zone and invert are global settings. They apply to all sliders.
+- Sessions refresh by themselves, so new apps work with no restart.
+- Option: follow the default audio device.
 
-> **Looking for the older Python version?** It's no longer maintained, but you can always find it in the [`legacy-python` branch](https://github.com/omriharel/deej/tree/legacy-python).
+### Automations
 
-## How it works
+- Each category has a mode: auto, ask or off.
+- deej nuts remembers your choices.
+- It can tell you about new apps, suggest other apps that fit (for example, other music players when you add Spotify), and match new apps to a slider.
+- Volume memory: new apps start at the volume of their slider.
+- A smooth volume ramp when the board connects. You set the ramp time (0.5 to 10 seconds).
 
-### Hardware
+### Safety
 
-- The sliders are connected to 5 (or as many as you like) analog pins on an Arduino Nano/Uno board. They're powered from the board's 5V output (see schematic)
-- The board connects via a USB cable to the PC
+- Hearing protection (on by default): when the board connects, a slider that would make an app much louder is locked. A popup asks you to move the slider up and down to confirm. Then the volume ramps up. If you do nothing for 60 seconds, the volume stays low.
+- With hearing protection and the ramp both off, a toast tells you when the volume changed fast.
 
-#### Schematic
+### Settings app and tray
 
-![Hardware schematic](assets/schematic.png)
+- A settings window with a side menu (it can collapse to icons), sticky page headers, themed tooltips and a fuzzy search.
+- Pages: Sliders, Apps, Popup and safety, Board, Keyboard, Appearance and General.
+- A tray icon (grey when no board is connected) with a compact menu at the cursor. The menu has a volume control switch.
+- A quick settings popup from the tray. It closes when you click away and never scrolls.
+- An on-screen volume popup (optional). It shows one row for each slider that moves. You can choose its position.
+- Backup and import of your settings.
+- Changelog in General > What is new.
 
-### Software
+### Keyboard
 
-- The code running on the Arduino board is a [C program](./arduino/deej-5-sliders-vanilla/deej-5-sliders-vanilla.ino) constantly writing current slider values over its serial interface
-- The PC runs a lightweight [Go client](./pkg/deej/cmd/main.go) in the background. This client reads the serial stream and adjusts app volumes according to the given configuration file
+- Pause hotkey (default Ctrl+Shift+Alt+P). You can turn it off.
+- Keyboard sliders (optional): change the volume with keys in small steps (1 to 25 percent) or to set levels. You choose the modifier keys.
 
-## Settings window (this fork)
+### Board tools
 
-For install steps and answers about each setting, read the [user guide](docs/USER-GUIDE.md).
+- Port list and "Find my board". The `com_port: auto` setting finds the board by itself.
+- Fast connect and automatic reconnect. A new port is found after you replug the board.
+- Board health and a testing mode. On-screen test sliders work with no board.
+- Program a board: put the sketch on the board for you.
+- One toast for each new COM port. A clear message shows when the port is busy.
 
-This fork adds a full settings app, an installer and a set of automations on top of deej. Nothing changes on the Arduino side: it reads the same serial stream, and your existing `config.yaml` keeps working. See [How it works](./docs/HOW-IT-WORKS.md) for a tour of the code, and [Building](./docs/BUILDING.md) to build it on Windows, macOS or Linux.
+### Install and updates
 
-![Settings window](./docs/assets/settings.png)
+- Windows installer (to Program Files) and a portable exe.
+- Start with Windows. Option: start in the system tray (`--autostart`). A start screen shows on slow starts (delay 0 to 10 seconds).
+- Only one copy runs at a time.
+- Update check against GitHub releases.
+- Old config files from the original deej migrate by themselves.
+- Option: remove your settings when you uninstall.
 
-Open it from the tray icon (right-click, **Settings**), or run `deej.exe --settings`. A left click on the tray icon opens a small **quick settings** popup with an on/off switch, live slider levels and the most used toggles.
+### Look and feel
 
-| Page | What's there |
-| --- | --- |
-| **Sliders** | One card per slider with its live level and the icons of its apps. Name a slider at the top of its card (the name shows in the volume popup), and pick what it controls (apps you choose, or a category like *All games*). The curve (linear, log, exp), dead zone and invert are at the bottom and apply to all sliders. |
-| **Automations** | Per category (games, music, voice chat, browsers): add new apps *Automatically*, *Ask me* first, or *Off*. Notifications, "pair similar apps" suggestions, volume memory, smooth volume on reconnect, and following default device changes (optional). |
-| **Volume popup** | Turn the on-screen popup on or off, and click one of 9 spots on a little screen to choose where it shows. |
-| **Board** | COM port (or *Automatic*), **Find my board**, baud rate, noise reduction. **Board health** shows updates per second, garbled lines, disconnects, and jitter per slider, with plain-language warnings. **Testing mode** reads the board without changing any volume, and on-screen sliders let you try deej with no board at all. |
-| **Keyboard** | A global pause hotkey (default Ctrl+Shift+Alt+P) and **keyboard sliders**: hold Ctrl+Shift and press 1/Q/A/Z for slider 1 at 100/75/50/25%, 2/W/S/X for slider 2, and so on. Handy on a laptop or before your board is built. |
-| **Appearance** | Match Windows, light, dark or midnight theme, an accent color, and an interface size. The window also scales with its own size. |
-| **General** | Start with Windows, how often to look for new apps, **backup and restore** (backups go to your Downloads folder as a `.zip`), **updates** from this repository's GitHub releases, and a clean **uninstall**. |
+- Themes: system, light, dark and midnight. You choose the accent color and the scale (80 to 150 percent). The window scales with its size.
+- Vertical faders with pill knobs. A horizontal layout and a simple slider view are available.
+- Touch screen mode with larger hit areas.
+- Themed Windows title bar and vector icons.
 
-Saving writes `config.yaml` and keeps its comments, and deej applies changes right away. On Windows the window uses the Microsoft Edge WebView2 runtime that comes with Windows 10 and 11. Elsewhere, or without WebView2, it opens in your browser.
+## Platforms
 
-### Installer and updates
+- **Windows 10 and 11:** the main target. The settings window uses WebView2, which is built into these systems.
+- **Linux:** works. The settings open in your browser.
+- **macOS:** experimental (master and mic only). It has not been built or tested yet.
 
-The installer puts deej in `C:\Program Files\deej`, adds Start Menu shortcuts and an Apps & features entry, and can start deej with Windows. An installed deej keeps `config.yaml` and its logs in `%APPDATA%\deej`. The uninstaller removes deej, its shortcuts, its startup entry and its browser cache, and has a checkbox to also remove your settings for a completely clean uninstall.
+## Install
 
-deej checks this repository's latest GitHub release once a day (you can turn this off). When a newer version is out, **General > Updates** offers a one-click update: it downloads the installer, checks it against the release's `checksums.txt`, installs it silently and restarts deej. A portable `deej.exe` links you to the release page instead.
+1. Open the [latest release](../../releases/latest).
+2. Download the installer `deej-setup-<version>.exe`, or the portable `deej-<version>-portable.zip`.
+3. Run the installer, or unzip the portable file and run `deej.exe`.
 
-### New config keys
+The installer is not code-signed. Windows SmartScreen can show a warning. Click "More info", then "Run anyway".
 
-All optional. The settings window writes them for you.
+The portable exe needs no install. Put it in a folder and run it. Installed copies keep their settings in `%APPDATA%\deej`.
 
-```yaml
-com_port: auto                 # find the board automatically
-auto_reconnect: true
-session_refresh_interval: 10   # seconds between scans for new apps (0 = only when needed)
+While the repository is private, the in-app update check cannot see releases. Download updates by hand.
 
-slider_mapping:
-  0: deej.games                # every game
-  1:
-    - deej.music               # every music player...
-    - spotify.exe              # ...plus anything listed by name
-  2: master
+For the first start, daily use, troubleshooting and file locations, read the [user guide](docs/USER-GUIDE.md).
 
-slider_curve: linear           # linear, log (finer at low volume) or exp
-slider_deadzone: 2             # percent snapped to 0% and 100% at each end
-slider_options:                # names shown in the volume popup
-  0: {name: Games}
-  1: {name: Music}
+## Configuration
 
-automations:
-  games: ask                   # auto, ask or off, per category (games, music, voice, browsers)
-  notify_new_apps: true
-  suggest_similar_apps: true
-  match_new_apps_to_slider: true
-  smooth_volume_on_connect: true
-  volume_overlay: true
-  volume_overlay_position: bottom-center   # top-left ... bottom-right, or center
-  follow_default_device: false
+The settings window writes `config.yaml` for you. You do not need to edit it by hand. When you save, your comments in the file stay.
 
-appearance: {theme: system, accent: "#3b6cf6", scale: 100}
-hotkeys: {pause: ctrl+shift+alt+p, keyboard_sliders: false}
-updates: {check: true}
-```
-
-## Slider mapping (configuration)
-
-deej uses a simple YAML-formatted configuration file named [`config.yaml`](./config.yaml), placed alongside the deej executable.
-
-The config file determines which applications (and devices) are mapped to which sliders, and which parameters to use for the connection to the Arduino board, as well as other user preferences.
-
-**This file auto-reloads when its contents are changed, so you can change application mappings on-the-fly without restarting deej.**
-
-It looks like this:
+This is a short example:
 
 ```yaml
 slider_mapping:
   0: master
   1: chrome.exe
-  2: spotify.exe
+  2: deej.games
   3:
-    - pathofexile_x64.exe
-    - rocketleague.exe
-  4: discord.exe
+    - spotify.exe
+    - deej.music
+  4: mic
+  5: deej.unmapped
 
-# set this to true if you want the controls inverted (i.e. top is 0%, bottom is 100%)
-invert_sliders: false
-
-# settings for connecting to the arduino board
-com_port: COM4
-baud_rate: 9600
-
-# adjust the amount of signal noise reduction depending on your hardware quality
-# supported values are "low" (excellent hardware), "default" (regular hardware) or "high" (bad, noisy hardware)
-noise_reduction: default
+com_port: auto
+slider_curve: linear
+slider_deadzone: 2
 ```
 
-- `master` is a special option to control the master volume of the system _(uses the default playback device)_
-- `mic` is a special option to control your microphone's input level _(uses the default recording device)_
-- `deej.unmapped` is a special option to control all apps that aren't bound to any slider ("everything else")
-- On Windows, `deej.current` is a special option to control whichever app is currently in focus
-- On Windows, you can specify a device's full name, i.e. `Speakers (Realtek High Definition Audio)`, to bind that device's level to a slider. This doesn't conflict with the default `master` and `mic` options, and works for both input and output devices.
-  - Be sure to use the full device name, as seen in the menu that comes up when left-clicking the speaker icon in the tray menu
-- `system` is a special option on Windows to control the "System sounds" volume in the Windows mixer
-- All names are case-**in**sensitive, meaning both `chrome.exe` and `CHROME.exe` will work
-- You can create groups of process names (using a list) to either:
-    - control more than one app with a single slider
-    - choose whichever process in the group that's currently running (i.e. to have one slider control any game you're playing)
+Targets you can use:
 
-## Build your own!
+| Target | Meaning |
+| --- | --- |
+| `master` | Master output volume |
+| `mic` | Default microphone |
+| `system` | System sounds |
+| `deej.current` | The app that has focus |
+| `deej.unmapped` | All apps that no other slider controls |
+| `deej.games`, `deej.music`, `deej.voice`, `deej.browsers` | App categories |
+| `chrome.exe` | One app, by its exe name |
 
-Building deej is very simple. You only need a few relatively cheap parts - it's an excellent starter project (and my first Arduino project, personally). Remember that if you need any help or have a question that's not answered here, you can always [join the deej Discord server](https://discord.gg/nf88NJu).
+The full list of keys is in the [user guide](docs/USER-GUIDE.md) and in the comments of `config.yaml`.
 
-Build deej for yourself, or as an awesome gift for your gaming buddies!
+## Hardware
 
-### FAQ
+deej nuts uses the same board as the original project. The board is an Arduino (Micro, Leonardo, Pro Micro, Uno or Nano). It has slide potentiometers or knobs, one for each channel, wired to the analog pins.
 
-I've started a highly focused effort of writing a proper FAQ page for deej, covering many basic and advanced topics.
+![Schematic](assets/schematic.png)
 
-It is still _very much a work-in-progress_, but I'm happy to [share it in its current state](./docs/faq/faq.md) in hopes that it at least covers some questions you might have.
+For the parts list, the schematic, the build guide and the 3D print files, use the original project:
 
-FAQ feedback in our [community Discord](https://discord.gg/nf88NJu) is strongly encouraged :)
+- [deej README, "Build your own!"](https://github.com/omriharel/deej)
+- [Thingiverse collection](https://thingiverse.com/omriharel/collections/deej)
 
-### Build video
+The sketch is in the `arduino/` folder of this repository. deej nuts can also put the program on the board for you (Board > Program a board). This was tested only with test boards so far.
 
-In case you prefer watching to reading, Charles from the [**Tech Always**](https://www.youtube.com/c/TechAlways) YouTube channel has made [**a fantastic video**](https://youtu.be/x2yXbFiiAeI) that covers the basics of building deej for yourself, including parts, costs, assembly and software. I highly recommend checking it out!
+The board sends one line many times each second over USB serial. Each line has one value for each slider, from 0 to 1023, for example:
 
-### Bill of Materials
+```
+512|1023|0|...
+```
 
-- An Arduino Nano, Pro Micro or Uno board
-  - I officially recommend using a Nano or a Pro Micro for their smaller form-factor, friendlier USB connectors and more analog pins. Plus they're cheaper
-  - You can also use any other development board that has a Serial over USB interface
-- A few slider potentiometers, up to your number of free analog pins (the cheaper ones cost around 1-2 USD each, and come with a standard 10K Ohm variable resistor. These _should_ work just fine for this project)
-  - **Important:** make sure to get **linear** sliders, not logarithmic ones! Check the product description
-  - You can also use circular knobs if you like
-- Some wires
-- Any kind of box to hold everything together. **You don't need a 3D printer for this project!** It works fantastically with just a piece of cardboard or a shoebox. That being said, if you do have one, read on...
+## Build from source
 
-### Thingiverse collection
+You need Go 1.22 or newer. On Windows, run this in the repository folder:
 
-With many different 3D-printed designs being added to our [community showcase](./community.md), it felt right to gather all of them in a Thingiverse collection for you to browse. If you have access to a 3D printer, feel free to use one of the designs in your build.
+```
+go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd
+```
 
-**[Visit our community-created design collection on Thingiverse!](https://thingiverse.com/omriharel/collections/deej)**
-
-> You can also [submit your own](https://discord.gg/nf88NJu) design to be added to the collection. Regardless, if you do upload your design to Thingiverse, _please add a `deej` tag to it so that others can find it more easily_.
-
-
-### Build procedure
-
-- Connect everything according to the [schematic](#schematic)
-- Test with a multimeter to be sure your sliders are hooked up correctly
-- Flash the Arduino chip with the sketch in [`arduino\deej-5-sliders-vanilla`](./arduino/deej-5-sliders-vanilla/deej-5-sliders-vanilla.ino)
-  - _Important:_ If you have more or less than 5 sliders, you must edit the sketch to match what you have
-- After flashing, check the serial monitor. You should see a constant stream of values separated by a pipe (`|`) character, e.g. `0|240|1023|0|483`
-  - When you move a slider, its corresponding value should move between 0 and 1023
-- Congratulations, you're now ready to run the deej executable!
-
-## How to run
-
-### Requirements
-
-#### Windows
-
-- Windows. That's it
-
-#### Linux
-
-- Install `libgtk-3-dev` and `libayatana-appindicator3-dev` for system tray support, then [build from source](./docs/BUILDING.md).
-
-#### macOS (experimental)
-
-- macOS has no per-app volume API, so deej controls `master` and `mic` only. Build from source, see [Building](./docs/BUILDING.md).
-
-### Download and installation
-
-- Download `deej-setup-<version>.exe` from the [latest release](../../releases/latest) and run it. deej starts in your system tray and opens its settings on the first run
-- Prefer a portable copy? Download `deej-<version>-portable.zip` instead, unzip it anywhere and run `deej.exe`. It keeps `config.yaml` next to itself
-
-### Building from source
-
-If you'd rather not download a compiled executable, or want to extend deej or modify it to your needs, clone the repository and build it yourself with Go 1.22 or later. [Building](./docs/BUILDING.md) has the steps for Windows, macOS and Linux, and for the installer.
-
-Like other Go packages, you can also use the `go get` tool: `go get -u github.com/omriharel/deej`. Please note that the package code now resides in the `pkg/deej` directory, and needs to be imported from there if used inside another project.
-
-If you need any help with this, please [join our Discord server](https://discord.gg/nf88NJu).
-
-## Community
-
-[![Discord](https://img.shields.io/discord/702940502038937667?logo=discord)](https://discord.gg/nf88NJu)
-
-deej is a relatively new project, but a vibrant and awesome community is rapidly growing around it. Come hang out with us in the [deej Discord server](https://discord.gg/nf88NJu), or check out a whole bunch of cool and creative builds made by our members in the [community showcase](./community.md).
-
-The server is also a great place to ask questions, suggest features or report bugs (but of course, feel free to use GitHub if you prefer).
-
-### Donations
-
-If you love deej and want to show your support for this project, you can do so using the link below. Please don't feel obligated to donate - building the project and telling your friends about it goes a very long way! Thank you very much.
-
-[![ko-fi](https://www.ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/omriharel)
-
-### Contributing
-
-Please see [`docs/CONTRIBUTING.md`](./docs/CONTRIBUTING.md).
+- [docs/BUILDING.md](docs/BUILDING.md): Linux, macOS and the installer.
+- [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): a tour of the code.
+- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md): how to help.
 
 ## License
 
-deej is released under the [MIT license](./LICENSE).
+MIT. See [LICENSE](LICENSE). deej nuts is a fork of [omriharel/deej](https://github.com/omriharel/deej).
