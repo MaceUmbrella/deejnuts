@@ -124,6 +124,13 @@ function appTile(t, onRemove, removeTitle) {
   const label = prettyAppName(t);
   const remove = onRemove ? el("button", { class: "tile-x", "aria-label": `Remove ${label}`, title: removeTitle || `Remove ${label}`, onclick: onRemove }, icon("x")) : null;
 
+  // built-in targets (Master volume, Microphone, …) are tiles with their own icon
+  if (special && targetIcon(t)) {
+    const tile = el("span", { class: "app-tile special", title: label, role: "img", "aria-label": label }, icon(targetIcon(t)));
+    if (remove) tile.append(remove);
+    return tile;
+  }
+
   if (special || !/\.exe$/i.test(t)) {
     return el("span", { class: "chip" + (special ? " special" : ""), title: t },
       targetIcon(t) ? icon(targetIcon(t)) : null, el("span", {}, label), remove);

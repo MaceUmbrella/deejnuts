@@ -192,7 +192,9 @@ function renderSliders() {
     const category = sliderCategory(idx);
     const chips = shown.length
       ? shown.map((t) => appTile(t, () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); }))
-      : category ? [] : [el("span", { class: "empty" }, "Nothing assigned")];
+      : [];
+    // the last tile adds an app (a "+" tile, so it fits narrow cards)
+    chips.push(el("button", { class: "app-tile add-tile", title: "Add an app", "aria-label": "Add an app", onclick: () => openPicker(idx) }, icon("plus")));
 
     const mode = dropdown({
       label: `What ${sliderName(idx)} controls`, value: category, className: "mode",
@@ -225,13 +227,13 @@ function renderSliders() {
           fader(`level-${idx}`),
           el("span", { class: "pct", id: `pct-${idx}` }, "–")),
         el("div", { class: "slider-body" },
-          chips.length ? el("div", { class: "chips" }, chips) : null,
+          !shown.length && !category ? el("span", { class: "empty" }, "Nothing assigned") : null,
+          el("div", { class: "chips" }, chips),
           category ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
           el("div", { class: "spacer" }),
           suggestion ? el("div", { class: "suggest" },
             el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Add the other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} to this slider too?`),
-            el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
-          el("button", { class: "btn ghost small add-target", onclick: () => openPicker(idx) }, icon("plus"), "Add app"))));
+            el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null)));
     wrap.append(card);
     if (justAdded === idx) { enter(card, "0.8rem"); justAdded = -1; }
   });
