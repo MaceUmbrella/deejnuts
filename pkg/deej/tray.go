@@ -21,9 +21,9 @@ func (d *Deej) initializeTray(onDone func()) {
 		systray.SetTitle("deej")
 		systray.SetTooltip("deej")
 
-		quickSettings := systray.AddMenuItem("Quick settings", "Volume control on/off and common switches")
+		quickSettings := systray.AddMenuItem("Quick settings", "Turn volume control on and off, and change common settings")
 
-		pause := systray.AddMenuItem("Pause volume control", "Sliders stop changing volume until you turn this off")
+		pause := systray.AddMenuItem("Pause volume control", "The sliders do not change the volume until you turn this off")
 		d.onPauseChanged = func(paused bool) {
 			if paused {
 				pause.Check()
@@ -35,18 +35,18 @@ func (d *Deej) initializeTray(onDone func()) {
 		// left-clicking the tray icon opens quick settings too, like a VPN app's mini panel
 		systray.SetOnLeftClick(d.ToggleQuickSettings)
 
-		openSettings := systray.AddMenuItem("Settings", "Pick apps for each slider, COM port and startup options")
+		openSettings := systray.AddMenuItem("Settings", "Select the apps for each slider, the COM port and the startup options")
 		openSettings.SetIcon(icon.EditConfig)
 
 		// shown while apps are waiting for a yes (automation mode "ask")
-		reviewApps := systray.AddMenuItem("Review new apps", "Choose whether newly found apps join their slider")
+		reviewApps := systray.AddMenuItem("Review new apps", "Select if new apps join their slider")
 		reviewApps.Hide()
 		go d.updateReviewMenuItem(reviewApps)
 
-		editConfig := systray.AddMenuItem("Edit config file", "Open config file with notepad")
+		editConfig := systray.AddMenuItem("Edit config file", "Open the configuration file in Notepad")
 		editConfig.SetIcon(icon.EditConfig)
 
-		refreshSessions := systray.AddMenuItem("Re-scan audio sessions", "Manually refresh audio sessions if something's stuck")
+		refreshSessions := systray.AddMenuItem("Scan audio again", "Do this if an app does not respond to its slider")
 		refreshSessions.SetIcon(icon.RefreshSessions)
 
 		if d.version != "" {

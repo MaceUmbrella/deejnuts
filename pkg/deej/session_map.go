@@ -666,9 +666,9 @@ func (m *sessionMap) announceCategoryMatches() {
 			info := categoryInfo(joinedCategory)
 			if len(joined) == 1 {
 				m.deej.notifier.Notify(fmt.Sprintf("%s is on Slider %d", joined[0], joinedSlider+1),
-					fmt.Sprintf("deej found a new %s and paired it with Slider %d (%s).", info.One, joinedSlider+1, info.Label))
+					fmt.Sprintf("deej found a new %s and added it to Slider %d (%s).", info.One, joinedSlider+1, info.Label))
 			} else {
-				m.deej.notifier.Notify(fmt.Sprintf("%d new apps paired with your sliders", len(joined)), strings.Join(joined, ", "))
+				m.deej.notifier.Notify(fmt.Sprintf("deej added %d new apps to your sliders", len(joined)), strings.Join(joined, ", "))
 			}
 		}
 	}
@@ -678,14 +678,14 @@ func (m *sessionMap) announceCategoryMatches() {
 
 		first := asking[0]
 		info := categoryInfo(first.Category)
-		title := fmt.Sprintf("New %s found: %s", info.One, first.App)
+		title := fmt.Sprintf("deej found a new %s: %s", info.One, first.App)
 		if len(asking) > 1 {
-			title = fmt.Sprintf("%d new apps found", len(asking))
+			title = fmt.Sprintf("deej found %d new apps", len(asking))
 		}
 
 		// toasts can't carry buttons here, so the answer happens in the tray menu or settings window
 		m.deej.notifier.Notify(title,
-			fmt.Sprintf("Add it to Slider %d (%s)? Right-click the deej tray icon and choose \"Review new apps\".", first.Slider+1, info.Label))
+			fmt.Sprintf("Add it to Slider %d (%s)? Right-click the deej tray icon and select \"Review new apps\".", first.Slider+1, info.Label))
 	}
 }
 

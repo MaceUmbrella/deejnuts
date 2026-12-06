@@ -1,9 +1,12 @@
 "use strict";
 
-// the quick settings popup from the tray icon. every change applies right away
+// the quick settings popup from the tray icon. every change applies immediately.
+// the popup never scrolls: the window takes the height of the page (deejFit, Windows) and the
+// sections collapse
 
 let state = null;
 let live = null;
+let collapsed = new Set();
 
 const THEME_ICONS = [["system", "Auto"], ["light", "Light"], ["dark", "Dark"], ["midnight", "Midnight"]];
 
@@ -32,24 +35,32 @@ function sliderIcon(idx) {
   return "sliders";
 }
 
+// ---------- sliders ----------
+
 function renderSliders() {
   const n = Math.max(state.config.sliders.length, (live && live.values || []).length);
   const box = $("sliders");
-  if (box.childElementCount !== n) {
+
+  // rebuild only when what's shown changes: a rebuild resets the faders and the window height
+  const sig = JSON.stringify([n, Array.from({ length: n }, (_, i) => [sliderName(i), sliderIcon(i)])]);
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
     box.replaceChildren(...Array.from({ length: n }, (_, idx) => el("div", { class: "q-slider" },
-      el("span", { class: "name", title: sliderName(idx) }, icon(sliderIcon(idx)), sliderName(idx)),
-      el("div", { class: "level" }, el("div", { id: `level-${idx}` })),
+      el("span", { class: "name", title: sliderName(idx) }, icon(sliderIcon(idx)), el("span", {}, sliderName(idx))),
+      fader(`level-${idx}`),
       el("span", { class: "pct", id: `pct-${idx}` }, "–"))));
   }
+
   const values = (live && live.values) || [];
   for (let idx = 0; idx < n; idx++) {
     const v = values[idx];
-    const bar = $(`level-${idx}`);
-    if (!bar) continue;
-    bar.style.width = v == null ? "0" : Math.round(v * 100) + "%";
-    $(`pct-${idx}`).textContent = v == null ? "–" : Math.round(v * 100) + "%";
+    setFader($(`level-${idx}`), v);
+    const pct = $(`pct-${idx}`);
+    if (pct) pct.textContent = v == null ? "–" : Math.round(v * 100) + "%";
   }
 }
+
+// ---------- power and status ----------
 
 function renderPower() {
   const on = !live.paused;
@@ -57,8 +68,8 @@ function renderPower() {
   power.classList.toggle("off", !on);
   power.setAttribute("aria-checked", String(on));
   $("powerTitle").textContent = on ? "Volume control on" : "Paused";
-  $("powerText").textContent = live.testing ? "Testing mode: volume isn't changed"
-    : on ? "Sliders change your volume" : "deej won't change any volume";
+  $("powerText").textContent = live.testing ? "Testing mode: the volume does not change"
+    : on ? "The sliders change your volume" : "deej does not change the volume";
 
   let [cls, text] = statusText(live);
   if (live.virtual && !live.connected) [cls, text] = ["ok", "Keyboard sliders"];
@@ -69,40 +80,56 @@ function renderPower() {
   $("testing").checked = live.testing;
 }
 
+// ---------- automation modes ----------
+
 function renderModes() {
   const a = state.config.automations;
   const rows = Object.entries(CATEGORY_TEXT).filter(([id]) =>
     state.config.sliders.some((list) => list.some((t) => categoryOfTarget(t) === id)));
-  if (!rows.length) { $("modes").replaceChildren(); return; }
+  $("modesSec").hidden = !rows.length;
 
-  $("modes").replaceChildren(el("div", { class: "q-section" }, "New apps join their slider"),
-    ...rows.map(([id, t]) => el("div", { class: "q-row" },
-      el("span", { class: "q-label" }, icon(t.icon), t.all.replace("All ", "").replace(/^./, (c) => c.toUpperCase())),
-      el("div", { class: "segmented", role: "radiogroup", "aria-label": t.all },
-        ...[["auto", "Auto"], ["ask", "Ask"], ["off", "Off"]].map(([mode, label]) => el("button", {
-          role: "radio", "aria-checked": String((a.modes[id] || "auto") === mode),
-          onclick: async () => { if (await quick("mode." + id, mode)) { a.modes[id] = mode; renderModes(); } },
-        }, label))))));
+  const sig = JSON.stringify([rows.map(([id]) => id), a.modes]);
+  if ($("modes").dataset.sig === sig) return;
+  $("modes").dataset.sig = sig;
+
+  $("modes").replaceChildren(...rows.map(([id, t]) => el("div", { class: "q-row" },
+    el("span", { class: "q-label" }, icon(t.icon), t.all.replace("All ", "").replace(/^./, (c) => c.toUpperCase())),
+    el("div", { class: "segmented", role: "radiogroup", "aria-label": t.all },
+      ...[["auto", "Auto"], ["ask", "Ask"], ["off", "Off"]].map(([mode, label]) => el("button", {
+        role: "radio", "aria-checked": String((a.modes[id] || "auto") === mode),
+        onclick: async () => { if (await quick("mode." + id, mode)) { a.modes = { ...a.modes, [id]: mode }; renderModes(); } },
+      }, label))))));
 }
+
+// ---------- new app prompt ----------
+
+let shownPending = new Set();
 
 function renderPending() {
   const items = (live.pending || []).filter((p) => !(p.app in (live.approved || {})) && !(p.app in (live.ignored || {})));
   const box = $("pending");
   box.hidden = !items.length;
+  const now = new Set();
   box.replaceChildren(...items.slice(0, 2).map((p) => {
     const t = CATEGORY_TEXT[p.category];
     const answer = async (action) => {
       try { await api("/api/choice", { method: "POST", body: JSON.stringify({ app: p.app, category: p.category, action }) }); }
       catch (e) { toast(e.message, true); }
     };
-    return el("div", { class: "pending-item" },
+    const item = el("div", { class: "pending-item" },
       icon(t.icon, "pending-icon"),
       el("span", { class: "grow small" }, `New ${t.one}: `, el("strong", {}, p.app)),
       el("div", { class: "actions" },
         el("button", { class: "btn small ghost", onclick: () => answer("ignore") }, "No"),
         el("button", { class: "btn small primary", onclick: () => answer("add") }, "Add")));
+    now.add(p.app);
+    if (!shownPending.has(p.app)) enter(item);
+    return item;
   }));
+  shownPending = now;
 }
+
+// ---------- theme ----------
 
 function renderTheme() {
   const current = state.config.appearance.theme;
@@ -114,6 +141,47 @@ function renderTheme() {
   }, label)));
 }
 
+// ---------- collapsible sections ----------
+
+function applyCollapsed() {
+  for (const sec of document.querySelectorAll(".q-sec")) {
+    const closed = collapsed.has(sec.dataset.sec);
+    sec.classList.toggle("collapsed", closed);
+    sec.querySelector(".q-sec-head").setAttribute("aria-expanded", String(!closed));
+    // keep focus out of a closed section
+    sec.querySelector(".q-sec-body").inert = closed;
+  }
+}
+
+function toggleSection(name) {
+  if (collapsed.has(name)) collapsed.delete(name);
+  else collapsed.add(name);
+  applyCollapsed();
+  api("/api/ui-state", { method: "POST", body: JSON.stringify({ key: "quickCollapsed", value: [...collapsed] }) }).catch(() => {});
+}
+
+// ---------- window size and fade ----------
+
+// the window follows the page's height, also while a section opens or closes
+function watchHeight() {
+  if (typeof window.deejFit !== "function") return;
+  let last = 0;
+  const fit = () => {
+    const h = Math.ceil($("q").getBoundingClientRect().height);
+    if (h === last) return;
+    last = h;
+    window.deejFit(h, window.devicePixelRatio || 1);
+  };
+  new ResizeObserver(fit).observe($("q"));
+  fit();
+}
+
+// deej calls these when the popup loses focus (fade out) and gets it back during the fade
+window.deejClosing = () => motion($("q"), {}, { opacity: 0, transform: "translateY(6px) scale(.985)" }, { duration: 130, key: "fade", clear: false });
+window.deejOpened = () => motion($("q"), {}, { opacity: 1, transform: "none" }, { duration: 160, key: "fade" });
+
+// ---------- data ----------
+
 async function poll() {
   try {
     const next = await api("/api/live");
@@ -124,7 +192,7 @@ async function poll() {
     if (pendingChanged) renderPending();
   } catch (e) {
     $("status").className = "status bad";
-    $("statusText").textContent = "deej isn't responding";
+    $("statusText").textContent = "deej does not respond";
   }
   setTimeout(poll, document.hidden ? 1000 : 150);
 }
@@ -141,7 +209,7 @@ async function refreshState() {
   if (state.platform !== "windows") $("autostartLabel").textContent = "Start when you log in";
   renderModes();
   renderTheme();
-  $("sliders").replaceChildren();
+  if (live) renderSliders();
 }
 
 (async function start() {
@@ -152,20 +220,42 @@ async function refreshState() {
       if (!(await quick(id, on))) e.target.checked = !on;
     };
   }
+  for (const sec of document.querySelectorAll(".q-sec")) {
+    sec.querySelector(".q-sec-head").onclick = () => toggleSection(sec.dataset.sec);
+  }
   $("power").onclick = async () => {
     const pause = !live.paused;
     if (await quick("paused", pause)) { live.paused = pause; renderPower(); }
   };
   $("openSettings").onclick = () => api("/api/show", { method: "POST" }).catch((e) => toast(e.message, true));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") window.close(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (typeof window.deejClose === "function") window.deejClose();
+    else window.close();
+  });
 
   try {
+    const ui = await api("/api/ui-state").catch(() => ({}));
+    collapsed = new Set(Array.isArray(ui.quickCollapsed) ? ui.quickCollapsed : []);
+    // no animation for the first layout
+    document.documentElement.style.setProperty("--t3", "0ms");
+    applyCollapsed();
     await refreshState();
+    live = await api("/api/live");
+    renderPower();
+    renderSliders();
+    renderPending();
+    requestAnimationFrame(() => document.documentElement.style.removeProperty("--t3"));
+
+    watchHeight();
+    enter($("q"), "10px");
+
     // pick up changes made in the settings window while the popup is open
     document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshState(); });
     setInterval(refreshState, 5000);
     poll();
   } catch (e) {
-    $("statusText").textContent = "Couldn't reach deej";
+    $("statusText").textContent = "Cannot connect to deej";
+    watchHeight();
   }
 })();

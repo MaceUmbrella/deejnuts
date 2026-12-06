@@ -23,7 +23,7 @@ func (d *Deej) startSettingsServer() {
 // OpenSettings shows the settings window
 func (d *Deej) OpenSettings() {
 	if d.settings == nil {
-		d.notifier.Notify("Can't open settings", "Please check deej's logs for more details.")
+		d.notifier.Notify("Cannot open the settings", "For more information, look in the deej log file.")
 		return
 	}
 

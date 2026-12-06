@@ -145,7 +145,7 @@ func (d *Deej) startUpdateChecks() {
 
 				if shouldNotify {
 					d.notifier.Notify(fmt.Sprintf("deej %s is available", info.Latest),
-						"Open deej's settings (About) to update.")
+						"To update, open the deej settings and go to General.")
 				}
 			}
 			time.Sleep(24 * time.Hour)

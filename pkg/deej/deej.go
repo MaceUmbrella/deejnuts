@@ -186,7 +186,7 @@ func (d *Deej) run() {
 	d.watchDefaultDevice()
 
 	if d.firstRun {
-		d.notifier.Notify("Welcome to deej!", "Pick your COM port and apps in the settings window.")
+		d.notifier.Notify("Welcome to deej", "In the settings window, select your apps for each slider.")
 	}
 	if d.openSettingsOnStart {
 		go d.OpenSettings()
@@ -207,16 +207,16 @@ func (d *Deej) run() {
 					if strings.EqualFold(port, autoCOMPort) {
 						port = "your board"
 					}
-					d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", port),
-						"This port is in use by another program, like another deej or a serial monitor. deej will keep trying.")
+					d.notifier.Notify(fmt.Sprintf("Cannot connect to %s", port),
+						"Another program uses this port, for example a second deej or a serial monitor. deej tries again.")
 				} else if !d.firstRun {
 					where := ""
 					if !strings.EqualFold(d.config.ConnectionInfo.COMPort, autoCOMPort) {
 						where = " on " + d.config.ConnectionInfo.COMPort
 					}
 
-					d.notifier.Notify("Waiting for your board"+where,
-						"deej will connect when it shows up. To change the port, right-click the tray icon and open Settings.")
+					d.notifier.Notify("deej is looking for your board"+where,
+						"deej connects when you connect the board. To change the port, right-click the tray icon and open Settings.")
 				}
 
 				d.serial.scheduleReconnect()
@@ -226,8 +226,8 @@ func (d *Deej) run() {
 				d.logger.Warnw("Serial port seems busy, notifying user and closing",
 					"comPort", d.config.ConnectionInfo.COMPort)
 
-				d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", d.config.ConnectionInfo.COMPort),
-					"This serial port is busy, make sure to close any serial monitor or other deej instance.")
+				d.notifier.Notify(fmt.Sprintf("Cannot connect to %s", d.config.ConnectionInfo.COMPort),
+					"Another program uses this port. Close all serial monitors and other copies of deej.")
 
 				d.signalStop()
 
@@ -236,8 +236,8 @@ func (d *Deej) run() {
 				d.logger.Warnw("Provided COM port seems wrong, notifying user and closing",
 					"comPort", d.config.ConnectionInfo.COMPort)
 
-				d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", d.config.ConnectionInfo.COMPort),
-					"This serial port doesn't exist, check your configuration and make sure it's set correctly.")
+				d.notifier.Notify(fmt.Sprintf("Cannot connect to %s", d.config.ConnectionInfo.COMPort),
+					"This serial port does not exist. Make sure that the port in your settings is correct.")
 
 				d.signalStop()
 			}

@@ -43,9 +43,9 @@ var newKeyComments = map[string]string{
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
 	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
 	configKeySliderOptions:  "per-slider overrides, e.g. 0: {invert: true, curve: log, deadzone: 3}",
-	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: ctrl+shift + 1/q/a/z sets slider 1 to 100/75/50/25%, 2/w/s/x slider 2, and so on",
+	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
-	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight",
+	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
 
@@ -192,6 +192,9 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyHotkeys, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("pause"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause))),
 		strNode("keyboard_sliders"), boolNode(ec.Hotkeys.KeyboardSliders),
+		strNode("slider_modifiers"), strNode(ec.Hotkeys.normalized().SliderModifiers),
+		strNode("slider_keys"), strNode(ec.Hotkeys.normalized().SliderKeys),
+		strNode("slider_step"), intNode(ec.Hotkeys.normalized().SliderStep),
 	}})
 	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("check"), boolNode(ec.UpdateCheck),
@@ -357,6 +360,8 @@ func appearanceNode(a Appearance) *yaml.Node {
 		strNode("theme"), strNode(a.Theme),
 		strNode("accent"), {Kind: yaml.ScalarNode, Tag: "!!str", Value: a.Accent, Style: yaml.DoubleQuotedStyle},
 		strNode("scale"), intNode(a.Scale),
+		strNode("slider_layout"), strNode(a.SliderLayout),
+		strNode("touch"), boolNode(a.Touch),
 	}}
 }
 

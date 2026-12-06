@@ -1,10 +1,12 @@
 package deej
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -14,12 +16,29 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// webWindow is a window showing one of deej's pages. each runs on its own locked OS thread
+// webWindow is a window showing one of deej's pages. each runs on its own locked OS thread.
+//
+// closing rule: a window is only ever closed with DestroyWindow on its own thread (destroyWindow).
+// WM_DESTROY then ends its message loop. ending the loop another way (Terminate) leaves the window
+// on screen with nobody pumping its messages: Windows reports deej as hung and kills all of it
 type webWindow struct {
 	lock sync.Mutex
 	open bool
 	hwnd win.HWND
 	view webview2.WebView
+
+	closeRequests chan struct{} // quick popup: asks its focus watcher to close it
+	closedAt      time.Time     // quick popup: when it last closed
+}
+
+// destroyWindow closes the window from its own thread
+func (ww *webWindow) destroyWindow() {
+	ww.lock.Lock()
+	view, hwnd := ww.view, ww.hwnd
+	ww.lock.Unlock()
+	if view != nil && hwnd != 0 {
+		view.Dispatch(func() { win.DestroyWindow(hwnd) })
+	}
 }
 
 var (
@@ -67,8 +86,9 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 	sw.lock.Unlock()
 
 	go func() {
+		// the thread stays locked to the end: when this goroutine returns, Go ends the thread, and
+		// Windows cleans up anything still tied to it
 		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
 		defer sw.closed()
 
 		scale := systemScale()
@@ -88,7 +108,6 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 			openInBrowser(logger, url)
 			return
 		}
-		defer w.Destroy()
 
 		w.SetSize(int(560*scale), int(480*scale), webview2.HintMin)
 		sw.started(w)
@@ -101,20 +120,34 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 	}()
 }
 
+// quickFadeOut is how long the quick popup fades out before it closes (quick.js uses the same)
+const quickFadeOut = 140 * time.Millisecond
+
+// a tray click right after the popup closed is the click that took its focus away: it closes the
+// popup, it doesn't open it again
+const quickReopenGuard = 400 * time.Millisecond
+
 // toggleQuickWindow opens the small quick settings popup next to the tray, or closes it if open
 func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 	qw := theQuickWindow
 
 	qw.lock.Lock()
 	if qw.open {
-		view := qw.view
+		requests := qw.closeRequests
 		qw.lock.Unlock()
-		if view != nil {
-			view.Dispatch(view.Terminate)
+		select {
+		case requests <- struct{}{}:
+		default:
 		}
 		return
 	}
+	if time.Since(qw.closedAt) < quickReopenGuard {
+		qw.lock.Unlock()
+		return
+	}
 	qw.open = true
+	qw.closeRequests = make(chan struct{}, 1)
+	requests := qw.closeRequests
 	qw.lock.Unlock()
 
 	// remember where the click happened, to open next to the tray icon
@@ -122,12 +155,17 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 	win.GetCursorPos(&cursor)
 
 	go func() {
+		// locked to the end, see showSettingsWindow
 		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		defer qw.closed()
+		defer func() {
+			qw.closed()
+			qw.lock.Lock()
+			qw.closedAt = time.Now()
+			qw.lock.Unlock()
+		}()
 
 		scale := systemScale()
-		width, height := int32(360*scale), int32(520*scale)
+		width, height := int32(360*scale), int32(420*scale)
 
 		w := webview2.NewWithOptions(webview2.WebViewOptions{
 			AutoFocus: true,
@@ -143,7 +181,6 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 			openInBrowser(logger, url)
 			return
 		}
-		defer w.Destroy()
 
 		qw.started(w)
 		hwnd := qw.hwnd
@@ -155,25 +192,90 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 		corner := uint32(dwmwcpRound)
 		procDwmSetWindowAttribute.Call(uintptr(hwnd), dwmwaWindowCornerPreference, uintptr(unsafe.Pointer(&corner)), 4)
 
-		x, y := quickWindowPosition(cursor, width, height, int32(12*scale))
-		win.SetWindowPos(hwnd, win.HWND_TOPMOST, x, y, width, height, win.SWP_FRAMECHANGED|win.SWP_SHOWWINDOW)
-		win.SetForegroundWindow(hwnd)
+		// the page sizes the window to its content (deejFit). until it has, the window waits off
+		// screen, still "visible" so the page renders and can measure itself
+		place := quickWindowPlacement(cursor, width, int32(12*scale))
+		win.SetWindowPos(hwnd, win.HWND_TOPMOST, -32000, -32000, width, height, win.SWP_FRAMECHANGED|win.SWP_SHOWWINDOW|win.SWP_NOACTIVATE)
+
+		var shown atomic.Bool
+		show := func(h int32) {
+			win.SetWindowPos(hwnd, win.HWND_TOPMOST, place.x, place.y(h), width, h, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW)
+			if !shown.Swap(true) {
+				win.SetForegroundWindow(hwnd)
+			}
+		}
+
+		// deejFit(cssHeight, devicePixelRatio): resize the window to the page's height. called while
+		// sections expand or collapse, so the window follows their animation
+		w.Bind("deejFit", func(cssHeight, ratio float64) {
+			if cssHeight <= 0 || ratio <= 0 {
+				return
+			}
+			var outer, inner win.RECT
+			win.GetWindowRect(hwnd, &outer)
+			win.GetClientRect(hwnd, &inner)
+			frame := (outer.Bottom - outer.Top) - (inner.Bottom - inner.Top)
+			show(place.clampHeight(int32(math.Ceil(cssHeight*ratio)) + frame))
+		})
+		// deejClose(): Escape in the page
+		w.Bind("deejClose", func() {
+			select {
+			case requests <- struct{}{}:
+			default:
+			}
+		})
 
 		w.Navigate(url)
 
-		// close when the user clicks anywhere else, like other tray flyouts
+		// a page that never reports its size still gets shown
+		go func() {
+			time.Sleep(1500 * time.Millisecond)
+			if !shown.Load() {
+				w.Dispatch(func() { show(height) })
+			}
+		}()
+
+		// close when the user clicks anywhere else, like other tray flyouts. the page fades out
+		// first; clicking back into the popup during the fade keeps it open
 		stop := make(chan struct{})
 		defer close(stop)
 		go func() {
-			time.Sleep(700 * time.Millisecond)
+			tick := time.NewTicker(50 * time.Millisecond)
+			defer tick.Stop()
+
+			var closeAt time.Time
+			explicit := false
+			startClose := func(byRequest bool) {
+				explicit = explicit || byRequest
+				if closeAt.IsZero() {
+					closeAt = time.Now().Add(quickFadeOut)
+					w.Dispatch(func() { w.Eval("window.deejClosing && window.deejClosing()") })
+				}
+			}
+
 			for {
 				select {
 				case <-stop:
 					return
-				case <-time.After(150 * time.Millisecond):
+				case <-requests:
+					startClose(true)
+				case <-tick.C:
 				}
-				if win.GetForegroundWindow() != hwnd {
-					w.Dispatch(w.Terminate)
+
+				if !shown.Load() {
+					continue
+				}
+				focused := win.GetForegroundWindow() == hwnd
+				switch {
+				case !focused:
+					startClose(false)
+				case !closeAt.IsZero() && !explicit:
+					closeAt = time.Time{}
+					w.Dispatch(func() { w.Eval("window.deejOpened && window.deejOpened()") })
+				}
+
+				if !closeAt.IsZero() && time.Now().After(closeAt) {
+					qw.destroyWindow()
 					return
 				}
 			}
@@ -183,9 +285,16 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 	}()
 }
 
-// quickWindowPosition places the popup next to the click, inside the screen's work area
-// (so it sits above a bottom taskbar, below a top one, and so on)
-func quickWindowPosition(cursor win.POINT, width, height, margin int32) (int32, int32) {
+// quickPlacement is where the popup goes: next to the click, inside the screen's work area (so it
+// sits above a bottom taskbar, below a top one, and so on)
+type quickPlacement struct {
+	x      int32
+	work   win.RECT
+	margin int32
+	top    bool // the taskbar is at the top: grow down from it instead of up
+}
+
+func quickWindowPlacement(cursor win.POINT, width, margin int32) quickPlacement {
 	// POINT is passed by value, packed into one register on amd64
 	packed := uintptr(uint32(cursor.X)) | uintptr(uint32(cursor.Y))<<32
 	m, _, _ := procMonitorFromPoint.Call(packed, win.MONITOR_DEFAULTTONEAREST)
@@ -194,7 +303,11 @@ func quickWindowPosition(cursor win.POINT, width, height, margin int32) (int32, 
 	var info win.MONITORINFO
 	info.CbSize = uint32(unsafe.Sizeof(info))
 	if !win.GetMonitorInfo(monitor, &info) {
-		return cursor.X - width/2, cursor.Y - height
+		return quickPlacement{
+			x:      cursor.X - width/2,
+			work:   win.RECT{Left: cursor.X - width, Top: cursor.Y - 2000, Right: cursor.X + width, Bottom: cursor.Y},
+			margin: margin,
+		}
 	}
 	work := info.RcWork
 
@@ -206,12 +319,25 @@ func quickWindowPosition(cursor win.POINT, width, height, margin int32) (int32, 
 		x = work.Left + margin
 	}
 
-	y := work.Bottom - margin - height
-	if cursor.Y < work.Top {
-		y = work.Top + margin
-	}
+	return quickPlacement{x: x, work: work, margin: margin, top: cursor.Y < work.Top}
+}
 
-	return x, y
+func (p quickPlacement) clampHeight(h int32) int32 {
+	max := p.work.Bottom - p.work.Top - 2*p.margin
+	if h > max {
+		h = max
+	}
+	if h < 120 {
+		h = 120
+	}
+	return h
+}
+
+func (p quickPlacement) y(h int32) int32 {
+	if p.top {
+		return p.work.Top + p.margin
+	}
+	return p.work.Bottom - p.margin - h
 }
 
 func (ww *webWindow) started(w webview2.WebView) {

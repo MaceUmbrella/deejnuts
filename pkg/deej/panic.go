@@ -58,8 +58,8 @@ func (d *Deej) recoverFromPanic() {
 		"crashlogPath", crashlogPath,
 		"error", r)
 
-	d.notifier.Notify("Unexpected crash occurred...",
-		fmt.Sprintf("More details in %s", crashlogPath))
+	d.notifier.Notify("deej stopped because of an error",
+		fmt.Sprintf("For more information, look in %s", crashlogPath))
 
 	// bye :(
 	d.signalStop()

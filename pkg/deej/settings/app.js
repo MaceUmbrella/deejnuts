@@ -15,7 +15,9 @@ let lastValues = [];
 let classifyPending = false;
 let moveTimers = {};
 let openOptions = new Set(); // slider cards with the ⚙ panel open
-let page = "sliders";
+let justOpened = -1;         // slider whose options panel should animate in
+let justAdded = -1;          // slider card that should animate in
+let page = "";
 
 const CURVES = [
   { value: "linear", label: "Linear" },
@@ -120,7 +122,9 @@ function isDirty() {
 }
 
 function changed() {
-  $("saveBar").hidden = !isDirty();
+  $("saveBar").classList.toggle("show", isDirty());
+  // refused shortcuts are only shown for saved settings
+  if (state) renderKeyWarnings();
 }
 
 function switchRow(id, checked) { const n = $(id); if (n) n.checked = !!checked; }
@@ -128,13 +132,18 @@ function switchRow(id, checked) { const n = $(id); if (n) n.checked = !!checked;
 // ---------- navigation ----------
 
 function showPage(name) {
+  const changedPage = page !== name || document.querySelector(`section.page[data-page="${name}"]`).hidden;
   page = name;
-  for (const s of document.querySelectorAll("section.page")) s.hidden = s.dataset.page !== name;
+  for (const s of document.querySelectorAll("section.page")) {
+    s.hidden = s.dataset.page !== name;
+    // a page that's hidden mid-animation drops its animation; the new one starts fresh
+    if (!s.hidden && changedPage) enter(s, "0.6rem");
+  }
   for (const b of document.querySelectorAll(".nav")) {
     if (b.dataset.page === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
-  $("content").scrollTop = 0;
+  if (changedPage) window.scrollTo({ top: 0 });
   if (name === "connection") pollHealth();
   history.replaceState(null, "", location.search + "#" + name);
 }
@@ -238,30 +247,40 @@ function renderSliders() {
     const custom = Object.keys(opts(idx)).some((k) => k !== "name");
     const suggestion = suggestionFor(idx);
 
-    wrap.append(el("div", { class: "slider", id: `slider-${idx}` },
+    const optionsPanel = isOpen ? renderSliderOptions(idx) : null;
+    const card = el("div", { class: "slider", id: `slider-${idx}` },
       el("div", { class: "slider-head" },
         name,
         el("button", { class: "btn icon" + (custom ? " on" : ""), title: "Curve, dead zone and invert for this slider",
           "aria-expanded": String(isOpen), "aria-label": `Options for ${sliderName(idx)}`,
-          onclick: () => { isOpen ? openOptions.delete(idx) : openOptions.add(idx); renderSliders(); } }, icon("tune")),
+          onclick: () => {
+            if (isOpen) openOptions.delete(idx); else { openOptions.add(idx); justOpened = idx; }
+            renderSliders();
+          } }, icon("tune")),
         idx === last && last > 0 ? el("button", { class: "btn icon remove", title: "Remove this slider", "aria-label": "Remove this slider",
           onclick: () => removeSlider() }, icon("x")) : null),
-      el("div", { class: "level-row" },
-        el("div", { class: "level" }, el("div", { id: `level-${idx}` })),
-        el("span", { class: "pct", id: `pct-${idx}` }, "–")),
-      isOpen ? renderSliderOptions(idx) : null,
-      mode,
-      chips.length ? el("div", { class: "chips" }, chips) : null,
-      category ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
-      el("div", { class: "spacer" }),
-      suggestion ? el("div", { class: "suggest" },
-        el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Pair other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} with this slider too?`),
-        el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
-      el("button", { class: "btn ghost small add-target", onclick: () => openPicker(idx) }, icon("plus"), "Add app")));
+      el("div", { class: "slider-main" },
+        el("div", { class: "meter" },
+          fader(`level-${idx}`),
+          el("span", { class: "pct", id: `pct-${idx}` }, "–")),
+        el("div", { class: "slider-body" },
+          optionsPanel,
+          mode,
+          chips.length ? el("div", { class: "chips" }, chips) : null,
+          category ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
+          el("div", { class: "spacer" }),
+          suggestion ? el("div", { class: "suggest" },
+            el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Add the other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} to this slider too?`),
+            el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
+          el("button", { class: "btn ghost small add-target", onclick: () => openPicker(idx) }, icon("plus"), "Add app"))));
+    wrap.append(card);
+    if (optionsPanel && justOpened === idx) { enter(optionsPanel, "-0.3rem"); justOpened = -1; }
+    if (justAdded === idx) { enter(card, "0.8rem"); justAdded = -1; }
   });
 
   wrap.append(el("button", { class: "add-slider", onclick: () => {
-    draft.config.sliders.push([]); renderSliders(); renderVirtual(); changed();
+    draft.config.sliders.push([]); justAdded = draft.config.sliders.length - 1;
+    renderSliders(); renderVirtual(); changed();
   } }, icon("plus"), el("span", {}, "Add a slider")));
 
   paintMatches();
@@ -273,7 +292,7 @@ function renderSliders() {
 function removeSlider() {
   const n = draft.config.sliders.length;
   const last = draft.config.sliders[n - 1];
-  if (last.length && !confirm(`${sliderName(n - 1)} has apps on it. Remove it anyway?`)) return;
+  if (last.length && !confirm(`${sliderName(n - 1)} has apps. Do you want to remove it?`)) return;
   draft.config.sliders.pop();
   delete draft.config.sliderOptions[String(n - 1)];
   openOptions.delete(n - 1);
@@ -288,10 +307,10 @@ function paintLevels(values) {
     const bar = $(`level-${idx}`);
     const pct = $(`pct-${idx}`);
     if (!bar) return;
-    if (values[idx] == null) { bar.style.width = "0"; pct.textContent = "–"; return; }
-    const p = Math.round(shapeVolume(idx, values[idx]) * 100);
-    bar.style.width = p + "%";
-    pct.textContent = p + "%";
+    if (values[idx] == null) { setFader(bar, null); pct.textContent = "–"; return; }
+    const v = shapeVolume(idx, values[idx]);
+    setFader(bar, v);
+    pct.textContent = Math.round(v * 100) + "%";
 
     if (lastValues[idx] != null && Math.abs(lastValues[idx] - values[idx]) > 0.015) {
       const card = $(`slider-${idx}`);
@@ -309,16 +328,16 @@ function paintMatches() {
     const category = sliderCategory(idx);
     const apps = (live.categoryMatches || {})[category] || [];
     const mode = draft.config.automations.modes[category] || "auto";
-    const join = { auto: "New ones join on their own.", ask: "deej asks before adding new ones.", off: "New ones aren't added." }[mode];
+    const join = { auto: "New apps join automatically.", ask: "deej asks you before it adds new apps.", off: "deej does not add new apps." }[mode];
 
     if (!apps.length) {
-      box.replaceChildren(`No ${CATEGORY_TEXT[category].one} running. ${join}`);
+      box.replaceChildren(`No ${CATEGORY_TEXT[category].one} is open. ${join}`);
       return;
     }
-    box.replaceChildren(el("span", {}, "Controlling now:"),
+    box.replaceChildren(el("span", {}, "This slider controls:"),
       el("div", { class: "chips" }, apps.map((a) => el("span", { class: "chip", title: a },
         el("span", {}, a),
-        el("button", { "aria-label": `Keep ${a} off this slider`, title: `Not a ${CATEGORY_TEXT[category].one}? Keep it off this slider`,
+        el("button", { "aria-label": `Remove ${a} from this slider`, title: `Not a ${CATEGORY_TEXT[category].one}? Remove it from this slider`,
           onclick: () => choose(a, category, "ignore") }, icon("x"))))));
   });
 }
@@ -343,7 +362,7 @@ function renderGlobalResponse() {
 async function choose(app, category, action) {
   try {
     await api("/api/choice", { method: "POST", body: JSON.stringify({ app, category, action }) });
-    toast({ add: `Added ${app}.`, ignore: `${app} will stay off that slider.`, reset: `Forgot your choice for ${app}.` }[action]);
+    toast({ add: `Added ${app}.`, ignore: `${app} stays off that slider.`, reset: `deej deleted your choice for ${app}.` }[action]);
   } catch (e) {
     toast(e.message, true);
   }
@@ -354,16 +373,22 @@ function renderPending() {
   $("pending").hidden = !items.length;
   $("pendingCount").hidden = !items.length;
   $("pendingCount").textContent = items.length;
+  const now = new Set();
   $("pending").replaceChildren(...items.map((p) => {
     const t = CATEGORY_TEXT[p.category];
-    return el("div", { class: "pending-item" },
+    const item = el("div", { class: "pending-item" },
       icon(t.icon, "pending-icon"),
-      el("span", { class: "grow" }, `New ${t.one} found: `, el("strong", {}, p.app), `. Add it to ${sliderName(p.slider)}?`),
+      el("span", { class: "grow" }, `deej found a new ${t.one}: `, el("strong", {}, p.app), `. Add it to ${sliderName(p.slider)}?`),
       el("div", { class: "actions" },
-        el("button", { class: "btn ghost small", onclick: () => choose(p.app, p.category, "ignore") }, "Not this one"),
+        el("button", { class: "btn ghost small", onclick: () => choose(p.app, p.category, "ignore") }, "No"),
         el("button", { class: "btn primary small", onclick: () => choose(p.app, p.category, "add") }, "Add to slider")));
+    now.add(p.app);
+    if (!renderPending.shown.has(p.app)) enter(item);
+    return item;
   }));
+  renderPending.shown = now;
 }
+renderPending.shown = new Set();
 
 // ---------- automations ----------
 
@@ -380,7 +405,7 @@ function renderAutomations() {
       }, MODE_TEXT[mode])));
     const where = slider >= 0
       ? `${sliderName(slider)} follows ${t.all.toLowerCase()}.`
-      : `No slider follows ${t.all.toLowerCase()} yet. Pick it on the Sliders page.`;
+      : `No slider follows ${t.all.toLowerCase()} . Select it on the Sliders page.`;
     return el("div", { class: "setting" },
       el("div", { class: "text with-icon" }, icon(t.icon, "row-icon"), el("div", {}, el("strong", {}, `New ${t.one}s`), el("span", { class: "muted small block" }, where))),
       seg);
@@ -404,10 +429,10 @@ function renderRemembered() {
         el("button", { "aria-label": `Forget your choice for ${n}`, onclick: () => choose(n, map[n], "reset") }, icon("x"))))));
   };
   const groups = [
-    list(live.approved, "Apps you added:", "Remove to forget this choice"),
-    list(live.ignored, "Apps you keep off category sliders:", "Remove to let it join again"),
+    list(live.approved, "Apps you added:", "Remove it to delete this choice"),
+    list(live.ignored, "Apps you removed from category sliders:", "Remove it to let the app join again"),
   ].filter(Boolean);
-  $("remembered").replaceChildren(...(groups.length ? groups : [el("span", { class: "muted" }, "Nothing yet. Apps you add or keep off a slider show up here.")]));
+  $("remembered").replaceChildren(...(groups.length ? groups : [el("span", { class: "muted" }, "No choices yet. Apps that you add or remove show here.")]));
 }
 
 // ---------- popup ----------
@@ -445,7 +470,7 @@ async function preview(pos) {
 
 function renderPorts() {
   const current = draft.config.comPort || "auto";
-  const options = [{ value: "auto", label: "Automatic (recommended)", hint: "finds the board on its own" }];
+  const options = [{ value: "auto", label: "Automatic (recommended)", hint: "finds the board automatically" }];
   const names = new Set();
   for (const p of ports) {
     names.add(p.name.toLowerCase());
@@ -453,7 +478,7 @@ function renderPorts() {
   }
   if (current.toLowerCase() !== "auto" && !names.has(current.toLowerCase())) {
     const active = state.serial.connected && state.serial.port.toLowerCase() === current.toLowerCase();
-    options.push({ value: current, label: current, hint: active ? "" : "not plugged in" });
+    options.push({ value: current, label: current, hint: active ? "" : "not connected" });
   }
   const sig = JSON.stringify([options, current]);
   if (renderPorts.sig === sig && $("comPort").firstChild) return;
@@ -485,15 +510,15 @@ async function detect() {
   const results = $("detectResults");
   btn.disabled = true;
   btn.textContent = "Looking…";
-  results.replaceChildren(el("p", { class: "muted small" }, "Listening on every port. This takes a few seconds."));
+  results.replaceChildren(el("p", { class: "muted small" }, "deej listens on all ports. This takes a few seconds."));
   try {
     const found = await api("/api/detect", { method: "POST" });
     results.replaceChildren();
     const boards = found.filter((r) => r.isDeej);
     if (!boards.length) {
       results.append(el("p", { class: "muted small" },
-        found.length ? "No port is sending slider data. Check the cable, and that the deej sketch is on the board."
-                     : "No serial ports found. Plug the board in and try again."));
+        found.length ? "No port sends slider data. Make sure that the cable is connected and that the board has the deej sketch."
+                     : "deej found no serial ports. Connect the board and try again."));
     }
     for (const r of found) {
       const label = r.isDeej
@@ -518,7 +543,7 @@ function useBoard(r) {
   draft.config.baudRate = r.baudRate;
   ensureSliders(r.numSliders);
   renderAll();
-  toast(`Using ${r.port}. Save to apply.`);
+  toast(`deej will use ${r.port}. Save to apply the change.`);
 }
 
 async function loadPorts(announce) {
@@ -527,7 +552,7 @@ async function loadPorts(announce) {
     ports = await api("/api/ports");
     if (announce === true) {
       const added = ports.filter((p) => !before.has(p.name));
-      if (before.size && added.length) toast(`${added.map((p) => p.name).join(", ")} plugged in`);
+      if (before.size && added.length) toast(`${added.map((p) => p.name).join(", ")} connected`);
     }
     if (draft) renderPorts();
   } catch (e) {
@@ -589,15 +614,15 @@ function renderVirtual() {
   $("virtualBox").hidden = boardLive;
   if (boardLive) return;
   const box = $("virtualSliders");
-  box.replaceChildren(...draft.config.sliders.map((_, idx) => el("label", { class: "virtual-row" },
-    el("span", { class: "name" }, sliderName(idx)),
-    el("input", { type: "range", min: "0", max: "100", value: String(Math.round((lastValues[idx] ?? 0) * 100)),
-      "aria-label": `Move ${sliderName(idx)}`,
-      oninput: (e) => {
-        const v = parseInt(e.target.value, 10) / 100;
-        clearTimeout(virtualTimers[idx]);
-        virtualTimers[idx] = setTimeout(() => api("/api/virtual", { method: "POST", body: JSON.stringify({ slider: idx, value: v }) }).catch((err) => toast(err.message, true)), 40);
-      } }))));
+  box.replaceChildren(...draft.config.sliders.map((_, idx) => {
+    const pct = el("span", { class: "pct" }, Math.round((lastValues[idx] ?? 0) * 100) + "%");
+    const f = draggableFader(fader(null), `Move ${sliderName(idx)}`, lastValues[idx] ?? 0, (v) => {
+      pct.textContent = Math.round(v * 100) + "%";
+      clearTimeout(virtualTimers[idx]);
+      virtualTimers[idx] = setTimeout(() => api("/api/virtual", { method: "POST", body: JSON.stringify({ slider: idx, value: v }) }).catch((err) => toast(err.message, true)), 40);
+    });
+    return el("div", { class: "virtual-row" }, el("span", { class: "name", title: sliderName(idx) }, sliderName(idx)), f, pct);
+  }));
 }
 
 async function quick(key, value) {
@@ -607,19 +632,168 @@ async function quick(key, value) {
 
 // ---------- keyboard ----------
 
+// ----- shortcut conflicts -----
+// deej's shortcuts are global: while deej runs, a key combination it uses stops working everywhere
+// else. so combinations that Windows uses are blocked, and likely clashes with apps get a warning
+
+const MOD_ORDER = ["ctrl", "alt", "shift", "win"];
+
+// shortcuts that Windows uses (keys in MOD_ORDER order)
+const WINDOWS_SHORTCUTS = {
+  "shift+win+s": "the Snipping Tool",
+  "shift+win+m": "restoring minimized windows",
+  "ctrl+win+d": "a new virtual desktop",
+  "ctrl+win+f4": "closing a virtual desktop",
+  "ctrl+win+c": "color filters",
+  "ctrl+win+n": "Narrator settings",
+  "ctrl+win+o": "the on-screen keyboard",
+  "ctrl+win+q": "Quick Assist",
+  "ctrl+win+s": "speech recognition",
+  "ctrl+shift+win+b": "restarting the graphics driver",
+  "alt+win+r": "Game Bar recording",
+  "alt+win+g": "Game Bar recording",
+  "alt+win+t": "Game Bar",
+  "alt+win+b": "turning HDR on and off",
+  "alt+win+k": "muting the microphone in calls",
+  "alt+win+d": "the date and time",
+  "alt+f4": "closing windows",
+  "ctrl+alt+delete": "the security screen",
+};
+
+// Ctrl + Shift shortcuts that many apps use
+const APP_SHORTCUTS = {
+  t: "it opens a closed browser tab again",
+  n: "it opens a private browser window",
+  w: "it closes a browser window",
+  q: "it closes Firefox",
+  i: "it opens the browser developer tools",
+  j: "it opens the browser console",
+  c: "it inspects a web page",
+  b: "it shows the browser bookmarks bar",
+  v: "it pastes text without formatting",
+  z: "it does an action again after undo",
+  s: "it is Save as in many apps",
+  p: "it opens the command palette in VS Code",
+  m: "it mutes the microphone in Teams and Discord",
+  d: "it deafens you in Discord",
+  o: "it turns the camera on and off in Teams",
+};
+
+function canonicalCombo(mods, key) {
+  return [...MOD_ORDER.filter((m) => mods.includes(m)), ...(key ? [key] : [])].join("+");
+}
+
+// returns null, { block, text } (Windows uses it, or it breaks typing) or { text } (a warning)
+function shortcutIssue(mods, key) {
+  const combo = canonicalCombo(mods, key);
+  const pretty = prettyHotkey(combo);
+  const set = canonicalCombo(mods, "");
+  if (WINDOWS_SHORTCUTS[combo]) return { block: true, text: `Windows uses ${pretty} for ${WINDOWS_SHORTCUTS[combo]}.` };
+  if (mods.includes("win") && /^[0-9]$/.test(key)) return { block: true, text: "Windows uses the Win key with number keys to open apps on the taskbar." };
+  if (set === "win") return { block: true, text: "Windows uses most Win + key shortcuts." };
+  if (mods.length === 1 && !/^f\d+$/.test(key)) {
+    return { block: true, text: `Apps use ${prettyHotkey(set)} + one key a lot, for example Ctrl + C to copy. Add one more modifier key.` };
+  }
+  if (set === "ctrl+alt+shift+win") return { text: `Microsoft Office uses Ctrl + Alt + Shift + Win shortcuts. ${pretty} can open an Office app.` };
+  if (mods.includes("win")) return { text: `Windows uses many Win key shortcuts. ${pretty} can stop working after a Windows update.` };
+  if (set === "ctrl+alt" && /^[a-z0-9]$/.test(key)) {
+    return { text: `On many keyboards, Ctrl + Alt is the AltGr key. ${pretty} can stop you from typing characters like @ or €.` };
+  }
+  if (set === "ctrl+shift" && APP_SHORTCUTS[key]) return { text: `In many apps, ${pretty}: ${APP_SHORTCUTS[key]}. deej takes this shortcut while it runs.` };
+  return null;
+}
+
+// the keys the keyboard sliders use now: [{ slider, key }]
+function sliderKeyList(h) {
+  const rows = h.sliderKeys === "levels" ? 4 : 2;
+  const cols = (state.sliderKeys || []).slice(0, Math.max(draft.config.sliders.length, 1));
+  return cols.flatMap((c, slider) => c.slice(0, rows).map((key) => ({ slider, key })));
+}
+
+// the problems of a modifier set with the slider keys: { block: text|null, warnings: [text] }
+function modifierIssues(mods, h) {
+  let block = null;
+  const warnings = [];
+  for (const { key } of sliderKeyList(h)) {
+    const issue = shortcutIssue(mods, key);
+    if (!issue) continue;
+    if (issue.block) block = block || issue.text;
+    else if (!warnings.includes(issue.text)) warnings.push(issue.text);
+  }
+  return { block, warnings };
+}
+
+const MODIFIER_CHOICES = ["ctrl+shift", "ctrl+alt+shift", "alt+shift", "ctrl+alt",
+  "ctrl+win", "alt+win", "shift+win", "ctrl+shift+win", "ctrl+alt+win", "alt+shift+win", "ctrl+alt+shift+win"];
+
+function warningBox(text, bad) {
+  return el("div", { class: "warning" + (bad ? " bad" : "") }, icon("alert"), el("span", {}, text));
+}
+
+function renderKeyWarnings() {
+  const h = draft.config.hotkeys;
+  const boxes = [];
+  if (h.keyboardSliders) {
+    const { warnings } = modifierIssues(h.sliderModifiers.split("+"), h);
+    const shown = warnings.slice(0, 4);
+    boxes.push(...shown.map((w) => warningBox(w)));
+    if (warnings.length > shown.length) boxes.push(warningBox(`${warnings.length - shown.length} more of these keys can clash with app shortcuts. Ctrl + Alt + Shift clashes the least.`));
+  }
+  const failed = (live.hotkeyFailures || []).map(prettyHotkey);
+  if (failed.length && !isDirty()) {
+    boxes.push(warningBox(`Windows did not accept ${failed.slice(0, 6).join(", ")}${failed.length > 6 ? " and more" : ""}. Another app possibly uses ${failed.length === 1 ? "it" : "them"}.`, true));
+  }
+  $("keyWarnings").replaceChildren(...boxes);
+
+  const pauseIssue = h.pause ? shortcutIssue(h.pause.split("+").slice(0, -1), h.pause.split("+").pop()) : null;
+  $("pauseWarnings").replaceChildren(...(pauseIssue && !pauseIssue.block ? [warningBox(pauseIssue.text)] : []));
+}
+
 function renderKeyboard() {
   const h = draft.config.hotkeys;
+  h.sliderModifiers = h.sliderModifiers || "ctrl+shift";
+  h.sliderKeys = h.sliderKeys || "steps";
+  h.sliderStep = h.sliderStep || 2;
+  const steps = h.sliderKeys !== "levels";
+
   $("pauseHotkey").value = prettyHotkey(h.pause);
   switchRow("keyboardSliders", h.keyboardSliders);
-  const cols = (state.sliderKeys || []).slice(0, Math.max(draft.config.sliders.length, 1));
-  const levels = ["100%", "75%", "50%", "25%"];
-  $("keyTable").replaceChildren(el("table", { class: h.keyboardSliders ? "" : "dim" },
-    el("thead", {}, el("tr", {}, el("th", {}, ""), ...cols.map((_, i) => el("th", {}, sliderName(i))))),
-    el("tbody", {}, ...levels.map((lvl, row) => el("tr", {},
-      el("th", {}, lvl), ...cols.map((c) => el("td", {}, el("kbd", {}, c[row].toUpperCase()))))))));
-  if (state.platform !== "windows") {
-    $("keyTable").append(el("p", { class: "muted small" }, "Global shortcuts are Windows-only for now."));
+
+  mountDropdown("sliderModifiers", {
+    label: "Modifier keys", value: h.sliderModifiers,
+    options: MODIFIER_CHOICES.map((m) => {
+      const { block, warnings } = modifierIssues(m.split("+"), h);
+      const hint = block ? "Windows uses these with the slider keys"
+        : m === "ctrl+alt+shift" ? "Clashes the least (recommended)"
+        : warnings.length ? `Can clash with ${warnings.length} shortcut${warnings.length === 1 ? "" : "s"}` : "";
+      return { value: m, label: prettyHotkey(m), hint, disabled: !!block && m !== h.sliderModifiers };
+    }),
+    onchange: (v) => { h.sliderModifiers = v; renderKeyboard(); changed(); },
+  });
+
+  for (const b of $("sliderKeys").querySelectorAll("button")) {
+    b.setAttribute("aria-checked", String(b.dataset.value === h.sliderKeys));
   }
+  $("sliderKeysText").textContent = steps
+    ? "Small steps: the top key moves the slider up and the key below moves it down."
+    : "Fixed levels: the four keys set 100%, 75%, 50% and 25%.";
+  $("sliderStepRow").hidden = !steps;
+  mountDropdown("sliderStep", {
+    label: "Step size", value: String(h.sliderStep),
+    options: [1, 2, 5, 10].map((n) => ({ value: String(n), label: `${n}%`, hint: n === 2 ? "default" : "" })),
+    onchange: (v) => { h.sliderStep = parseInt(v, 10); renderKeyboard(); changed(); },
+  });
+
+  const cols = (state.sliderKeys || []).slice(0, Math.max(draft.config.sliders.length, 1));
+  const rows = steps ? [["Up", 0], ["Down", 1]] : [["100%", 0], ["75%", 1], ["50%", 2], ["25%", 3]];
+  $("keyTable").replaceChildren(el("table", { class: h.keyboardSliders ? "" : "dim" },
+    el("thead", {}, el("tr", {}, el("th", {}, prettyHotkey(h.sliderModifiers) + " +"), ...cols.map((_, i) => el("th", { title: sliderName(i) }, sliderName(i))))),
+    el("tbody", {}, ...rows.map(([label, row]) => el("tr", {},
+      el("th", {}, label), ...cols.map((c) => el("td", {}, el("kbd", {}, c[row].toUpperCase()))))))));
+  if (state.platform !== "windows") {
+    $("keyTable").append(el("p", { class: "muted small" }, "At this time, global shortcuts work only on Windows."));
+  }
+  renderKeyWarnings();
 }
 
 function prettyHotkey(s) {
@@ -633,8 +807,8 @@ function captureHotkey(e) {
   if (e.key === "Backspace" || e.key === "Delete") { draft.config.hotkeys.pause = ""; renderKeyboard(); changed(); return; }
   const mods = [];
   if (e.ctrlKey) mods.push("ctrl");
-  if (e.shiftKey) mods.push("shift");
   if (e.altKey) mods.push("alt");
+  if (e.shiftKey) mods.push("shift");
   if (e.metaKey) mods.push("win");
   let key = "";
   if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3).toLowerCase();
@@ -643,8 +817,17 @@ function captureHotkey(e) {
   else if (e.code === "Pause") key = "pause";
   else if (e.code === "Space") key = "space";
   if (!key) { $("pauseHotkey").value = prettyHotkey(mods.join("+")) + (mods.length ? " + …" : ""); return; }
-  if (!mods.length) { toast("Use at least one of Ctrl, Shift, Alt or Win with the key.", true); return; }
-  draft.config.hotkeys.pause = [...mods, key].join("+");
+  if (!mods.length) { toast("Use one or more of Ctrl, Alt, Shift or Win with the key.", true); return; }
+
+  const issue = shortcutIssue(mods, key);
+  if (issue && issue.block) { toast(issue.text + " Select a different shortcut.", true); return; }
+  const h = draft.config.hotkeys;
+  const combo = canonicalCombo(mods, key);
+  if (h.keyboardSliders && sliderKeyList(h).some((k) => canonicalCombo(h.sliderModifiers.split("+"), k.key) === combo)) {
+    toast(`${prettyHotkey(combo)} is a keyboard slider key. Select a different shortcut.`, true);
+    return;
+  }
+  h.pause = combo;
   renderKeyboard();
   changed();
 }
@@ -663,7 +846,7 @@ function renderAppearance() {
     ...ACCENTS.map((c) => el("button", { class: "accent-dot", role: "radio", style: `background:${c}`,
       "aria-checked": String(a.accent.toLowerCase() === c), "aria-label": c,
       onclick: () => { a.accent = c; appearanceChanged(); } })),
-    el("label", { class: "accent-pick" + (isPreset ? "" : " on"), title: "Pick any color" },
+    el("label", { class: "accent-pick" + (isPreset ? "" : " on"), title: "Select a color" },
       el("input", { type: "color", class: "accent-custom", value: a.accent, "aria-label": "Custom accent color",
         oninput: (e) => { a.accent = e.target.value; applyAppearance(a); changed(); },
         onchange: () => appearanceChanged() }),
@@ -671,6 +854,11 @@ function renderAppearance() {
 
   $("scale").value = String(a.scale);
   $("scaleValue").textContent = a.scale + "%";
+
+  for (const b of $("sliderLayout").querySelectorAll("button")) {
+    b.setAttribute("aria-checked", String(b.dataset.value === (a.sliderLayout || "vertical")));
+  }
+  switchRow("touchMode", a.touch);
 }
 
 function appearanceChanged() {
@@ -700,8 +888,8 @@ function renderUpdate(u) {
   $("currentVersion").textContent = state.versionTag || "a development build";
   const text = $("updateText");
   $("installUpdate").hidden = true;
-  if (!u || !u.checkedAt) { text.textContent = "Not checked yet."; return; }
-  if (u.error) { text.textContent = `Couldn't check: ${u.error}.`; return; }
+  if (!u || !u.checkedAt) { text.textContent = "deej did not look for updates yet."; return; }
+  if (u.error) { text.textContent = `deej could not look for updates: ${u.error}.`; return; }
   if (u.available) {
     text.replaceChildren(`${u.latest} is available. `,
       u.pageUrl ? el("a", { href: u.pageUrl, target: "_blank", rel: "noopener" }, "What's new") : "");
@@ -710,26 +898,26 @@ function renderUpdate(u) {
     if (!u.canInstall && u.pageUrl) text.append(". Download it from the release page.");
     return;
   }
-  text.textContent = `You have the latest version (checked ${new Date(u.checkedAt * 1000).toLocaleString()}).`;
+  text.textContent = `You have the latest version. Last check: ${new Date(u.checkedAt * 1000).toLocaleString()}.`;
 }
 
 async function checkUpdate() {
   const btn = $("checkUpdate");
   btn.disabled = true;
-  btn.lastChild.textContent = "Checking…";
+  btn.lastChild.textContent = "Looking…";
   try { state.update = await api("/api/update-check", { method: "POST" }); renderUpdate(state.update); }
   catch (e) { toast(e.message, true); }
-  finally { btn.disabled = false; btn.lastChild.textContent = "Check now"; }
+  finally { btn.disabled = false; btn.lastChild.textContent = "Look now"; }
 }
 
 async function installUpdate() {
-  if (!confirm(`Download and install ${state.update.latest}? deej will close and reopen.`)) return;
+  if (!confirm(`Download and install ${state.update.latest}? deej closes and starts again.`)) return;
   const btn = $("installUpdate");
   btn.disabled = true;
   btn.textContent = "Downloading…";
   try {
     await api("/api/update-install", { method: "POST" });
-    toast("Installing the update. deej will restart in a moment.");
+    toast("deej installs the update and then starts again.");
   } catch (e) {
     toast(e.message, true);
     btn.disabled = false;
@@ -740,23 +928,23 @@ async function installUpdate() {
 async function backup() {
   try {
     const r = await api("/api/backup", { method: "POST" });
-    toast(`Saved ${r.path.replace(/^.*[\\/]/, "")} to your Downloads.`);
+    toast(`deej saved ${r.path.replace(/^.*[\\/]/, "")} in your Downloads folder.`);
   } catch (e) { toast(e.message, true); }
 }
 
 async function importBackup(file) {
   if (!file) return;
-  if (isDirty() && !confirm("You have unsaved changes. Restoring a backup replaces them. Continue?")) return;
+  if (isDirty() && !confirm("You have changes that are not saved. The backup replaces them. Continue?")) return;
   try {
     const r = await api("/api/import", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
-    toast(`Restored. Your previous settings were saved as ${r.safetyBackup.replace(/^.*[\\/]/, "")}.`);
+    toast(`Backup restored. deej saved your old settings as ${r.safetyBackup.replace(/^.*[\\/]/, "")}.`);
     setTimeout(async () => { await loadState(); }, 800);
   } catch (e) { toast(e.message, true); }
 }
 
 async function uninstall() {
-  if (!confirm("Uninstall deej? The uninstaller will ask whether to keep your settings.")) return;
-  try { await api("/api/uninstall", { method: "POST" }); toast("Starting the uninstaller…"); }
+  if (!confirm("Uninstall deej? The uninstaller asks if you want to keep your settings.")) return;
+  try { await api("/api/uninstall", { method: "POST" }); toast("The uninstaller starts…"); }
   catch (e) { toast(e.message, true); }
 }
 
@@ -766,7 +954,7 @@ function renderStatus() {
   const s = state.serial;
   let [cls, text] = statusText(s);
   if (s.virtual && !s.connected) [cls, text] = ["ok", "Keyboard sliders (no board)"];
-  if (live.testing) [cls, text] = ["wait", "Testing mode: volume isn't changed"];
+  if (live.testing) [cls, text] = ["wait", "Testing mode: the volume does not change"];
   else if (live.paused) [cls, text] = ["wait", "Paused"];
   $("status").className = "status " + cls;
   $("statusText").textContent = text;
@@ -798,7 +986,7 @@ function openPicker(idx) {
   pickerSlider = idx;
   $("pickerTitle").textContent = `Add to ${sliderName(idx)}`;
   $("pickerSearch").value = "";
-  $("picker").hidden = false;
+  showLayer($("picker"));
   renderPicker();
   loadProcesses(true);
   $("pickerSearch").focus();
@@ -806,7 +994,7 @@ function openPicker(idx) {
 }
 
 function closePicker() {
-  $("picker").hidden = true;
+  hideLayer($("picker"));
   pickerSlider = -1;
   clearInterval(pickerTimer);
   renderSliders();
@@ -892,17 +1080,17 @@ function renderPicker() {
   const cats = Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id));
   const group = (title) => body.append(el("div", { class: "group-title" }, title));
 
-  if (notRunning.length) { group("On this slider"); notRunning.forEach((t) => body.append(option(t, t, "not running"))); }
+  if (notRunning.length) { group("On this slider"); notRunning.forEach((t) => body.append(option(t, t, "not open"))); }
   if (playing.length) { group("Playing audio"); playing.forEach((p) => body.append(option(p.name, p.name, categoryHint(p), "audio"))); }
   if (cats.length) { group("Categories (new apps join automatically)"); cats.forEach(([id, t]) => body.append(option("deej." + id, t.all, ""))); }
   if (specials.length) { group("Special"); specials.forEach((s) => body.append(option(s.value, s.label, s.hint))); }
-  if (running.length) { group("Other running apps"); running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p)))); }
+  if (running.length) { group("Other open apps"); running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p)))); }
   if (devices.length) { group("Audio devices"); devices.forEach((d) => body.append(option(d, d, ""))); }
 
   if (q && !processes.some((p) => p.name.toLowerCase() === q) && !SPECIALS.some((s) => s.value === q)) {
     const name = normalizeExe($("pickerSearch").value.trim());
-    group("Not running right now?");
-    body.append(option(name, `Add "${name}"`, "press Enter"));
+    group("Is the app not open now?");
+    body.append(option(name, `Add "${name}"`, "push Enter"));
   } else if (!body.childElementCount) {
     body.append(el("p", { class: "empty" }, "No matches."));
   }
@@ -923,7 +1111,7 @@ async function loadState() {
 
   $("version").textContent = state.versionTag || state.version || "";
   $("configDir").textContent = state.configDir || "";
-  $("backupWhere").textContent = `Saves your settings as a .zip in ${state.downloads || "Downloads"}.`;
+  $("backupWhere").textContent = `Saves your settings as a .zip file in ${state.downloads || "Downloads"}.`;
   $("uninstallRow").hidden = !state.installed;
   if (state.platform !== "windows") {
     $("autostartLabel").textContent = "Start deej when you log in";
@@ -939,7 +1127,7 @@ async function save() {
     await api("/api/save", { method: "POST", body: JSON.stringify({ config: normalized(draft.config), autostart: draft.autostart }) });
     saved = clone(draft);
     changed();
-    toast("Saved. deej applied your changes.");
+    toast("Saved. deej uses your changes now.");
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -957,6 +1145,7 @@ async function pollLive() {
   try {
     const l = await api("/api/live");
     const before = JSON.stringify([live.pending, live.approved, live.ignored]);
+    const failuresBefore = JSON.stringify(live.hotkeyFailures || []);
     const matchesBefore = JSON.stringify(live.categoryMatches);
     const wasVirtual = state.serial.connected && state.serial.receiving && !state.serial.virtual;
     live = { ...l, approved: l.approved || {}, ignored: l.ignored || {}, pending: l.pending || [], categoryMatches: l.categoryMatches || {} };
@@ -964,6 +1153,7 @@ async function pollLive() {
 
     if (JSON.stringify([live.pending, live.approved, live.ignored]) !== before) { renderPending(); renderRemembered(); }
     if (JSON.stringify(live.categoryMatches) !== matchesBefore) paintMatches();
+    if (JSON.stringify(live.hotkeyFailures || []) !== failuresBefore) renderKeyWarnings();
     renderStatus();
 
     const values = l.values || [];
@@ -974,7 +1164,7 @@ async function pollLive() {
     lastValues = values;
   } catch (e) {
     $("status").className = "status bad";
-    $("statusText").textContent = "deej isn't responding";
+    $("statusText").textContent = "deej does not respond";
   }
   setTimeout(pollLive, document.hidden ? 1000 : 120);
 }
@@ -1012,7 +1202,7 @@ function wire() {
   // testing mode and pause act right away, they aren't saved
   $("testing").onchange = async (e) => {
     const on = e.target.checked;
-    if (await quick("testing", on)) { live.testing = on; renderStatus(); toast(on ? "Testing mode on. deej won't change any volume." : "Testing mode off."); }
+    if (await quick("testing", on)) { live.testing = on; renderStatus(); toast(on ? "Testing mode is on. deej does not change the volume." : "Testing mode is off."); }
   };
   $("pauseBtn").onclick = async () => {
     const next = !live.paused;
@@ -1020,17 +1210,37 @@ function wire() {
   };
 
   $("pauseHotkey").onkeydown = captureHotkey;
-  $("pauseHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Press the keys…"; };
+  $("pauseHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys…"; };
   $("pauseHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
   $("clearHotkey").onclick = () => { draft.config.hotkeys.pause = ""; renderKeyboard(); changed(); };
   bindSwitch("keyboardSliders", (v) => { draft.config.hotkeys.keyboardSliders = v; renderKeyboard(); });
+  $("sliderKeys").onclick = (e) => {
+    const v = e.target.dataset && e.target.dataset.value;
+    if (!v) return;
+    draft.config.hotkeys.sliderKeys = v;
+    renderKeyboard();
+    changed();
+  };
+
+  $("sliderLayout").onclick = (e) => {
+    const v = e.target.dataset && e.target.dataset.value;
+    if (!v) return;
+    draft.config.appearance.sliderLayout = v;
+    appearanceChanged();
+  };
+  bindSwitch("touchMode", (v) => { draft.config.appearance.touch = v; applyAppearance(draft.config.appearance); });
+
+  // the sidebar sticks below the top bar, whatever its height
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--topbar-h", $("topbar").offsetHeight + "px");
+  }).observe($("topbar"));
 
   $("scale").oninput = (e) => { draft.config.appearance.scale = parseInt(e.target.value, 10); $("scaleValue").textContent = e.target.value + "%"; applyAppearance(draft.config.appearance); changed(); };
   $("scaleReset").onclick = () => { draft.config.appearance.scale = 100; appearanceChanged(); };
 
   $("autostart").onchange = (e) => { draft.autostart = e.target.checked; changed(); };
   $("rescan").onclick = async () => {
-    try { await api("/api/rescan", { method: "POST" }); toast("Audio re-scanned."); }
+    try { await api("/api/rescan", { method: "POST" }); toast("deej scanned the audio again."); }
     catch (e) { toast(e.message, true); }
   };
   $("backup").onclick = backup;
@@ -1071,7 +1281,7 @@ function wire() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && openDropdown) return;
-    if (e.key === "Escape" && !$("picker").hidden) closePicker();
+    if (e.key === "Escape" && $("picker").classList.contains("open")) closePicker();
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (isDirty()) save(); }
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollHealth(); });
@@ -1089,6 +1299,6 @@ function wire() {
     pollLive();
     setInterval(() => loadPorts("quiet"), 4000);
   } catch (e) {
-    $("loading").textContent = "Couldn't load settings: " + e.message;
+    $("loading").textContent = "Cannot load the settings: " + e.message;
   }
 })();

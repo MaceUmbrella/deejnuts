@@ -33,6 +33,7 @@ function el(tag, attrs = {}, ...children) {
 
 function clone(v) { return JSON.parse(JSON.stringify(v)); }
 
+// toasts slide in and out with a CSS transition, so a new message during the slide-out turns it around
 function toast(message, isError = false) {
   let t = $("toast");
   if (!t) {
@@ -40,18 +41,137 @@ function toast(message, isError = false) {
     document.body.append(t);
   }
   t.textContent = message;
-  t.className = "toast" + (isError ? " error" : "");
-  t.hidden = false;
+  t.classList.toggle("error", isError);
+  requestAnimationFrame(() => t.classList.add("show"));
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), isError ? 6000 : 2600);
+  toast.timer = setTimeout(() => t.classList.remove("show"), isError ? 6000 : 2600);
+}
+
+// ---------- motion ----------
+// every animation starts from what's on screen now and can be replaced at any time, so a new
+// action never waits for (or jumps over) a running one
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const EASE = "cubic-bezier(.2, .8, .2, 1)";
+
+// animates el to the keyframe `to`, starting from its current look. a running animation with the
+// same key is replaced. with `clear`, the inline styles are removed at the end (for animations that
+// end at the element's normal look)
+function motion(el, from, to, { duration = 220, easing = EASE, key = "main", clear = true } = {}) {
+  el._motion = el._motion || {};
+  const running = el._motion[key];
+  if (running) {
+    // start from where the running animation is right now
+    const now = getComputedStyle(el);
+    from = Object.fromEntries(Object.keys(to).map((p) => [p, now[p]]));
+    running.cancel();
+  }
+  if (reducedMotion.matches || duration <= 0) {
+    if (!clear) Object.assign(el.style, to);
+    delete el._motion[key];
+    return Promise.resolve();
+  }
+  const anim = el.animate([from, to], { duration, easing, fill: "forwards" });
+  el._motion[key] = anim;
+  return anim.finished.then(() => {
+    if (el._motion[key] !== anim) return;
+    delete el._motion[key];
+    if (!clear) Object.assign(el.style, to);
+    anim.cancel();
+  }, () => {});
+}
+
+// a short rise-and-fade for things that just appeared
+function enter(el, distance = "0.5rem") {
+  return motion(el, { opacity: 0, transform: `translateY(${distance})` }, { opacity: 1, transform: "none" }, { duration: 240 });
+}
+
+// shows a [hidden] overlay with an .open class transition; hiding waits for the transition, unless
+// it's opened again first. html.lock keeps the page from scrolling under it
+function showLayer(layer) {
+  clearTimeout(layer._hideTimer);
+  layer.hidden = false;
+  document.documentElement.classList.add("lock");
+  layer.getBoundingClientRect(); // start the transition from the closed look
+  layer.classList.add("open");
+}
+
+function hideLayer(layer) {
+  layer.classList.remove("open");
+  clearTimeout(layer._hideTimer);
+  layer._hideTimer = setTimeout(() => {
+    if (layer.classList.contains("open")) return;
+    layer.hidden = true;
+    if (!document.querySelector(".modal-backdrop.open") && !openDropdown) document.documentElement.classList.remove("lock");
+  }, reducedMotion.matches ? 0 : 320);
+}
+
+// ---------- faders ----------
+// a volume slider like the app icon: track, accent fill and a white knob. setFader moves it (a
+// CSS transition on --v, so it glides and can be turned around mid-way)
+
+function fader(id, attrs = {}) {
+  return el("div", { class: "fader none", id, ...attrs },
+    el("div", { class: "fader-track" }, el("div", { class: "fader-fill" })),
+    el("div", { class: "fader-knob" }));
+}
+
+function setFader(node, v) {
+  if (!node) return;
+  node.classList.toggle("none", v == null);
+  if (v != null) node.style.setProperty("--v", String(Math.max(0, Math.min(1, v))));
+}
+
+// makes a fader draggable (mouse, pen and touch) and keyboard-operable. onchange gets 0-1
+function draggableFader(node, label, value, onchange) {
+  node.classList.add("input");
+  node.tabIndex = 0;
+  node.setAttribute("role", "slider");
+  node.setAttribute("aria-label", label);
+  node.setAttribute("aria-valuemin", "0");
+  node.setAttribute("aria-valuemax", "100");
+  const set = (v) => {
+    v = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
+    setFader(node, v);
+    node.setAttribute("aria-valuenow", String(Math.round(v * 100)));
+    onchange(v);
+  };
+  setFader(node, value);
+  node.setAttribute("aria-valuenow", String(Math.round(value * 100)));
+
+  const fromPointer = (e) => {
+    const r = node.getBoundingClientRect();
+    const knob = node.querySelector(".fader-knob").offsetWidth;
+    const vertical = document.documentElement.dataset.layout === "vertical";
+    const pos = vertical ? (r.bottom - e.clientY - knob / 2) / (r.height - knob) : (e.clientX - r.left - knob / 2) / (r.width - knob);
+    set(pos);
+  };
+  node.addEventListener("pointerdown", (e) => {
+    node.setPointerCapture(e.pointerId);
+    node.classList.add("dragging");
+    node.focus();
+    fromPointer(e);
+  });
+  node.addEventListener("pointermove", (e) => { if (node.hasPointerCapture(e.pointerId)) fromPointer(e); });
+  const stop = () => node.classList.remove("dragging");
+  node.addEventListener("pointerup", stop);
+  node.addEventListener("pointercancel", stop);
+  node.addEventListener("keydown", (e) => {
+    const now = parseInt(node.getAttribute("aria-valuenow"), 10) / 100;
+    const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02, PageUp: 0.1, PageDown: -0.1 }[e.key];
+    if (step != null) { e.preventDefault(); set(now + step); }
+    else if (e.key === "Home") { e.preventDefault(); set(0); }
+    else if (e.key === "End") { e.preventDefault(); set(1); }
+  });
+  return node;
 }
 
 const SPECIALS = [
   { value: "master", label: "Master volume", hint: "your default speakers" },
   { value: "mic", label: "Microphone", hint: "default recording device" },
   { value: "system", label: "System sounds", hint: "Windows only" },
-  { value: "deej.current", label: "Current app", hint: "whatever window is focused" },
-  { value: "deej.unmapped", label: "Everything else", hint: "apps not on any slider" },
+  { value: "deej.current", label: "Current app", hint: "the app in the active window" },
+  { value: "deej.unmapped", label: "Everything else", hint: "apps that are not on a slider" },
 ];
 const SPECIAL_LABELS = Object.fromEntries(SPECIALS.map((s) => [s.value, s.label]));
 
@@ -91,13 +211,16 @@ function sliderSummary(targets) {
   return names.length === 1 ? names[0] : `${names[0]} + ${names.length - 1} more`;
 }
 
-const DEFAULT_APPEARANCE = { theme: "system", accent: "#3b6cf6", scale: 100 };
+const DEFAULT_APPEARANCE = { theme: "system", accent: "#3b6cf6", scale: 100, sliderLayout: "vertical", touch: false };
 
-// applies theme, accent color and scale to the page
+// applies theme, accent color, scale, slider direction and touch mode to the page
 function applyAppearance(a) {
   a = { ...DEFAULT_APPEARANCE, ...(a || {}) };
   const root = document.documentElement;
   root.dataset.theme = a.theme;
+  root.dataset.layout = a.sliderLayout === "horizontal" ? "horizontal" : "vertical";
+  if (a.touch) root.dataset.touch = "";
+  else delete root.dataset.touch;
   root.style.setProperty("--accent", a.accent);
   root.style.setProperty("--user-scale", String((a.scale || 100) / 100));
 }
@@ -106,11 +229,11 @@ function statusText(serial) {
   if (serial.paused) return ["wait", "Looking for your board…"];
   if (serial.connected && serial.receiving) {
     const n = serial.values ? serial.values.length : 0;
-    return ["ok", `Connected on ${serial.port} · ${n} slider${n === 1 ? "" : "s"}`];
+    return ["ok", `Connected to ${serial.port} · ${n} slider${n === 1 ? "" : "s"}`];
   }
-  if (serial.connected) return ["wait", `Connected on ${serial.port}, waiting for data`];
+  if (serial.connected) return ["wait", `Connected to ${serial.port}. No data yet`];
   if (serial.reconnecting) {
-    return ["wait", serial.configuredPort.toLowerCase() === "auto" ? "Waiting for your board…" : `Waiting for ${serial.configuredPort}…`];
+    return ["wait", serial.configuredPort.toLowerCase() === "auto" ? "Looking for your board…" : `Looking for ${serial.configuredPort}…`];
   }
   return ["bad", "Not connected"];
 }
@@ -173,21 +296,26 @@ let openDropdown = null;
 function closeDropdown(focusButton) {
   if (!openDropdown) return;
   const { menu, button } = openDropdown;
-  menu.remove();
   button.setAttribute("aria-expanded", "false");
   openDropdown = null;
   window.removeEventListener("resize", closeDropdown);
+  if (!document.querySelector(".modal-backdrop.open")) document.documentElement.classList.remove("lock");
   if (focusButton) button.focus();
+
+  // fade out, then remove. a new menu can open meanwhile; this one ignores clicks while it goes
+  menu.classList.add("closing");
+  motion(menu, {}, { opacity: 0, transform: "translateY(-4px) scale(.98)" }, { duration: 120, key: "show", clear: false })
+    .then(() => menu.remove());
 }
 
-document.addEventListener("mousedown", (e) => {
+document.addEventListener("pointerdown", (e) => {
   if (openDropdown && !openDropdown.menu.contains(e.target) && !openDropdown.button.contains(e.target)) closeDropdown();
 }, true);
 document.addEventListener("scroll", (e) => {
   if (openDropdown && !openDropdown.menu.contains(e.target)) closeDropdown();
 }, true);
 
-// options: [{ value, label, icon?, hint?, group? }]
+// options: [{ value, label, icon?, hint?, group?, disabled? }]
 function dropdown({ value, options, onchange, label = "", className = "" }) {
   const current = options.find((o) => String(o.value) === String(value)) || options[0] || { label: "" };
   const button = el("button", {
@@ -208,6 +336,7 @@ function dropdown({ value, options, onchange, label = "", className = "" }) {
       const selected = String(o.value) === String(value);
       menu.append(el("button", {
         type: "button", class: "dd-opt", role: "option", "aria-selected": String(selected), "data-value": String(o.value),
+        disabled: !!o.disabled, "aria-disabled": o.disabled ? "true" : null,
         onclick: () => { closeDropdown(true); if (!selected) onchange(o.value); },
       },
         o.icon ? icon(o.icon) : null,
@@ -221,19 +350,23 @@ function dropdown({ value, options, onchange, label = "", className = "" }) {
     menu.style.minWidth = r.width + "px";
     const mh = Math.min(menu.scrollHeight, window.innerHeight * 0.6);
     const below = window.innerHeight - r.bottom - 8;
-    const top = below >= mh || below > r.top ? r.bottom + 4 : r.top - mh - 4;
+    const fitsBelow = below >= mh || below > r.top;
+    const top = fitsBelow ? r.bottom + 4 : r.top - mh - 4;
     menu.style.top = Math.max(8, top) + "px";
-    menu.style.maxHeight = (below >= mh || below > r.top ? below : r.top - 12) + "px";
+    menu.style.maxHeight = (fitsBelow ? below : r.top - 12) + "px";
+    menu.classList.toggle("above", !fitsBelow);
     const left = Math.min(r.left, window.innerWidth - menu.offsetWidth - 8);
     menu.style.left = Math.max(8, left) + "px";
 
     button.setAttribute("aria-expanded", "true");
     openDropdown = { menu, button };
+    document.documentElement.classList.add("lock");
     window.addEventListener("resize", closeDropdown);
-    (menu.querySelector('[aria-selected="true"]') || menu.querySelector(".dd-opt")).focus();
+    motion(menu, { opacity: 0, transform: `translateY(${fitsBelow ? -6 : 6}px) scale(.98)` }, { opacity: 1, transform: "none" }, { duration: 160, key: "show" });
+    (menu.querySelector('[aria-selected="true"]:not(:disabled)') || menu.querySelector(".dd-opt:not(:disabled)") || button).focus();
 
     menu.addEventListener("keydown", (e) => {
-      const items = [...menu.querySelectorAll(".dd-opt")];
+      const items = [...menu.querySelectorAll(".dd-opt:not(:disabled)")];
       const i = items.indexOf(document.activeElement);
       if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)].focus(); }
       else if (e.key === "ArrowUp") { e.preventDefault(); items[Math.max(i - 1, 0)].focus(); }

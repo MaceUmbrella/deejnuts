@@ -11,14 +11,25 @@ type Appearance struct {
 	Theme  string `json:"theme"`  // system, light, dark or midnight
 	Accent string `json:"accent"` // #rrggbb
 	Scale  int    `json:"scale"`  // percent, 80-150
+
+	// SliderLayout draws volume sliders "vertical" (like most boards) or "horizontal"
+	SliderLayout string `json:"sliderLayout"`
+
+	// Touch makes controls easier to hit with a finger (larger invisible hit areas)
+	Touch bool `json:"touch"`
 }
+
+const (
+	sliderLayoutVertical   = "vertical"
+	sliderLayoutHorizontal = "horizontal"
+)
 
 const configKeyAppearance = "appearance"
 
 var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func defaultAppearance() Appearance {
-	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100}
+	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100, SliderLayout: sliderLayoutVertical}
 }
 
 func appearanceFromMap(raw map[string]string) Appearance {
@@ -37,11 +48,23 @@ func appearanceFromMap(raw map[string]string) Appearance {
 		a.Scale = clampInt(v, 80, 150)
 	}
 
+	switch l := strings.ToLower(strings.TrimSpace(raw["slider_layout"])); l {
+	case sliderLayoutVertical, sliderLayoutHorizontal:
+		a.SliderLayout = l
+	}
+
+	if v, err := strconv.ParseBool(strings.TrimSpace(raw["touch"])); err == nil {
+		a.Touch = v
+	}
+
 	return a
 }
 
 func (a Appearance) normalized() Appearance {
-	n := appearanceFromMap(map[string]string{"theme": a.Theme, "accent": a.Accent, "scale": strconv.Itoa(a.Scale)})
+	n := appearanceFromMap(map[string]string{
+		"theme": a.Theme, "accent": a.Accent, "scale": strconv.Itoa(a.Scale),
+		"slider_layout": a.SliderLayout, "touch": strconv.FormatBool(a.Touch),
+	})
 	if a.Scale == 0 {
 		n.Scale = 100
 	}

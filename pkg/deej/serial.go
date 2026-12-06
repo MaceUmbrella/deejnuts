@@ -304,7 +304,7 @@ func (sio *SerialIO) scheduleReconnect() {
 
 			if err := sio.Start(); err == nil {
 				sio.logger.Info("Reconnected to the board")
-				sio.deej.notifier.Notify("Reconnected!", fmt.Sprintf("deej is connected to %s again.", sio.connOptions.PortName))
+				sio.deej.notifier.Notify("Connected again", fmt.Sprintf("deej is connected to %s again.", sio.connOptions.PortName))
 				return
 			}
 		}

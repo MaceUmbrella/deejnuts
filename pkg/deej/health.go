@@ -146,7 +146,7 @@ func (sio *SerialIO) Health() HealthReport {
 	// plain-language warnings
 	if sio.connected && !receiving && report.ConnectedSeconds > 4 {
 		report.Warnings = append(report.Warnings,
-			"Connected, but no slider data is coming in. Check that the deej sketch is uploaded and the baud rate matches.")
+			"The board is connected, but it sends no slider data. Make sure that the board has the deej sketch and that the baud rates are the same.")
 	}
 	if total := h.recentGood + h.recentBad; total >= 50 && h.recentBad*100/total >= 5 {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
@@ -154,16 +154,16 @@ func (sio *SerialIO) Health() HealthReport {
 	}
 	if report.DisconnectsHour >= 3 {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"The board disconnected %d times in the last hour. A loose USB cable or a power-saving USB hub is the usual cause.", report.DisconnectsHour))
+			"The board disconnected %d times in the last hour. Usually, the cause is a loose USB cable or a USB hub that saves power.", report.DisconnectsHour))
 	}
 	if receiving && report.LinesPerSecond > 0 && report.LinesPerSecond < 5 {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
-			"Readings are slow (%.0f per second). Sliders may feel laggy; check the sketch's delay.", report.LinesPerSecond))
+			"The board sends data slowly (%.0f times per second). The sliders can respond late. Make the delay in the sketch shorter.", report.LinesPerSecond))
 	}
 	for i, n := range report.Noise {
 		if n >= 1.5 {
 			report.Warnings = append(report.Warnings, fmt.Sprintf(
-				"Slider %d jitters by about %.0f%% while untouched. Set noise reduction to high, or check its wiring.", i+1, n+0.5))
+				"Slider %d moves by approximately %.0f%% when nobody touches it. Set noise reduction to high, or examine its wires.", i+1, n+0.5))
 		}
 	}
 

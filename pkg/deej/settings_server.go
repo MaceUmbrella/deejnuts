@@ -99,6 +99,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/update-check", s.api(s.handleUpdateCheck))
 	mux.HandleFunc("/api/update-install", s.api(s.handleUpdateInstall))
 	mux.HandleFunc("/api/open-folder", s.api(s.handleOpenFolder))
+	mux.HandleFunc("/api/ui-state", s.api(s.handleUIState))
 
 	go func() {
 		if err := http.Serve(listener, mux); err != nil {
@@ -166,6 +167,7 @@ type liveState struct {
 	Ignored         map[string]string   `json:"ignored"`
 	Paused          bool                `json:"paused"`
 	Testing         bool                `json:"testing"`
+	HotkeyFailures  []string            `json:"hotkeyFailures"`
 }
 
 func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
@@ -208,6 +210,7 @@ func (s *settingsServer) handleLive(r *http.Request) (interface{}, error) {
 		Ignored:         ignored,
 		Paused:          s.deej.paused.Load(),
 		Testing:         s.deej.Testing(),
+		HotkeyFailures:  HotkeyFailures(),
 	}, nil
 }
 

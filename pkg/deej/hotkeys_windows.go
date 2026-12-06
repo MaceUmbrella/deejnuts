@@ -101,6 +101,17 @@ func keyCode(key string) uint32 {
 func (d *Deej) startHotkeys() {
 	threadID := make(chan uint32, 1)
 
+	type sliderStep struct {
+		slider int
+		up     bool
+	}
+	steps := make(chan sliderStep, 8)
+	go func() {
+		for s := range steps {
+			d.stepSlider(s.slider, s.up)
+		}
+	}()
+
 	go func() {
 		runtime.LockOSThread()
 		threadID <- windows.GetCurrentThreadId()
@@ -112,28 +123,47 @@ func (d *Deej) startHotkeys() {
 			}
 			registered = registered[:0]
 
+			failed := []string{}
 			hk := d.config.Hotkeys
 			if mods, vk, ok := parseHotkey(hk.Pause); ok {
 				if r, _, _ := procRegisterHotKey.Call(0, hotkeyPauseID, uintptr(mods|modNoRepeat), uintptr(vk)); r != 0 {
 					registered = append(registered, hotkeyPauseID)
 				} else {
+					failed = append(failed, hk.Pause)
 					d.logger.Warnw("Couldn't register pause shortcut, another app may use it", "shortcut", hk.Pause)
 				}
 			}
 
 			if hk.KeyboardSliders {
+				mods, _, _ := parseHotkey(hk.SliderModifiers + "+a")
+				if mods == 0 {
+					mods = modControl | modShift
+				}
+				steps := hk.SliderKeys != sliderKeysLevels
+
 				for slider := 0; slider < d.sliderCount(); slider++ {
 					for level, key := range keyboardSliderColumns[slider] {
+						flags := uint32(modNoRepeat)
+						if steps {
+							// steps use the top two rows, and repeat while held so a slider glides
+							if level > 1 {
+								break
+							}
+							flags = 0
+						}
 						id := hotkeySliderID + slider*4 + level
-						r, _, _ := procRegisterHotKey.Call(0, uintptr(id), modControl|modShift|modNoRepeat, uintptr(keyCode(key)))
+						r, _, _ := procRegisterHotKey.Call(0, uintptr(id), uintptr(mods|flags), uintptr(keyCode(key)))
 						if r != 0 {
 							registered = append(registered, id)
+						} else {
+							failed = append(failed, hk.SliderModifiers+"+"+key)
 						}
 					}
 				}
 			}
 
-			d.logger.Debugw("Registered hotkeys", "count", len(registered))
+			setHotkeyFailures(failed)
+			d.logger.Debugw("Registered hotkeys", "count", len(registered), "failed", failed)
 		}
 
 		register()
@@ -148,7 +178,15 @@ func (d *Deej) startHotkeys() {
 					go d.togglePauseFromHotkey()
 				case id >= hotkeySliderID:
 					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4
-					go d.serial.InjectValue(slider, keyboardSliderLevels[level])
+					if d.config.Hotkeys.SliderKeys == sliderKeysLevels {
+						go d.serial.InjectValue(slider, keyboardSliderLevels[level])
+					} else {
+						// one worker applies steps in order; when it falls behind, repeats are dropped
+						select {
+						case steps <- sliderStep{slider, level == 0}:
+						default:
+						}
+					}
 				}
 			case hotkeyReloadMsg:
 				register()

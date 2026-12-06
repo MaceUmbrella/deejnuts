@@ -138,8 +138,8 @@ func (cc *CanonicalConfig) Load() error {
 	// make sure it exists
 	if !util.FileExists(userConfigFilepath) {
 		cc.logger.Warnw("Config file not found", "path", userConfigFilepath)
-		cc.notifier.Notify("Can't find configuration!",
-			fmt.Sprintf("%s must be in the same directory as deej. Please re-launch", userConfigFilepath))
+		cc.notifier.Notify("Cannot find the configuration",
+			fmt.Sprintf("Put %s in the deej folder, then start deej again.", userConfigFilepath))
 
 		return fmt.Errorf("config file doesn't exist: %s", userConfigFilepath)
 	}
@@ -150,10 +150,10 @@ func (cc *CanonicalConfig) Load() error {
 
 		// if the error is yaml-format-related, show a sensible error. otherwise, show 'em to the logs
 		if strings.Contains(err.Error(), "yaml:") {
-			cc.notifier.Notify("Invalid configuration!",
-				fmt.Sprintf("Please make sure %s is in a valid YAML format.", userConfigFilepath))
+			cc.notifier.Notify("The configuration is not correct",
+				fmt.Sprintf("Make sure that %s is in correct YAML format.", userConfigFilepath))
 		} else {
-			cc.notifier.Notify("Error loading configuration!", "Please check deej's logs for more details.")
+			cc.notifier.Notify("Cannot load the configuration", "For more information, look in the deej log file.")
 		}
 
 		return fmt.Errorf("read user config: %w", err)
@@ -221,7 +221,7 @@ func (cc *CanonicalConfig) WatchConfigFileChanges() {
 					cc.logger.Warnw("Failed to reload config file", "error", err)
 				} else {
 					cc.logger.Info("Reloaded config successfully")
-					cc.notifier.Notify("Configuration reloaded!", "Your changes have been applied.")
+					cc.notifier.Notify("Configuration loaded again", "deej uses your changes now.")
 
 					cc.onConfigReloaded()
 				}
