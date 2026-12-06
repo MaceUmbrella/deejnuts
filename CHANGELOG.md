@@ -3,7 +3,7 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
-## 1.5.0 (2026-12-06)
+## 1.4.1 (2026-12-06)
 
 - New name: deej nuts. Just twist the knob or slide it in.
 - deej nuts connects to the board much faster. After "Find my board" it connected 3 seconds later; now in less than 0.1 seconds. When you connect the board again, deej nuts connects in about 0.3 seconds, not after up to 3 seconds.
