@@ -388,13 +388,13 @@ function renderAutomations() {
       seg);
   }));
 
-  for (const id of ["notifyNewApps", "suggestSimilar", "matchNewApps", "smoothVolume", "volumeOverlay", "followDeviceChange", "rampPickup"]) {
+  for (const id of ["notifyNewApps", "suggestSimilar", "matchNewApps", "smoothVolume", "volumeOverlay", "followDeviceChange"]) {
     switchRow(id, a[id]);
   }
+  switchRow("rampPickup", a.rampPickup !== false);
   const smooth = !!a.smoothVolume;
   $("smoothWarn").hidden = smooth;
   $("rampRow").hidden = !smooth;
-  $("rampPickupRow").hidden = !smooth;
   const secs = a.rampSeconds || 2;
   const times = [0.5, 1, 2, 3, 5, 10];
   if (!times.includes(secs)) times.push(secs);

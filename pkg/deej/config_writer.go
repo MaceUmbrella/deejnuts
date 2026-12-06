@@ -378,5 +378,10 @@ func intNode(v int) *yaml.Node {
 }
 
 func floatNode(v float64) *yaml.Node {
-	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: strconv.FormatFloat(v, 'f', -1, 64)}
+	// a whole number is written with one decimal ("2.0"), so yaml shows a plain number, not "!!float 2"
+	text := strconv.FormatFloat(v, 'f', -1, 64)
+	if !strings.ContainsAny(text, ".eE") {
+		text += ".0"
+	}
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: text}
 }

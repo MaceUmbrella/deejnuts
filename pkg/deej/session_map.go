@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -40,8 +39,14 @@ type sessionMap struct {
 
 	// sliders that wait for a hand on them before they make an app louder (ramp_pickup),
 	// and when the last connect notification was shown. guarded by rampLock
-	pickupLocked   map[int]bool
+	locks          map[int]*sliderLock
+	capped         map[int]bool
+	rampUntil      map[Session]time.Time
 	lastRampNotice time.Time
+
+	// on-screen prompt for locked sliders (set when the overlay starts), guarded by rampLock
+	showLock func(slider int, title string, text string)
+	hideLock func(slider int)
 
 	// session keys seen in the previous scan, to spot newly opened apps
 	knownKeys map[string]bool
@@ -96,9 +101,15 @@ func newSessionMap(deej *Deej, logger *zap.SugaredLogger, sessionFinder SessionF
 		announced:     map[string]bool{},
 		choices:       loadAppChoices(),
 		rampGen:       map[Session]int{},
-		pickupLocked:  map[int]bool{},
+		locks:         map[int]*sliderLock{},
+		capped:        map[int]bool{},
+		rampUntil:     map[Session]time.Time{},
 		knownKeys:     map[string]bool{},
 		sessionFinder: sessionFinder,
+	}
+
+	if deej != nil && deej.serial != nil {
+		deej.serial.currentTargetVolume = m.currentTargetVolume
 	}
 
 	logger.Debug("Created session map instance")
@@ -290,34 +301,40 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 	targetFound := false
 	adjustmentFailed := false
 
-	// for each possible target for this slider...
+	// collect the sessions of every target of this slider
+	sessions := []Session{}
+	seen := map[Session]bool{}
 	for _, target := range targets {
 
 		// resolve the target name by cleaning it up and applying any special transformations.
 		// depending on the transformation applied, this can result in more than one target name
-		resolvedTargets := m.resolveTarget(target)
-
-		// for each resolved target...
-		for _, resolvedTarget := range resolvedTargets {
-
-			// check the map for matching sessions
-			sessions, ok := m.get(resolvedTarget)
-
-			// no sessions matching this target - move on
+		for _, resolvedTarget := range m.resolveTarget(target) {
+			found, ok := m.get(resolvedTarget)
 			if !ok {
 				continue
 			}
 
 			targetFound = true
+			for _, session := range found {
+				if !seen[session] {
+					seen[session] = true
+					sessions = append(sessions, session)
+				}
+			}
+		}
+	}
 
-			// iterate all matching sessions and adjust the volume of each one
-			settling := m.deej.serial.Settling()
+	if targetFound {
+		decision := m.gateSlider(event.SliderID, event.PercentValue, sessions, m.deej.serial.Settling())
+
+		if decision.apply {
 			for _, session := range sessions {
-				smooth, apply := m.rampDecision(event.SliderID, session, event.PercentValue, settling)
-				if !apply {
+
+				// after a lock timed out, this slider may only follow the volume downwards
+				if decision.capped && event.PercentValue-session.GetVolume() >= rampThreshold {
 					continue
 				}
-				if err := m.setVolume(session, event.PercentValue, smooth); err != nil {
+				if err := m.setVolume(session, event.PercentValue, decision.smooth); err != nil {
 					m.logger.Warnw("Failed to set target session volume", "error", err)
 					adjustmentFailed = true
 				}
@@ -421,6 +438,7 @@ func (m *sessionMap) clear() {
 	// forget ramp bookkeeping for sessions that are about to be released
 	m.rampLock.Lock()
 	m.rampGen = map[Session]int{}
+	m.rampUntil = map[Session]time.Time{}
 	m.rampLock.Unlock()
 
 	m.lock.Lock()
@@ -735,6 +753,11 @@ func (m *sessionMap) setVolume(session Session, target float32, smooth bool) err
 
 	m.logger.Debugw("Ramping volume up gently", "session", session.Key(), "from", current, "to", target)
 
+	rampDuration := time.Duration(clampRampSeconds(m.deej.config.Automations.RampSeconds) * float64(time.Second))
+	m.rampLock.Lock()
+	m.rampUntil[session] = time.Now().Add(rampDuration + time.Second)
+	m.rampLock.Unlock()
+
 	go func() {
 		const stepDelay = 100 * time.Millisecond
 		steps := int(clampRampSeconds(m.deej.config.Automations.RampSeconds) * 10)
@@ -794,78 +817,3 @@ func (m *sessionMap) matchSessionsToSliders(keys map[string]bool) {
 	}
 }
 
-// a volume increase smaller than this is not ramped and does not wait for a hand on the slider
-const rampThreshold = 0.1
-
-// rampDecision says how a slider event changes one session right after the board (re)connects.
-// apply false: keep the session as it is (ramp_pickup: the slider would make it louder and
-// was not moved yet). once the slider moves after the settle time, it takes over, ramped
-func (m *sessionMap) rampDecision(slider int, session Session, target float32, settling bool) (smooth bool, apply bool) {
-	auto := m.deej.config.Automations
-
-	m.rampLock.Lock()
-	locked := m.pickupLocked[slider]
-	m.rampLock.Unlock()
-
-	if !auto.SmoothVolume || !auto.RampPickup {
-		if locked {
-			m.setPickupLocked(slider, false)
-		}
-		louder := settling && target-session.GetVolume() >= rampThreshold
-		if louder {
-			m.rampNotice(auto.SmoothVolume, false)
-		}
-		return auto.SmoothVolume && settling, true
-	}
-
-	if settling {
-		if target-session.GetVolume() >= rampThreshold {
-			m.setPickupLocked(slider, true)
-			m.rampNotice(true, true)
-			return false, false
-		}
-		return true, !locked
-	}
-
-	if locked {
-		// the first move after the settle time is the hand on the slider: unlock, ramp to it
-		m.setPickupLocked(slider, false)
-		m.logger.Debugw("Slider moved, louder volume unlocked", "slider", slider)
-		return true, true
-	}
-	return false, true
-}
-
-func (m *sessionMap) setPickupLocked(slider int, locked bool) {
-	m.rampLock.Lock()
-	defer m.rampLock.Unlock()
-	if locked {
-		m.pickupLocked[slider] = true
-	} else {
-		delete(m.pickupLocked, slider)
-	}
-}
-
-// rampNotice tells the user, once per connect, that the board makes apps louder
-func (m *sessionMap) rampNotice(smooth bool, pickup bool) {
-	m.rampLock.Lock()
-	if time.Since(m.lastRampNotice) < 10*time.Second {
-		m.rampLock.Unlock()
-		return
-	}
-	m.lastRampNotice = time.Now()
-	m.rampLock.Unlock()
-
-	seconds := strconv.FormatFloat(clampRampSeconds(m.deej.config.Automations.RampSeconds), 'f', -1, 64)
-	switch {
-	case pickup:
-		m.deej.notifier.Notify("Move a slider to make it louder",
-			"Some apps are quieter than their slider. Move the slider to set the volume.")
-	case smooth:
-		m.deej.notifier.Notify("Volume goes up slowly",
-			"The board makes some apps louder. The volume moves to the slider positions in "+seconds+" s.")
-	default:
-		m.deej.notifier.Notify("Volume changed fast",
-			"The board made some apps louder at once. To protect your ears, turn on smooth volume in Automations.")
-	}
-}

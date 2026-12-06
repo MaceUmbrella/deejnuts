@@ -3,6 +3,14 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.4.3 (2026-12-06)
+
+- Hearing protection works now. When the board connects and a slider would make an app louder, the volume stays low. A popup at the volume popup position tells you which slider to move. Move it up and down, and the volume goes up slowly to the slider. This is on by default.
+- Before, a small slider movement stopped the slow volume increase and the volume jumped to the slider.
+- No white window flashes when the quick settings popup or the tray menu opens.
+- Keyboard sliders start from the real volume of the apps, not from 0%. The default step is 5%.
+- When the board moves to a different COM port, the notification shows only one time.
+
 ## 1.4.2 (2026-12-06)
 
 - You can set how long deej nuts waits before it shows the start screen (0 to 10 seconds, default 2).

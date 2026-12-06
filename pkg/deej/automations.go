@@ -26,7 +26,7 @@ type Automations struct {
 	MatchNewApps  bool `json:"matchNewApps"`  // set newly opened apps to their slider's position
 	SmoothVolume  bool `json:"smoothVolume"`  // ramp volume up gently when the board (re)connects
 	RampSeconds   float64 `json:"rampSeconds"`  // how long the ramp takes, 0.5-10 s
-	RampPickup    bool    `json:"rampPickup"`   // a louder slider waits until it is moved
+	RampPickup    bool    `json:"rampPickup"` // a louder slider waits for a wiggle (popup)
 	VolumeOverlay bool `json:"volumeOverlay"` // show an on-screen volume popup when a slider moves
 
 	OverlayPosition string `json:"overlayPosition"` // e.g. bottom-center, top-right
@@ -42,6 +42,7 @@ func defaultAutomations() Automations {
 		SuggestSimilar: true,
 		MatchNewApps:   true,
 		SmoothVolume:   true,
+		RampPickup:     true,
 		RampSeconds:    defaultRampSeconds,
 		VolumeOverlay:  true,
 

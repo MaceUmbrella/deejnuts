@@ -36,6 +36,10 @@ type overlayRow struct {
 	title string
 	value float32
 	at    time.Time
+
+	// a pinned row is a prompt: it shows text instead of a level bar and stays until removed
+	pinned bool
+	text   string
 }
 
 const (
@@ -89,8 +93,43 @@ func (o *volumeOverlay) Show(idx int, title string, value float32, style overlay
 	}
 
 	o.lock.Lock()
+	if existing := o.rows[idx]; existing != nil && existing.pinned {
+		// a prompt for this slider stays until it is removed
+		o.lock.Unlock()
+		return
+	}
 	o.rows[idx] = &overlayRow{title: title, value: value, at: time.Now()}
 	o.style = style
+	o.lock.Unlock()
+
+	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
+}
+
+// ShowPinned shows (or updates) a prompt row for one slider. it stays until Remove is called
+func (o *volumeOverlay) ShowPinned(idx int, title string, text string, style overlayStyle) {
+	o.once.Do(func() { go o.run() })
+	<-o.ready
+
+	if o.hwnd == 0 {
+		return
+	}
+
+	o.lock.Lock()
+	o.rows[idx] = &overlayRow{title: title, at: time.Now(), pinned: true, text: text}
+	o.style = style
+	o.lock.Unlock()
+
+	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
+}
+
+// Remove takes the row of one slider away. the window hides when no row is left
+func (o *volumeOverlay) Remove(idx int) {
+	if o.hwnd == 0 {
+		return
+	}
+
+	o.lock.Lock()
+	delete(o.rows, idx)
 	o.lock.Unlock()
 
 	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
@@ -165,7 +204,7 @@ func (o *volumeOverlay) prune() int {
 	o.lock.Lock()
 	defer o.lock.Unlock()
 	for i, r := range o.rows {
-		if time.Since(r.at) > overlayHideAfter {
+		if !r.pinned && time.Since(r.at) > overlayHideAfter {
 			delete(o.rows, i)
 		}
 	}
@@ -186,6 +225,13 @@ func (o *volumeOverlay) neededWidth(rows []overlayRow) int32 {
 		drawText(dc, r.title, &rect, dtSingleLine|dtNoPrefix|dtCalcRect)
 		if need := rect.Right + o.scale(18*2+72); need > w {
 			w = need
+		}
+		if r.pinned {
+			rect = win.RECT{Right: 4000, Bottom: 100}
+			drawText(dc, r.text, &rect, dtSingleLine|dtNoPrefix|dtCalcRect)
+			if need := rect.Right + o.scale(18*2); need > w {
+				w = need
+			}
 		}
 	}
 	if limit := o.scale(overlayMaxWidth); w > limit {
@@ -288,6 +334,15 @@ func (o *volumeOverlay) paint() {
 
 	for i, r := range rows {
 		top := o.scale(overlayPadY + overlayRowH*int32(i))
+
+		if r.pinned {
+			win.SelectObject(hdc, win.HGDIOBJ(titleFont))
+			titleRect := win.RECT{Left: pad, Top: top + o.scale(8), Right: client.Right - pad, Bottom: top + o.scale(32)}
+			drawText(hdc, r.title, &titleRect, dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
+			textRect := win.RECT{Left: pad, Top: top + o.scale(32), Right: client.Right - pad, Bottom: top + o.scale(56)}
+			drawText(hdc, r.text, &textRect, dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
+			continue
+		}
 
 		// title on the left, percentage on the right
 		win.SelectObject(hdc, win.HGDIOBJ(titleFont))

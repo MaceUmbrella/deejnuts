@@ -187,14 +187,17 @@ func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, bas
 		width, height := int32(baseWidth*scale), int32(420*scale)
 		margin := int32(12 * scale)
 
-		w := webview2.NewWithOptions(webview2.WebViewOptions{
-			AutoFocus: true,
-			DataPath:  webviewDataPath(),
-			WindowOptions: webview2.WindowOptions{
-				Title:  "deej nuts",
-				Width:  uint(width),
-				Height: uint(height),
-			},
+		var w webview2.WebView
+		withOffscreenCreation(func() {
+			w = webview2.NewWithOptions(webview2.WebViewOptions{
+				AutoFocus: true,
+				DataPath:  webviewDataPath(),
+				WindowOptions: webview2.WindowOptions{
+					Title:  "deej nuts",
+					Width:  uint(width),
+					Height: uint(height),
+				},
+			})
 		})
 
 		if w == nil {

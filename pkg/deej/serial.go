@@ -50,6 +50,16 @@ type SerialIO struct {
 	// the port of the last working connection, tried first on reconnect
 	lastGoodPort string
 
+	// the port of the last "Board found on" toast, so the same one is not announced again
+	lastToastedPort string
+
+	// the current volume of a slider's targets (set by the session map), where a keyboard step
+	// starts when no board is connected. ok is false when the slider has no session
+	currentTargetVolume func(slider int) (float32, bool)
+
+	// sliders moved with InjectValue, whose virtual value is a real position
+	virtualTouched map[int]bool
+
 	// after a (re)connect, the first readings jump every slider to its position at once.
 	// until settleUntil, volume increases are ramped instead (smooth_volume_on_connect)
 	justConnected bool
@@ -232,7 +242,7 @@ func (sio *SerialIO) resolvePort() (string, error) {
 	sio.stateLock.Lock()
 	lastGood := sio.lastGoodPort
 	sio.stateLock.Unlock()
-	if isAuto && lastGood != "" {
+	if lastGood != "" {
 		for _, name := range names {
 			if strings.EqualFold(name, lastGood) {
 				return lastGood, nil
@@ -256,8 +266,14 @@ func (sio *SerialIO) resolvePort() (string, error) {
 		sio.logger.Infow("Found deej board", "port", found.Port, "sliders", found.NumSliders,
 			"took", time.Since(probeStarted).Round(time.Millisecond))
 		if !isAuto {
-			sio.deej.notifier.Notify("Board found on "+found.Port,
-				fmt.Sprintf("%s is not there. deej nuts uses %s now.", configured, found.Port))
+			sio.stateLock.Lock()
+			announce := !strings.EqualFold(sio.lastToastedPort, found.Port)
+			sio.lastToastedPort = found.Port
+			sio.stateLock.Unlock()
+			if announce {
+				sio.deej.notifier.Notify("Board found on "+found.Port,
+					fmt.Sprintf("%s is not there. deej nuts uses %s now.", configured, found.Port))
+			}
 		}
 		return found.Port, nil
 	}
@@ -448,6 +464,10 @@ func (sio *SerialIO) setupOnConfigReload() {
 				// is still cleared. this is kind of ugly, but shouldn't cause any issues
 				go func() {
 					<-time.After(stopDelay)
+					// the re-applied sliders get the same hearing protection as a reconnect
+					sio.stateLock.Lock()
+					sio.justConnected = true
+					sio.stateLock.Unlock()
 					sio.lastKnownNumSliders = 0
 				}()
 
@@ -681,8 +701,22 @@ func (sio *SerialIO) StepVolume(slider int, stepPercent int, up bool) {
 		switch {
 		case time.Since(sio.lastLineAt) <= 2*time.Second && slider < len(sio.liveValues):
 			current = sio.deej.config.sliderVolume(slider, sio.liveValues[slider])
-		case slider < len(sio.virtualValues):
+		case slider < len(sio.virtualValues) && sio.virtualTouched[slider]:
 			current = sio.deej.config.sliderVolume(slider, sio.virtualValues[slider])
+		default:
+			// no board and nothing set yet: start from the volume the targets have now
+			hook := sio.currentTargetVolume
+			sio.stateLock.Unlock()
+			current = 1.0
+			if hook != nil {
+				if v, found := hook(slider); found {
+					current = v
+				}
+			}
+			sio.stateLock.Lock()
+			if again, has := sio.keyboardVolumes[slider]; has {
+				current = again
+			}
 		}
 	}
 	next := steppedPosition(current, stepPercent, up)
@@ -713,6 +747,10 @@ func (sio *SerialIO) injectPosition(slider int, position float32) {
 		sio.virtualValues = append(sio.virtualValues, 0)
 	}
 	sio.virtualValues[slider] = position
+	if sio.virtualTouched == nil {
+		sio.virtualTouched = map[int]bool{}
+	}
+	sio.virtualTouched[slider] = true
 	sio.stateLock.Unlock()
 
 	event := SliderMoveEvent{SliderID: slider, PercentValue: sio.deej.config.sliderVolume(slider, position)}
