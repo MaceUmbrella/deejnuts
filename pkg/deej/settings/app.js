@@ -866,6 +866,16 @@ function renderGeneral() {
   });
   switchRow("updateCheck", c.updateCheck);
   switchRow("splash", c.appearance.splash !== false);
+  switchRow("startInTray", c.startInTray !== false);
+  $("startInTray").disabled = !draft.autostart;
+  $("startInTrayRow").style.opacity = draft.autostart ? "" : "0.5";
+  $("splashDelayRow").hidden = c.appearance.splash === false;
+  const delay = Number.isInteger(c.appearance.splashDelay) ? c.appearance.splashDelay : 2;
+  mountDropdown("splashDelay", {
+    label: "Wait before it shows", value: String(delay),
+    options: Array.from({ length: 11 }, (_, i) => ({ value: String(i), label: i === 0 ? "At once" : i === 1 ? "1 second" : i + " seconds" })),
+    onchange: (v) => { c.appearance.splashDelay = parseInt(v, 10); changed(); },
+  });
   $("updateSource").textContent = state.updateRepo ? `New versions come from github.com/${state.updateRepo}.` : "";
   renderUpdate(state.update);
 }
@@ -1235,7 +1245,8 @@ function wire() {
   bindSwitch("matchNewApps", auto("matchNewApps"));
   bindSwitch("smoothVolume", (v) => { draft.config.automations.smoothVolume = v; renderAutomations(); });
   bindSwitch("rampPickup", auto("rampPickup"));
-  bindSwitch("splash", (v) => { draft.config.appearance.splash = v; });
+  bindSwitch("splash", (v) => { draft.config.appearance.splash = v; renderGeneral(); });
+  bindSwitch("startInTray", (v) => { draft.config.startInTray = v; });
   bindSwitch("followDeviceChange", auto("followDeviceChange"));
   bindSwitch("volumeOverlay", auto("volumeOverlay"));
   $("previewOverlay").onclick = () => preview(draft.config.automations.overlayPosition || "bottom-center");
@@ -1291,7 +1302,7 @@ function wire() {
   $("scale").oninput = (e) => { draft.config.appearance.scale = parseInt(e.target.value, 10); $("scaleValue").textContent = e.target.value + "%"; applyAppearance(draft.config.appearance); changed(); };
   $("scaleReset").onclick = () => { draft.config.appearance.scale = 100; appearanceChanged(); };
 
-  $("autostart").onchange = (e) => { draft.autostart = e.target.checked; changed(); };
+  $("autostart").onchange = (e) => { draft.autostart = e.target.checked; renderGeneral(); changed(); };
   $("rescan").onclick = async () => {
     try { await api("/api/rescan", { method: "POST" }); toast("deej nuts scanned the audio again."); }
     catch (e) { toast(e.message, true); }

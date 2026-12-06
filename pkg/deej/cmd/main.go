@@ -15,12 +15,14 @@ var (
 
 	verbose      bool
 	openSettings bool
+	autostarted  bool
 )
 
 func init() {
 	flag.BoolVar(&verbose, "verbose", false, "show verbose logs (useful for debugging serial)")
 	flag.BoolVar(&verbose, "v", false, "shorthand for --verbose")
 	flag.BoolVar(&openSettings, "settings", false, "open the settings window on startup")
+	flag.BoolVar(&autostarted, "autostart", false, "set when Windows starts deej: respects start_in_tray")
 	flag.Parse()
 }
 
@@ -73,6 +75,8 @@ func main() {
 	}
 
 	d.SetVersionTag(versionTag)
+
+	d.SetAutostarted(autostarted)
 
 	if openSettings {
 		d.OpenSettingsOnStart()

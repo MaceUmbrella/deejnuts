@@ -132,6 +132,7 @@ p { margin: 0.15rem 0 0; }
 .brand h1, .brand #version { line-height: 1; margin: 0; }
 .brand .logo { align-items: center; }
 .brand-text { display: flex; flex-direction: column; gap: 0.15rem; }
+.brand-title { display: flex; align-items: baseline; gap: 0.4rem; }
 .brand-sub { font-size: 0.72rem; line-height: 1; }
 /* sliders page: the fader length is fixed, so wrapping text never changes it */
 :root[data-layout="vertical"] .slider .meter { height: 10rem; min-height: 0; align-self: start; }
@@ -880,7 +881,7 @@ kbd {
 
 /* ---------- tray menu (menu.html) ---------- */
 
-.menu { display: grid; padding: 0.25rem; background: var(--card); min-height: 100vh; align-content: start; }
+.menu { display: grid; padding: 0.25rem; background: var(--card); align-content: start; }
 .menu-item {
   position: relative; display: flex; align-items: center; gap: 0.65rem; width: 100%;
   font: inherit; font-size: 0.9rem; color: var(--text); text-align: left; min-height: 2.2rem;

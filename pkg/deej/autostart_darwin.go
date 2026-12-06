@@ -48,7 +48,7 @@ func SetAutostart(enabled bool) error {
 <plist version="1.0">
 <dict>
 	<key>Label</key><string>%s</string>
-	<key>ProgramArguments</key><array><string>%s</string></array>
+	<key>ProgramArguments</key><array><string>%s</string><string>--autostart</string></array>
 	<key>WorkingDirectory</key><string>%s</string>
 	<key>RunAtLoad</key><true/>
 </dict>

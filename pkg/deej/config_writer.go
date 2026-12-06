@@ -24,6 +24,7 @@ type EditableConfig struct {
 	BaudRate               int         `json:"baudRate"`
 	NoiseReduction         string      `json:"noiseReduction"`
 	AutoReconnect          bool        `json:"autoReconnect"`
+	StartInTray            bool        `json:"startInTray"`
 	SessionRefreshInterval int         `json:"sessionRefreshInterval"`
 	Automations            Automations `json:"automations"`
 	Appearance             Appearance  `json:"appearance"`
@@ -38,6 +39,7 @@ type EditableConfig struct {
 
 // comments written above keys that the original config.yaml doesn't have yet
 var newKeyComments = map[string]string{
+	configKeyStartInTray:    "when windows starts deej (--autostart), start in the system tray without opening the settings window",
 	configKeyAutoReconnect:  "keep trying to connect when the board is missing or gets unplugged",
 	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
@@ -45,7 +47,7 @@ var newKeyComments = map[string]string{
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
-	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly",
+	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly. splash_delay: seconds to wait before it shows (0-10)",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
 
@@ -57,6 +59,7 @@ func defaultEditableConfig() EditableConfig {
 		BaudRate:       defaultBaudRate,
 		NoiseReduction: "default",
 		AutoReconnect:  true,
+		StartInTray:    true,
 		Automations:    defaultAutomations(),
 		Appearance:     defaultAppearance(),
 		SliderCurve:    curveLinear,
@@ -73,6 +76,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		BaudRate:               cc.ConnectionInfo.BaudRate,
 		NoiseReduction:         cc.NoiseReductionLevel,
 		AutoReconnect:          cc.AutoReconnect,
+		StartInTray:            cc.StartInTray,
 		SessionRefreshInterval: cc.SessionRefreshInterval,
 		Automations:            cc.Automations,
 		Appearance:             cc.Appearance,
@@ -178,6 +182,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyBaudRate, intNode(ec.BaudRate))
 	setMappingValue(root, configKeyNoiseReductionLevel, strNode(ec.NoiseReduction))
 	setMappingValue(root, configKeyAutoReconnect, boolNode(ec.AutoReconnect))
+	setMappingValue(root, configKeyStartInTray, boolNode(ec.StartInTray))
 	setMappingValue(root, configKeySessionRefresh, intNode(ec.SessionRefreshInterval))
 	setMappingValue(root, configKeyAutomations, automationsNode(ec.Automations))
 	setMappingValue(root, configKeyAppearance, appearanceNode(ec.Appearance))
@@ -356,6 +361,7 @@ func appearanceNode(a Appearance) *yaml.Node {
 		strNode("slider_layout"), strNode(a.SliderLayout),
 		strNode("touch"), boolNode(a.Touch),
 		strNode("splash"), boolNode(a.Splash),
+		strNode("splash_delay"), intNode(a.SplashDelay),
 	}}
 }
 

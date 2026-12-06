@@ -35,6 +35,7 @@ type Deej struct {
 	verbose     bool
 
 	openSettingsOnStart bool
+	autostarted         bool // started by Windows with --autostart
 	firstRun            bool
 	splash              *splashScreen // start screen for a slow start, closed when deej is ready
 
@@ -114,7 +115,6 @@ func (d *Deej) Initialize() error {
 			firstRun = true
 		}
 	}
-	d.openSettingsOnStart = d.openSettingsOnStart || firstRun
 	d.firstRun = firstRun
 
 	// load the config for the first time
@@ -123,9 +123,18 @@ func (d *Deej) Initialize() error {
 		return fmt.Errorf("load config during init: %w", err)
 	}
 
-	// a slow start (more than 3 seconds until the tray is ready) shows a small start screen
+	// d.openSettingsOnStart is set from the command line. a first run opens the window too,
+	// except when Windows starts deej and the user wants the tray only
+	fromFlag := d.openSettingsOnStart
+	d.openSettingsOnStart = fromFlag || firstRun
+	if d.autostarted && !fromFlag {
+		d.openSettingsOnStart = !d.config.StartInTray
+	}
+
+	// a slow start (longer than the chosen delay until the tray is ready) shows a small start screen
 	if d.config.Appearance.Splash {
-		d.splash = newSplash(splashDelay-time.Since(processStart), d.config.Appearance.Theme)
+		delay := time.Duration(clampInt(d.config.Appearance.SplashDelay, 0, 10)) * time.Second
+		d.splash = newSplash(delay-time.Since(processStart), d.config.Appearance.Theme)
 	}
 
 	// initialize the session map
@@ -294,6 +303,5 @@ func (d *Deej) stop() error {
 }
 
 // the start screen shows only if deej is not ready this long after the process started
-const splashDelay = 3 * time.Second
 
 var processStart = time.Now()

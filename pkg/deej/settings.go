@@ -45,6 +45,11 @@ func (d *Deej) OpenSettingsOnStart() {
 	d.openSettingsOnStart = true
 }
 
+// SetAutostarted tells deej that Windows started it (--autostart)
+func (d *Deej) SetAutostarted(v bool) {
+	d.autostarted = v
+}
+
 // ShowTrayMenu opens deej's themed tray menu (windows right-click)
 func (d *Deej) ShowTrayMenu() {
 	if d.settings == nil {

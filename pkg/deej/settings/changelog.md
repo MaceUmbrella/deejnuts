@@ -3,24 +3,29 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.4.2 (2026-12-06)
+
+- You can set how long deej nuts waits before it shows the start screen (0 to 10 seconds, default 2).
+- New: "Start in the system tray" in General. When Windows starts deej nuts, no window opens.
+- Header: the version shows next to the name, above the slogan.
+- The tray menu has no empty space at the bottom.
+
 ## 1.4.1 (2026-12-06)
 
 - New name: deej nuts. Just twist the knob or slide it in.
-- deej nuts connects to the board much faster. After "Find my board" it connected 3 seconds later; now in less than 0.1 seconds. When you connect the board again, deej nuts connects in about 0.3 seconds, not after up to 3 seconds.
-- When you connect the board to a different USB port, deej nuts finds it on the new COM port and connects. You do not have to change the port in the settings.
-- New: program a board from Board > Program a board (Arduino Micro, Leonardo, Uno and Nano, 1 to 6 sliders). You do not need the Arduino IDE. A warning shows before deej nuts erases the board.
-- Smooth volume: you can set the ramp time (0.5 to 10 seconds). New option: when the board would make an app louder, deej nuts waits until you move that slider. A notification tells you when the board changes the volume.
-- Keyboard sliders: a key push up now goes up each time. Before, only the first push went up. The step size is now in volume percent.
-- Keyboard sliders: new default keys Alt + Shift with steps of 5%. The list shows only modifier keys that work well.
-- Sliders page: new simple view (the default) that shows only the sliders. Use "Full" to change what each slider controls. All sliders have the same length.
-- Apps that are not open now also show their icon (from the Start menu, installed programs and game libraries). Apps without an icon show their first letter.
+- Faster connection: after "Find my board", less than 0.1 seconds (before: 3 seconds). When you connect the board again, deej nuts connects at once.
+- When you connect the board to a different USB port, deej nuts finds the new COM port.
+- New: Board > Program a board writes the deej program to an Arduino Micro, Leonardo, Uno or Nano (1 to 6 sliders). You do not need the Arduino IDE.
+- Smooth volume: set the ramp time (0.5 to 10 seconds). Optional: a louder volume waits until you move the slider. A notification tells you when the board changes the volume.
+- Keyboard sliders: repeated key pushes now go up each time. New defaults: Alt + Shift, steps of 5%. Only modifier keys that work well show.
+- Sliders page: a simple view (default) shows only the sliders. All sliders have the same length.
+- Apps that are not open show their icon. Apps without an icon show their first letter.
 - The tray icon is grey when no board is connected.
-- The tray menu (right-click) is smaller, opens next to the pointer and has switches for volume control, volume popup, keyboard sliders and testing mode.
-- New: a start screen shows when deej nuts takes more than 3 seconds to start. You can turn it off in General.
-- Notifications show the correct logo.
-- The quick settings popup does not flash when you close a section.
-- Every slider (also board health and the size setting) has the same rectangular knob.
-- What is new: each version is closed. Click a version to see its changes.
+- The tray menu is smaller, opens at the pointer and has quick switches.
+- A start screen shows when deej nuts takes more than 3 seconds to start.
+- Notifications show the correct logo. The quick settings popup does not flash.
+- All sliders have the same rectangular knob.
+- What is new: click a version to see its changes.
 - Less text that only repeats a heading or an icon.
 
 ## 1.4.0 (2026-12-06)

@@ -11,8 +11,7 @@
   <header class="topbar" id="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="3" height="18" rx="1.5" opacity=".35"/><rect x="10.5" y="3" width="3" height="18" rx="1.5" opacity=".35"/><rect x="18" y="3" width="3" height="18" rx="1.5" opacity=".35"/><rect x="1.5" y="12" width="6" height="3.5" rx="1.2"/><rect x="9" y="6" width="6" height="3.5" rx="1.2"/><rect x="16.5" y="15" width="6" height="3.5" rx="1.2"/></svg></span>
-      <div class="brand-text"><h1>deej nuts</h1><span class="muted brand-sub">just twist the knob or slide it in</span></div>
-      <span class="muted small" id="version"></span>
+      <div class="brand-text"><div class="brand-title"><h1>deej nuts</h1><span class="muted small" id="version"></span></div><span class="muted brand-sub">just twist the knob or slide it in</span></div>
     </div>
     <div class="top-right">
       <button class="btn small" id="pauseBtn" title="Stop all volume changes until you resume"></button>
@@ -243,8 +242,14 @@
         <div class="card">
           <label class="setting"><div class="text"><strong id="autostartLabel">Start deej nuts with Windows</strong></div>
             <input type="checkbox" class="switch-input" id="autostart"><span class="switch"></span></label>
-          <label class="setting"><div class="text"><strong>Show a start screen when deej nuts opens slowly</strong><span class="muted small block">Shows when start takes more than 3 seconds.</span></div>
+          <label class="setting" id="startInTrayRow"><div class="text"><strong>Start in the system tray</strong><span class="muted small block">When Windows starts deej nuts, no window opens.</span></div>
+            <input type="checkbox" class="switch-input" id="startInTray"><span class="switch"></span></label>
+          <label class="setting"><div class="text"><strong>Show a start screen when deej nuts opens slowly</strong><span class="muted small block">Shows when deej nuts takes longer to start than the time below.</span></div>
             <input type="checkbox" class="switch-input" id="splash"><span class="switch"></span></label>
+          <div class="setting" id="splashDelayRow">
+            <div class="text"><strong>Wait before it shows</strong></div>
+            <div class="dd-slot" id="splashDelay"></div>
+          </div>
           <div class="setting">
             <div class="text"><strong>Look for new apps</strong><span class="muted small block">How frequently deej nuts looks for apps that started to play audio.</span></div>
             <div class="dd-slot" id="sessionRefresh"></div>

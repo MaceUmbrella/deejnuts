@@ -34,7 +34,30 @@ func AutostartEnabled() (bool, error) {
 	}
 
 	// an entry pointing at an older copy of deej somewhere else counts as off
-	return strings.EqualFold(strings.Trim(value, `"`), exe), nil
+	if !autostartValueMatches(value, exe) {
+		return false, nil
+	}
+
+	// an entry from an older version has no --autostart flag: rewrite it
+	if !strings.HasSuffix(strings.TrimSpace(value), autostartFlag) {
+		_ = SetAutostart(true)
+	}
+	return true, nil
+}
+
+// autostartFlag tells deej that Windows started it, so it can stay in the tray
+const autostartFlag = "--autostart"
+
+// autostartValue is the Run key value for the given exe path
+func autostartValue(exe string) string {
+	return `"` + exe + `" ` + autostartFlag
+}
+
+// autostartValueMatches reports whether a Run key value starts the given exe, with or without the flag
+func autostartValueMatches(value, exe string) bool {
+	v := strings.TrimSpace(value)
+	v = strings.TrimSpace(strings.TrimSuffix(v, autostartFlag))
+	return strings.EqualFold(strings.Trim(v, `"`), exe)
 }
 
 // SetAutostart adds or removes deej from the user's Windows startup programs
@@ -58,5 +81,5 @@ func SetAutostart(enabled bool) error {
 	}
 
 	// deej changes into its own folder on startup, so no working directory is needed here
-	return key.SetStringValue(autostartRegistryName, `"`+exe+`"`)
+	return key.SetStringValue(autostartRegistryName, autostartValue(exe))
 }

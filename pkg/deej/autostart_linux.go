@@ -47,6 +47,6 @@ func SetAutostart(enabled bool) error {
 		return err
 	}
 
-	entry := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=deej\nExec=%q\nPath=%s\nX-GNOME-Autostart-enabled=true\n", exe, filepath.Dir(exe))
+	entry := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=deej\nExec=%q --autostart\nPath=%s\nX-GNOME-Autostart-enabled=true\n", exe, filepath.Dir(exe))
 	return os.WriteFile(path, []byte(entry), 0644)
 }

@@ -30,6 +30,9 @@ type CanonicalConfig struct {
 	// keep retrying the serial connection when the board is missing or unplugged
 	AutoReconnect bool
 
+	// when windows starts deej (--autostart), stay in the tray instead of opening the settings window
+	StartInTray bool
+
 	// re-scan audio sessions every this many seconds (0 = off)
 	SessionRefreshInterval int
 
@@ -77,6 +80,7 @@ const (
 	configKeyBaudRate            = "baud_rate"
 	configKeyNoiseReductionLevel = "noise_reduction"
 	configKeyAutoReconnect       = "auto_reconnect"
+	configKeyStartInTray         = "start_in_tray"
 	configKeySessionRefresh      = "session_refresh_interval"
 	configKeyAutomations         = "automations"
 
@@ -116,6 +120,7 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 	userConfig.SetDefault(configKeyCOMPort, defaultCOMPort)
 	userConfig.SetDefault(configKeyBaudRate, defaultBaudRate)
 	userConfig.SetDefault(configKeyAutoReconnect, true)
+	userConfig.SetDefault(configKeyStartInTray, true)
 	userConfig.SetDefault(configKeySessionRefresh, 0)
 
 	internalConfig := viper.New()
@@ -267,6 +272,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.InvertSliders = cc.userConfig.GetBool(configKeyInvertSliders)
 	cc.NoiseReductionLevel = cc.userConfig.GetString(configKeyNoiseReductionLevel)
 	cc.AutoReconnect = cc.userConfig.GetBool(configKeyAutoReconnect)
+	cc.StartInTray = cc.userConfig.GetBool(configKeyStartInTray)
 
 	cc.Automations = automationsFromMap(cc.userConfig.GetStringMapString(configKeyAutomations))
 	cc.Appearance = appearanceFromMap(cc.userConfig.GetStringMapString(configKeyAppearance))

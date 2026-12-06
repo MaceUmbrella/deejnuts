@@ -18,8 +18,11 @@ type Appearance struct {
 	// Touch makes controls easier to hit with a finger (larger invisible hit areas)
 	Touch bool `json:"touch"`
 
-	// Splash shows a small start screen when deej takes more than 3 seconds to start
+	// Splash shows a small start screen when deej takes longer than SplashDelay to start
 	Splash bool `json:"splash"`
+
+	// SplashDelay is how many seconds deej waits before it shows the start screen (0-10)
+	SplashDelay int `json:"splashDelay"`
 }
 
 const (
@@ -29,10 +32,12 @@ const (
 
 const configKeyAppearance = "appearance"
 
+const defaultSplashDelay = 2
+
 var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func defaultAppearance() Appearance {
-	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100, SliderLayout: sliderLayoutVertical, Splash: true}
+	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100, SliderLayout: sliderLayoutVertical, Splash: true, SplashDelay: defaultSplashDelay}
 }
 
 func appearanceFromMap(raw map[string]string) Appearance {
@@ -64,6 +69,10 @@ func appearanceFromMap(raw map[string]string) Appearance {
 		a.Splash = v
 	}
 
+	if v, err := strconv.Atoi(strings.TrimSpace(raw["splash_delay"])); err == nil {
+		a.SplashDelay = clampInt(v, 0, 10)
+	}
+
 	return a
 }
 
@@ -71,7 +80,7 @@ func (a Appearance) normalized() Appearance {
 	n := appearanceFromMap(map[string]string{
 		"theme": a.Theme, "accent": a.Accent, "scale": strconv.Itoa(a.Scale),
 		"slider_layout": a.SliderLayout, "touch": strconv.FormatBool(a.Touch),
-		"splash": strconv.FormatBool(a.Splash),
+		"splash": strconv.FormatBool(a.Splash), "splash_delay": strconv.Itoa(a.SplashDelay),
 	})
 	if a.Scale == 0 {
 		n.Scale = 100
