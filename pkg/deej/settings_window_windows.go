@@ -233,8 +233,14 @@ func (ww *webWindow) closed() {
 func setWindowIconFromExe(hwnd win.HWND) {
 	instance := win.GetModuleHandle(nil)
 
-	// rsrc gives deej's icon group resource id 8 (ids 2-7 are the individual icon sizes)
-	icon := win.LoadIcon(instance, win.MAKEINTRESOURCE(8))
+	// rsrc 0.10+ gives deej's icon group resource id 2 (the sizes follow it);
+	// older rsrc versions put the group last (id 8), so try both
+	var icon win.HICON
+	for _, id := range []uintptr{2, 8} {
+		if icon = win.LoadIcon(instance, win.MAKEINTRESOURCE(id)); icon != 0 {
+			break
+		}
+	}
 	if icon == 0 {
 		return
 	}

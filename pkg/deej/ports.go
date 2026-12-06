@@ -275,13 +275,16 @@ func parseSliderLine(line string) ([]float32, bool) {
 	return values, true
 }
 
+// portInUseMessage is the probe error shown when another program holds the port
+const portInUseMessage = "port is in use by another program"
+
 func describePortError(err error) string {
 	msg := err.Error()
 	lower := strings.ToLower(msg)
 
 	switch {
 	case strings.Contains(lower, "access is denied") || strings.Contains(lower, "permission") || strings.Contains(lower, "busy"):
-		return "port is in use by another program"
+		return portInUseMessage
 	case strings.Contains(lower, "cannot find") || strings.Contains(lower, "no such file"):
 		return "port not found"
 	}

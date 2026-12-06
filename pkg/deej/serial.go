@@ -227,6 +227,13 @@ func (sio *SerialIO) resolvePort() (string, error) {
 	sio.lastAutoProbeAt = time.Now()
 	sio.stateLock.Unlock()
 
+	// a busy port is most likely the board, held by another deej or a serial monitor
+	for _, result := range results {
+		if result.Error == portInUseMessage {
+			return "", fmt.Errorf("%s is in use by another program: %w", result.Port, os.ErrPermission)
+		}
+	}
+
 	return "", notFound
 }
 

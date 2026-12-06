@@ -203,7 +203,11 @@ func (d *Deej) run() {
 
 				// the welcome toast already covers a first run
 				if errors.Is(err, os.ErrPermission) {
-					d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", d.config.ConnectionInfo.COMPort),
+					port := d.config.ConnectionInfo.COMPort
+					if strings.EqualFold(port, autoCOMPort) {
+						port = "your board"
+					}
+					d.notifier.Notify(fmt.Sprintf("Can't connect to %s!", port),
 						"This port is in use by another program, like another deej or a serial monitor. deej will keep trying.")
 				} else if !d.firstRun {
 					where := ""
