@@ -23,3 +23,6 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 	showSettingsWindow(logger, url)
 }
+
+// toggleTrayMenu: outside windows the tray keeps its native menu
+func toggleTrayMenu(logger *zap.SugaredLogger, url string) {}

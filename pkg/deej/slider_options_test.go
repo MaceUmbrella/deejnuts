@@ -3,38 +3,38 @@ package deej
 import "testing"
 
 func TestSliderVolume(t *testing.T) {
-	yes := true
-	three := 10
-	cc := &CanonicalConfig{
-		SliderCurve: curveLinear,
-		SliderOptions: map[int]SliderOption{
-			1: {Invert: &yes},
-			2: {Curve: curveLog},
-			3: {Deadzone: &three},
-		},
+	cc := &CanonicalConfig{SliderCurve: curveLinear}
+	if got := cc.sliderVolume(0, 0.5); got != 0.5 {
+		t.Errorf("linear: got %v", got)
 	}
 
-	cases := []struct {
-		idx  int
-		in   float32
-		want float32
-	}{
-		{0, 0.5, 0.5},
-		{1, 0.25, 0.75},
-		{2, 0.5, 0.25},
-		{3, 0.05, 0},
-		{3, 0.95, 1},
-		{3, 0.5, 0.5},
+	cc.SliderCurve = curveLog
+	if got := cc.sliderVolume(2, 0.5); got != 0.25 {
+		t.Errorf("log: got %v", got)
 	}
-	for _, c := range cases {
-		if got := cc.sliderVolume(c.idx, c.in); got != c.want {
-			t.Errorf("slider %d at %v: got %v, want %v", c.idx, c.in, got, c.want)
+
+	cc.SliderCurve = curveLinear
+	cc.SliderDeadzone = 10
+	for _, c := range []struct{ in, want float32 }{{0.05, 0}, {0.95, 1}, {0.5, 0.5}} {
+		if got := cc.sliderVolume(3, c.in); got != c.want {
+			t.Errorf("deadzone at %v: got %v, want %v", c.in, got, c.want)
 		}
 	}
 
+	cc.SliderDeadzone = 0
 	cc.InvertSliders = true
 	if got := cc.sliderVolume(0, 0.2); got != 0.8 {
 		t.Errorf("global invert: got %v", got)
+	}
+}
+
+func TestOldPerSliderOptionsIgnored(t *testing.T) {
+	got := parseSliderOptions(map[string]interface{}{
+		"0": map[string]interface{}{"name": "Games", "curve": "log", "invert": true},
+		"1": map[string]interface{}{"curve": "exp"},
+	})
+	if len(got) != 1 || got[0].Name != "Games" {
+		t.Fatalf("got %+v", got)
 	}
 }
 

@@ -3,9 +3,11 @@ package deej
 import (
 	"fmt"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/lxn/win"
@@ -14,8 +16,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// volumeOverlay is a small on-screen popup showing a slider's volume, like the one Windows shows
-// for media keys. it never takes focus, ignores the mouse, and hides itself after a moment
+// volumeOverlay is a small on-screen popup showing slider volumes, like the one Windows shows
+// for media keys. it never takes focus and ignores the mouse. each slider that moves gets a row;
+// a row goes away a moment after its slider stops, and the popup hides when no row is left
 type volumeOverlay struct {
 	logger *zap.SugaredLogger
 
@@ -24,19 +27,28 @@ type volumeOverlay struct {
 	hwnd  win.HWND
 
 	lock  sync.Mutex
+	rows  map[int]*overlayRow // by slider index
+	style overlayStyle
+	shown int // rows the window is sized for
+}
+
+type overlayRow struct {
 	title string
 	value float32
-	style overlayStyle
+	at    time.Time
 }
 
 const (
 	overlayShowMsg   = win.WM_APP + 1
 	overlayTimerID   = 1
-	overlayHideAfter = 1400 // ms
+	overlayTick      = 150 // ms
+	overlayHideAfter = 1400 * time.Millisecond
 
-	// logical (96 dpi) size
-	overlayWidth  = 300
-	overlayHeight = 76
+	// logical (96 dpi) sizes
+	overlayMinWidth = 300
+	overlayMaxWidth = 520
+	overlayPadY     = 8
+	overlayRowH     = 60
 )
 
 var (
@@ -52,23 +64,23 @@ var (
 )
 
 const (
-	lwaAlpha      = 0x2
-	dtLeft        = 0x0
-	dtRight       = 0x2
-	dtVCenter     = 0x4
-	dtSingleLine  = 0x20
-	dtEndEllipsis = 0x8000
-	dtNoPrefix    = 0x800
+	lwaAlpha     = 0x2
+	dtLeft       = 0x0
+	dtRight      = 0x2
+	dtVCenter    = 0x4
+	dtSingleLine = 0x20
+	dtCalcRect   = 0x400
+	dtNoPrefix   = 0x800
 )
 
 var theOverlay *volumeOverlay
 
 func newVolumeOverlay(logger *zap.SugaredLogger) *volumeOverlay {
-	return &volumeOverlay{logger: logger.Named("overlay"), ready: make(chan struct{})}
+	return &volumeOverlay{logger: logger.Named("overlay"), ready: make(chan struct{}), rows: map[int]*overlayRow{}}
 }
 
-// Show displays (or updates) the overlay. safe to call from any goroutine
-func (o *volumeOverlay) Show(title string, value float32, style overlayStyle) {
+// Show displays (or updates) the row of one slider. safe to call from any goroutine
+func (o *volumeOverlay) Show(idx int, title string, value float32, style overlayStyle) {
 	o.once.Do(func() { go o.run() })
 	<-o.ready
 
@@ -77,8 +89,7 @@ func (o *volumeOverlay) Show(title string, value float32, style overlayStyle) {
 	}
 
 	o.lock.Lock()
-	o.title = title
-	o.value = value
+	o.rows[idx] = &overlayRow{title: title, value: value, at: time.Now()}
 	o.style = style
 	o.lock.Unlock()
 
@@ -108,7 +119,7 @@ func (o *volumeOverlay) run() {
 	}
 
 	exStyle := uint32(win.WS_EX_TOPMOST | win.WS_EX_TOOLWINDOW | win.WS_EX_NOACTIVATE | win.WS_EX_LAYERED | win.WS_EX_TRANSPARENT)
-	o.hwnd = win.CreateWindowEx(exStyle, className, nil, win.WS_POPUP, 0, 0, overlayWidth, overlayHeight, 0, 0, instance, nil)
+	o.hwnd = win.CreateWindowEx(exStyle, className, nil, win.WS_POPUP, 0, 0, overlayMinWidth, overlayRowH, 0, 0, instance, nil)
 	if o.hwnd == 0 {
 		o.logger.Warn("Failed to create overlay window")
 		close(o.ready)
@@ -133,11 +144,66 @@ func (o *volumeOverlay) scale(v int32) int32 {
 	return v * dpi / 96
 }
 
-// position the overlay on the screen the user is looking at, where they chose
+// sortedRows returns the visible rows in slider order
+func (o *volumeOverlay) sortedRows() []overlayRow {
+	o.lock.Lock()
+	defer o.lock.Unlock()
+	idx := make([]int, 0, len(o.rows))
+	for i := range o.rows {
+		idx = append(idx, i)
+	}
+	sort.Ints(idx)
+	rows := make([]overlayRow, 0, len(idx))
+	for _, i := range idx {
+		rows = append(rows, *o.rows[i])
+	}
+	return rows
+}
+
+// prune drops rows whose slider stopped a while ago and returns how many are left
+func (o *volumeOverlay) prune() int {
+	o.lock.Lock()
+	defer o.lock.Unlock()
+	for i, r := range o.rows {
+		if time.Since(r.at) > overlayHideAfter {
+			delete(o.rows, i)
+		}
+	}
+	return len(o.rows)
+}
+
+// width that fits the longest title on one line (titles are never cut off)
+func (o *volumeOverlay) neededWidth(rows []overlayRow) int32 {
+	dc := win.GetDC(o.hwnd)
+	defer win.ReleaseDC(o.hwnd, dc)
+	font := o.font(14, win.FW_SEMIBOLD)
+	old := win.SelectObject(dc, win.HGDIOBJ(font))
+	defer func() { win.SelectObject(dc, old); win.DeleteObject(win.HGDIOBJ(font)) }()
+
+	w := o.scale(overlayMinWidth)
+	for _, r := range rows {
+		rect := win.RECT{Right: 4000, Bottom: 100}
+		drawText(dc, r.title, &rect, dtSingleLine|dtNoPrefix|dtCalcRect)
+		if need := rect.Right + o.scale(18*2+72); need > w {
+			w = need
+		}
+	}
+	if limit := o.scale(overlayMaxWidth); w > limit {
+		w = limit
+	}
+	return w
+}
+
+// position the overlay on the screen the user is looking at, where they chose, sized for its rows
 func (o *volumeOverlay) place() {
+	rows := o.sortedRows()
 	o.lock.Lock()
 	position := o.style.Position
+	o.shown = len(rows)
 	o.lock.Unlock()
+	if len(rows) == 0 {
+		return
+	}
 
 	monitor := win.MonitorFromWindow(win.GetForegroundWindow(), win.MONITOR_DEFAULTTOPRIMARY)
 
@@ -147,7 +213,7 @@ func (o *volumeOverlay) place() {
 		return
 	}
 
-	w, h := o.scale(overlayWidth), o.scale(overlayHeight)
+	w, h := o.neededWidth(rows), o.scale(overlayPadY*2+overlayRowH*int32(len(rows)))
 	work := info.RcWork
 	margin := o.scale(32)
 
@@ -201,8 +267,9 @@ func (o *volumeOverlay) paint() {
 	hdc := win.BeginPaint(o.hwnd, &ps)
 	defer win.EndPaint(o.hwnd, &ps)
 
+	rows := o.sortedRows()
 	o.lock.Lock()
-	title, value, style := o.title, o.value, o.style
+	style := o.style
 	o.lock.Unlock()
 
 	colors := style.colors()
@@ -214,34 +281,37 @@ func (o *volumeOverlay) paint() {
 
 	pad := o.scale(18)
 	win.SetBkMode(hdc, win.TRANSPARENT)
-
-	// title on the left, percentage on the right
 	titleFont := o.font(14, win.FW_SEMIBOLD)
+	pctFont := o.font(20, win.FW_BOLD)
 	old := win.SelectObject(hdc, win.HGDIOBJ(titleFont))
 	win.SetTextColor(hdc, win.COLORREF(colors.text))
-	titleRect := win.RECT{Left: pad, Top: o.scale(12), Right: client.Right - pad - o.scale(64), Bottom: o.scale(40)}
-	drawText(hdc, title, &titleRect, dtLeft|dtVCenter|dtSingleLine|dtEndEllipsis|dtNoPrefix)
 
-	pctFont := o.font(20, win.FW_BOLD)
-	win.SelectObject(hdc, win.HGDIOBJ(pctFont))
-	pctRect := win.RECT{Left: client.Right - pad - o.scale(80), Top: o.scale(10), Right: client.Right - pad, Bottom: o.scale(42)}
-	drawText(hdc, fmt.Sprintf("%d%%", int(value*100+0.5)), &pctRect, dtRight|dtVCenter|dtSingleLine|dtNoPrefix)
+	for i, r := range rows {
+		top := o.scale(overlayPadY + overlayRowH*int32(i))
+
+		// title on the left, percentage on the right
+		win.SelectObject(hdc, win.HGDIOBJ(titleFont))
+		titleRect := win.RECT{Left: pad, Top: top + o.scale(8), Right: client.Right - pad - o.scale(64), Bottom: top + o.scale(36)}
+		drawText(hdc, r.title, &titleRect, dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
+
+		win.SelectObject(hdc, win.HGDIOBJ(pctFont))
+		pctRect := win.RECT{Left: client.Right - pad - o.scale(80), Top: top + o.scale(6), Right: client.Right - pad, Bottom: top + o.scale(38)}
+		drawText(hdc, fmt.Sprintf("%d%%", int(r.value*100+0.5)), &pctRect, dtRight|dtVCenter|dtSingleLine|dtNoPrefix)
+
+		// level bar
+		barTop := top + o.scale(44)
+		track := win.RECT{Left: pad, Top: barTop, Right: client.Right - pad, Bottom: barTop + o.scale(8)}
+		fillRect(hdc, &track, colors.track)
+		fill := track
+		fill.Right = track.Left + int32(float32(track.Right-track.Left)*r.value)
+		if fill.Right > fill.Left {
+			fillRect(hdc, &fill, colors.accent)
+		}
+	}
 
 	win.SelectObject(hdc, old)
 	win.DeleteObject(win.HGDIOBJ(titleFont))
 	win.DeleteObject(win.HGDIOBJ(pctFont))
-
-	// level bar
-	barTop := o.scale(50)
-	barHeight := o.scale(8)
-	track := win.RECT{Left: pad, Top: barTop, Right: client.Right - pad, Bottom: barTop + barHeight}
-	fillRect(hdc, &track, colors.track)
-
-	fill := track
-	fill.Right = track.Left + int32(float32(track.Right-track.Left)*value)
-	if fill.Right > fill.Left {
-		fillRect(hdc, &fill, colors.accent)
-	}
 }
 
 func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
@@ -251,12 +321,23 @@ func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 	case overlayShowMsg:
 		o.place()
 		win.InvalidateRect(hwnd, nil, false)
-		win.SetTimer(hwnd, overlayTimerID, overlayHideAfter, 0)
+		win.SetTimer(hwnd, overlayTimerID, overlayTick, 0)
 		return 0
 
 	case win.WM_TIMER:
-		win.KillTimer(hwnd, overlayTimerID)
-		win.ShowWindow(hwnd, win.SW_HIDE)
+		left := o.prune()
+		if left == 0 {
+			win.KillTimer(hwnd, overlayTimerID)
+			win.ShowWindow(hwnd, win.SW_HIDE)
+			return 0
+		}
+		o.lock.Lock()
+		changed := left != o.shown
+		o.lock.Unlock()
+		if changed {
+			o.place()
+			win.InvalidateRect(hwnd, nil, false)
+		}
 		return 0
 
 	case win.WM_PAINT:

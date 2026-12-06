@@ -14,8 +14,6 @@ let pickerTimer = null;
 let lastValues = [];
 let classifyPending = false;
 let moveTimers = {};
-let openOptions = new Set(); // slider cards with the ⚙ panel open
-let justOpened = -1;         // slider whose options panel should animate in
 let justAdded = -1;          // slider card that should animate in
 let page = "";
 
@@ -87,19 +85,14 @@ function popupTitle(idx) {
   return targets.length ? `Slider ${idx + 1} · ${sliderSummary(targets)}` : `Slider ${idx + 1}`;
 }
 
-// how a slider maps a raw position to volume, same as the backend
-function effective(idx) {
-  const o = opts(idx);
+// how a slider maps a raw position to volume, same as the backend (the same for all sliders)
+function effective() {
   const c = draft.config;
-  return {
-    invert: o.invert != null ? o.invert : c.invertSliders,
-    curve: o.curve || c.sliderCurve || "linear",
-    deadzone: o.deadzone != null ? o.deadzone : (c.sliderDeadzone || 0),
-  };
+  return { invert: !!c.invertSliders, curve: c.sliderCurve || "linear", deadzone: c.sliderDeadzone || 0 };
 }
 
 function shapeVolume(idx, v) {
-  const e = effective(idx);
+  const e = effective();
   if (e.deadzone > 0) {
     const dz = e.deadzone / 100;
     v = Math.max(0, Math.min(1, (v - dz) / (1 - 2 * dz)));
@@ -139,12 +132,13 @@ function showPage(name) {
     // a page that's hidden mid-animation drops its animation; the new one starts fresh
     if (!s.hidden && changedPage) enter(s, "0.6rem");
   }
-  for (const b of document.querySelectorAll(".nav")) {
+  for (const b of document.querySelectorAll(".nav[data-page]")) {
     if (b.dataset.page === name) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }
   if (changedPage) window.scrollTo({ top: 0 });
   if (name === "connection") pollHealth();
+  updateStuck();
   history.replaceState(null, "", location.search + "#" + name);
 }
 
@@ -187,28 +181,6 @@ function suggestionFor(idx) {
   return null;
 }
 
-function optionSelect(label, value, choices, onchange) {
-  return el("div", { class: "opt-row" }, el("span", {}, label),
-    dropdown({ label, value, options: choices.map(([v, text]) => ({ value: v, label: text })), onchange, className: "small" }));
-}
-
-function renderSliderOptions(idx) {
-  const o = opts(idx);
-  const c = draft.config;
-  const g = (text) => `${text} (default)`;
-  const curveName = (v) => (CURVES.find((x) => x.value === v) || CURVES[0]).label;
-
-  return el("div", { class: "slider-options" },
-    optionSelect("Curve", o.curve || "", [["", g(curveName(c.sliderCurve))], ...CURVES.map((x) => [x.value, x.label])],
-      (v) => { setOpt(idx, "curve", v || undefined); paintLevels(lastValues); }),
-    optionSelect("Dead zone", o.deadzone != null ? String(o.deadzone) : "",
-      [["", g(`${c.sliderDeadzone || 0}%`)], ...[0, 1, 2, 3, 5, 8, 10].map((n) => [String(n), `${n}%`])],
-      (v) => { setOpt(idx, "deadzone", v === "" ? undefined : parseInt(v, 10)); paintLevels(lastValues); }),
-    optionSelect("Invert", o.invert == null ? "" : String(o.invert),
-      [["", g(c.invertSliders ? "On" : "Off")], ["true", "On"], ["false", "Off"]],
-      (v) => { setOpt(idx, "invert", v === "" ? undefined : v === "true"); paintLevels(lastValues); }));
-}
-
 function renderSliders() {
   ensureSliders(sliderCount());
   const wrap = $("sliders");
@@ -219,10 +191,7 @@ function renderSliders() {
     const shown = targets.filter((t) => !categoryOfTarget(t));
     const category = sliderCategory(idx);
     const chips = shown.length
-      ? shown.map((t) => el("span", { class: "chip" + (SPECIAL_LABELS[t.toLowerCase()] ? " special" : ""), title: t },
-          targetIcon(t) ? icon(targetIcon(t)) : null,
-          el("span", {}, targetLabel(t)),
-          el("button", { "aria-label": `Remove ${t}`, onclick: () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); } }, icon("x"))))
+      ? shown.map((t) => appTile(t, () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); }))
       : category ? [] : [el("span", { class: "empty" }, "Nothing assigned")];
 
     const mode = dropdown({
@@ -240,32 +209,22 @@ function renderSliders() {
     const name = el("input", {
       type: "text", class: "slider-name", value: opts(idx).name || "", placeholder: `Slider ${idx + 1}`,
       maxlength: "32", "aria-label": `Name for slider ${idx + 1}`, title: "Name shown in the volume popup",
-      oninput: (e) => { setOpt(idx, "name", e.target.value.trim() || undefined); renderPopupNames(); },
+      oninput: (e) => setOpt(idx, "name", e.target.value.trim() || undefined),
     });
 
-    const isOpen = openOptions.has(idx);
-    const custom = Object.keys(opts(idx)).some((k) => k !== "name");
     const suggestion = suggestionFor(idx);
 
-    const optionsPanel = isOpen ? renderSliderOptions(idx) : null;
     const card = el("div", { class: "slider", id: `slider-${idx}` },
       el("div", { class: "slider-head" },
         name,
-        el("button", { class: "btn icon" + (custom ? " on" : ""), title: "Curve, dead zone and invert for this slider",
-          "aria-expanded": String(isOpen), "aria-label": `Options for ${sliderName(idx)}`,
-          onclick: () => {
-            if (isOpen) openOptions.delete(idx); else { openOptions.add(idx); justOpened = idx; }
-            renderSliders();
-          } }, icon("tune")),
         idx === last && last > 0 ? el("button", { class: "btn icon remove", title: "Remove this slider", "aria-label": "Remove this slider",
           onclick: () => removeSlider() }, icon("x")) : null),
+      mode,
       el("div", { class: "slider-main" },
         el("div", { class: "meter" },
           fader(`level-${idx}`),
           el("span", { class: "pct", id: `pct-${idx}` }, "–")),
         el("div", { class: "slider-body" },
-          optionsPanel,
-          mode,
           chips.length ? el("div", { class: "chips" }, chips) : null,
           category ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
           el("div", { class: "spacer" }),
@@ -274,7 +233,6 @@ function renderSliders() {
             el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null,
           el("button", { class: "btn ghost small add-target", onclick: () => openPicker(idx) }, icon("plus"), "Add app"))));
     wrap.append(card);
-    if (optionsPanel && justOpened === idx) { enter(optionsPanel, "-0.3rem"); justOpened = -1; }
     if (justAdded === idx) { enter(card, "0.8rem"); justAdded = -1; }
   });
 
@@ -286,7 +244,6 @@ function renderSliders() {
   paintMatches();
   classifyTargets();
   paintLevels(lastValues);
-  renderPopupNames();
 }
 
 function removeSlider() {
@@ -295,7 +252,6 @@ function removeSlider() {
   if (last.length && !confirm(`${sliderName(n - 1)} has apps. Do you want to remove it?`)) return;
   draft.config.sliders.pop();
   delete draft.config.sliderOptions[String(n - 1)];
-  openOptions.delete(n - 1);
   renderSliders();
   renderVirtual();
   changed();
@@ -335,10 +291,8 @@ function paintMatches() {
       return;
     }
     box.replaceChildren(el("span", {}, "This slider controls:"),
-      el("div", { class: "chips" }, apps.map((a) => el("span", { class: "chip", title: a },
-        el("span", {}, a),
-        el("button", { "aria-label": `Remove ${a} from this slider`, title: `Not a ${CATEGORY_TEXT[category].one}? Remove it from this slider`,
-          onclick: () => choose(a, category, "ignore") }, icon("x"))))));
+      el("div", { class: "chips" }, apps.map((a) => appTile(a, () => choose(a, category, "ignore"),
+        `Not a ${CATEGORY_TEXT[category].one}? Remove ${prettyAppName(a)} from this slider`))));
   });
 }
 
@@ -446,19 +400,6 @@ function renderPopup() {
     "aria-label": pos.replace("-", " "),
     onclick: () => { a.overlayPosition = pos; renderPopup(); changed(); preview(pos); },
   }, el("span", { class: "pill" }))));
-}
-
-function renderPopupNames() {
-  const box = $("popupNames");
-  if (!box) return;
-  box.replaceChildren(...draft.config.sliders.map((_, idx) => el("label", { class: "name-row" },
-    el("span", { class: "muted small" }, `Slider ${idx + 1}`),
-    el("input", { type: "text", maxlength: "32", value: opts(idx).name || "", placeholder: popupTitle(idx),
-      oninput: (e) => {
-        setOpt(idx, "name", e.target.value.trim() || undefined);
-        const card = document.querySelector(`#slider-${idx} .slider-name`);
-        if (card) card.value = e.target.value;
-      } }))));
 }
 
 async function preview(pos) {
@@ -1169,11 +1110,74 @@ async function pollLive() {
   setTimeout(pollLive, document.hidden ? 1000 : 120);
 }
 
+// ---------- side menu ----------
+// wide window: the user's choice (saved as ui-state "navCollapsed"). narrow window (760px or less):
+// collapsed to icons, and the user can still open it until the window changes size class
+
+let navPref = false;
+let navNarrowOpen = false;
+const navNarrow = window.matchMedia("(max-width: 760px)");
+
+function applyNav() {
+  const collapsed = navNarrow.matches ? !navNarrowOpen : navPref;
+  document.documentElement.classList.toggle("nav-collapsed", collapsed);
+  const toggle = $("navToggle");
+  const text = collapsed ? "Make the menu larger" : "Make the menu smaller";
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.setAttribute("aria-label", text);
+  toggle.dataset.tip = text;
+  toggle.removeAttribute("title");
+  // tooltips with the label, only while the labels are hidden
+  for (const b of document.querySelectorAll(".nav[data-page], .nav-toggle")) {
+    const label = b.querySelector(".nav-label").textContent;
+    if (b === toggle) {
+      if (collapsed) b.title = text; else b.removeAttribute("title");
+    } else if (collapsed) {
+      b.title = label;
+    } else {
+      b.removeAttribute("title");
+      delete b.dataset.tip;
+    }
+  }
+}
+
+function wireNav() {
+  $("navToggle").onclick = () => {
+    if (navNarrow.matches) {
+      navNarrowOpen = !navNarrowOpen;
+    } else {
+      navPref = !navPref;
+      api("/api/ui-state", { method: "POST", body: JSON.stringify({ key: "navCollapsed", value: navPref }) }).catch(() => {});
+    }
+    applyNav();
+  };
+  navNarrow.addEventListener("change", () => { navNarrowOpen = false; applyNav(); });
+  applyNav();
+  api("/api/ui-state").then((st) => {
+    navPref = !!(st && st.navCollapsed);
+    applyNav();
+  }).catch(() => {});
+}
+
+// ---------- sticky page title ----------
+// .stuck shows the bottom border of the page title while it sits under the top bar
+
+function updateStuck() {
+  const top = $("topbar").offsetHeight;
+  for (const p of document.querySelectorAll("section.page")) {
+    const head = p.querySelector(".page-head");
+    if (head) head.classList.toggle("stuck", !p.hidden && p.getBoundingClientRect().top < top - 0.5);
+  }
+}
+
 // ---------- wiring ----------
 
 function wire() {
   hydrateIcons();
-  for (const b of document.querySelectorAll(".nav")) b.onclick = () => showPage(b.dataset.page);
+  for (const b of document.querySelectorAll(".nav[data-page]")) b.onclick = () => showPage(b.dataset.page);
+  wireNav();
+  window.addEventListener("scroll", updateStuck, { passive: true });
+  window.addEventListener("resize", updateStuck);
 
   const bindSwitch = (id, set) => { $(id).onchange = (e) => { set(e.target.checked); changed(); }; };
   const auto = (k) => (v) => { draft.config.automations[k] = v; };
@@ -1233,6 +1237,7 @@ function wire() {
   // the sidebar sticks below the top bar, whatever its height
   new ResizeObserver(() => {
     document.documentElement.style.setProperty("--topbar-h", $("topbar").offsetHeight + "px");
+    updateStuck();
   }).observe($("topbar"));
 
   $("scale").oninput = (e) => { draft.config.appearance.scale = parseInt(e.target.value, 10); $("scaleValue").textContent = e.target.value + "%"; applyAppearance(draft.config.appearance); changed(); };
@@ -1288,10 +1293,44 @@ function wire() {
   window.addEventListener("beforeunload", (e) => { if (draft && isDirty()) { e.preventDefault(); e.returnValue = ""; } });
 }
 
+// ---------- what is new (changelog.md, embedded) ----------
+// "## 1.4.0 (date)" starts a version, "- text" is one change. the newest version shows, the
+// others open with a button
+
+async function loadChangelog() {
+  let text = "";
+  try { text = await (await fetch("changelog.md")).text(); } catch (e) { return; }
+  const versions = [];
+  for (const line of text.split(/\r?\n/)) {
+    const head = line.match(/^##\s+(.+)$/);
+    if (head) { versions.push({ title: head[1].trim(), items: [] }); continue; }
+    const item = line.match(/^-\s+(.+)$/);
+    if (item && versions.length) versions[versions.length - 1].items.push(item[1].trim());
+  }
+  if (!versions.length) { $("whatsNew").hidden = true; return; }
+
+  const block = (v) => el("div", { class: "cl-version" },
+    el("h4", {}, "Version " + v.title),
+    el("ul", {}, v.items.map((t) => el("li", {}, t))));
+  $("changelogLatest").replaceChildren(block(versions[0]));
+  $("changelogOlder").replaceChildren(...versions.slice(1).map(block));
+
+  const toggle = $("changelogToggle");
+  toggle.hidden = versions.length < 2;
+  toggle.onclick = () => {
+    const open = $("changelogOlder").hidden;
+    $("changelogOlder").hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.querySelector("span").textContent = open ? "Hide older versions" : "Show older versions";
+    if (open) enter($("changelogOlder"), "-0.3rem");
+  };
+}
+
 (async function start() {
   wire();
   try {
     await Promise.all([loadState(), loadPorts(false)]);
+    loadChangelog();
     renderPorts();
     $("loading").hidden = true;
     const wanted = location.hash.slice(1);

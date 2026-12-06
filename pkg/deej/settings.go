@@ -45,6 +45,14 @@ func (d *Deej) OpenSettingsOnStart() {
 	d.openSettingsOnStart = true
 }
 
+// ShowTrayMenu opens deej's themed tray menu (windows right-click)
+func (d *Deej) ShowTrayMenu() {
+	if d.settings == nil {
+		return
+	}
+	toggleTrayMenu(d.logger.Named("settings"), d.settings.pageURL("menu.html"))
+}
+
 // ToggleQuickSettings opens or closes the small quick settings popup
 func (d *Deej) ToggleQuickSettings() {
 	if d.settings == nil {

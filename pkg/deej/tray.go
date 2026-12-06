@@ -8,7 +8,6 @@ import (
 	"github.com/getlantern/systray"
 
 	"github.com/omriharel/deej/pkg/deej/icon"
-	"github.com/omriharel/deej/pkg/deej/util"
 )
 
 func (d *Deej) initializeTray(onDone func()) {
@@ -21,6 +20,17 @@ func (d *Deej) initializeTray(onDone func()) {
 		systray.SetTitle("deej")
 		systray.SetTooltip("deej")
 
+		// left-clicking the tray icon opens quick settings, like a VPN app's mini panel
+		systray.SetOnLeftClick(d.ToggleQuickSettings)
+
+		// windows: right-click opens deej's own menu (menu.html), drawn in the app's theme, with
+		// the volume control switch. no native items, so windows shows no plain menu as well
+		if runtime.GOOS == "windows" {
+			systray.SetOnRightClick(d.ShowTrayMenu)
+			onDone()
+			return
+		}
+
 		quickSettings := systray.AddMenuItem("Quick settings", "Turn volume control on and off, and change common settings")
 
 		pause := systray.AddMenuItem("Pause volume control", "The sliders do not change the volume until you turn this off")
@@ -31,9 +41,6 @@ func (d *Deej) initializeTray(onDone func()) {
 				pause.Uncheck()
 			}
 		}
-
-		// left-clicking the tray icon opens quick settings too, like a VPN app's mini panel
-		systray.SetOnLeftClick(d.ToggleQuickSettings)
 
 		openSettings := systray.AddMenuItem("Settings", "Select the apps for each slider, the COM port and the startup options")
 		openSettings.SetIcon(icon.EditConfig)
@@ -88,18 +95,7 @@ func (d *Deej) initializeTray(onDone func()) {
 				// edit config
 				case <-editConfig.ClickedCh:
 					logger.Info("Edit config menu item clicked, opening config for editing")
-
-					editor := "notepad.exe"
-					switch runtime.GOOS {
-					case "linux":
-						editor = "xdg-open"
-					case "darwin":
-						editor = "open -t"
-					}
-
-					if err := util.OpenExternal(logger, editor, userConfigFilepath); err != nil {
-						logger.Warnw("Failed to open config file for editing", "error", err)
-					}
+					d.editConfigFile()
 
 				// refresh sessions
 				case <-refreshSessions.ClickedCh:

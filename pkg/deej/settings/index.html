@@ -22,13 +22,14 @@
 
   <div class="body">
     <nav class="sidebar" id="nav" aria-label="Settings sections">
-      <button class="nav" data-page="sliders"><i data-icon="sliders" class="ico"></i>Sliders<span class="count" id="pendingCount" hidden></span></button>
-      <button class="nav" data-page="automations"><i data-icon="sparkles" class="ico"></i>Automations</button>
-      <button class="nav" data-page="popup"><i data-icon="popup" class="ico"></i>Volume popup</button>
-      <button class="nav" data-page="connection"><i data-icon="plug" class="ico"></i>Board</button>
-      <button class="nav" data-page="keyboard"><i data-icon="keyboard" class="ico"></i>Keyboard</button>
-      <button class="nav" data-page="appearance"><i data-icon="palette" class="ico"></i>Appearance</button>
-      <button class="nav" data-page="general"><i data-icon="settings" class="ico"></i>General</button>
+      <button class="nav" data-page="sliders"><i data-icon="sliders" class="ico"></i><span class="nav-label">Sliders</span><span class="count" id="pendingCount" hidden></span></button>
+      <button class="nav" data-page="automations"><i data-icon="sparkles" class="ico"></i><span class="nav-label">Automations</span></button>
+      <button class="nav" data-page="popup"><i data-icon="popup" class="ico"></i><span class="nav-label">Volume popup</span></button>
+      <button class="nav" data-page="connection"><i data-icon="plug" class="ico"></i><span class="nav-label">Board</span></button>
+      <button class="nav" data-page="keyboard"><i data-icon="keyboard" class="ico"></i><span class="nav-label">Keyboard</span></button>
+      <button class="nav" data-page="appearance"><i data-icon="palette" class="ico"></i><span class="nav-label">Appearance</span></button>
+      <button class="nav" data-page="general"><i data-icon="settings" class="ico"></i><span class="nav-label">General</span></button>
+      <button class="nav nav-toggle" id="navToggle" type="button" aria-expanded="true" aria-label="Make the menu smaller"><i data-icon="chevron" class="ico"></i><span class="nav-label">Smaller menu</span></button>
     </nav>
 
     <main class="content" id="content">
@@ -44,7 +45,7 @@
         <div class="sliders" id="sliders"></div>
         <div class="card">
           <h3>How all sliders respond</h3>
-          <p class="muted small">To change this for one slider, use its <i data-icon="tune" class="inline-icon"></i> button.</p>
+          <p class="muted small">These settings apply to all sliders.</p>
           <div class="setting">
             <div class="text"><strong>Volume curve</strong><span class="muted small block">Log gives more control at low volume, like a real audio knob.</span></div>
             <div class="segmented" role="radiogroup" id="globalCurve" aria-label="Volume curve"></div>
@@ -93,7 +94,7 @@
       <section class="page" data-page="popup" hidden>
         <div class="page-head">
           <h2>Volume popup</h2>
-          <p class="muted">A small box on the screen. It shows the name and level of a slider while you move it.</p>
+          <p class="muted">A small box on the screen. It shows the name and level of each slider that you move. To give a slider a name, type it at the top of its card on the Sliders page.</p>
         </div>
         <div class="card">
           <label class="setting"><div class="text"><strong>Show the volume popup</strong></div>
@@ -104,11 +105,6 @@
             </div>
             <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>
           </div>
-        </div>
-        <div class="card">
-          <h3>Popup names</h3>
-          <p class="muted small">The popup shows the name of the slider. If the slider has no name, it shows the apps on it.</p>
-          <div id="popupNames" class="names-grid"></div>
         </div>
       </section>
 
@@ -264,6 +260,13 @@
             <div class="text"><strong id="updateTitle">You have <span id="currentVersion"></span></strong><span class="muted small block" id="updateText"></span></div>
             <div class="row"><button class="btn small" id="checkUpdate"><i data-icon="refresh"></i><span>Look now</span></button><button class="btn small primary" id="installUpdate" hidden>Update</button></div>
           </div>
+        </div>
+
+        <div class="card" id="whatsNew">
+          <h3>What is new</h3>
+          <div id="changelogLatest" class="changelog"></div>
+          <div id="changelogOlder" class="changelog" hidden></div>
+          <button class="btn small ghost" id="changelogToggle" aria-expanded="false" aria-controls="changelogOlder" hidden><i data-icon="chevron"></i><span>Show older versions</span></button>
         </div>
 
         <div class="card">

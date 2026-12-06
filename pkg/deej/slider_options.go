@@ -21,20 +21,17 @@ const (
 	configKeySliderOptions  = "slider_options"
 )
 
-// SliderOption overrides the global invert, curve and deadzone for one slider.
-// nil / empty fields follow the global setting
+// SliderOption holds what is set for one slider. Since 1.4.0 only the name: curve, dead zone and
+// invert are global (older per-slider values in the config are ignored and dropped on save)
 type SliderOption struct {
-	Name     string `json:"name,omitempty"` // shown in the volume popup and the settings, e.g. "Games"
-	Invert   *bool  `json:"invert,omitempty"`
-	Curve    string `json:"curve,omitempty"`
-	Deadzone *int   `json:"deadzone,omitempty"`
+	Name string `json:"name,omitempty"` // shown in the volume popup and the settings, e.g. "Games"
 }
 
 func validCurve(c string) bool {
 	return c == curveLinear || c == curveLog || c == curveExp
 }
 
-// parseSliderOptions reads the "slider_options" block: {0: {invert: true, curve: log, deadzone: 3}}
+// parseSliderOptions reads the "slider_options" block: {0: {name: Games}}
 func parseSliderOptions(raw map[string]interface{}) map[int]SliderOption {
 	result := map[int]SliderOption{}
 
@@ -50,26 +47,13 @@ func parseSliderOptions(raw map[string]interface{}) map[int]SliderOption {
 
 		var opt SliderOption
 		for k, v := range fields {
-			s := strings.ToLower(strings.TrimSpace(toString(v)))
-			switch strings.ToLower(k) {
-			case "name":
+			if strings.EqualFold(k, "name") {
 				opt.Name = cleanSliderName(toString(v))
-			case "invert":
-				if b, err := strconv.ParseBool(s); err == nil {
-					opt.Invert = &b
-				}
-			case "curve":
-				if validCurve(s) {
-					opt.Curve = s
-				}
-			case "deadzone":
-				if n, err := strconv.Atoi(s); err == nil {
-					n = clampInt(n, 0, 25)
-					opt.Deadzone = &n
-				}
 			}
 		}
-		result[idx] = opt
+		if opt.Name != "" {
+			result[idx] = opt
+		}
 	}
 
 	return result
@@ -100,24 +84,12 @@ func toString(v interface{}) string {
 	return ""
 }
 
-// sliderVolume turns a raw slider position (0..1) into the volume deej applies for that slider:
-// deadzone at both ends, then invert, then the response curve
-func (cc *CanonicalConfig) sliderVolume(idx int, position float32) float32 {
+// sliderVolume turns a raw slider position (0..1) into the volume deej applies: deadzone at both
+// ends, then invert, then the response curve. the same for every slider (idx is kept for callers)
+func (cc *CanonicalConfig) sliderVolume(_ int, position float32) float32 {
 	invert := cc.InvertSliders
 	curve := cc.SliderCurve
 	deadzone := cc.SliderDeadzone
-
-	if opt, ok := cc.SliderOptions[idx]; ok {
-		if opt.Invert != nil {
-			invert = *opt.Invert
-		}
-		if opt.Curve != "" {
-			curve = opt.Curve
-		}
-		if opt.Deadzone != nil {
-			deadzone = *opt.Deadzone
-		}
-	}
 
 	v := float64(position)
 

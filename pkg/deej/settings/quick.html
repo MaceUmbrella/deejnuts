@@ -13,18 +13,12 @@
     <div class="status" id="status"><span class="dot"></span><span id="statusText">…</span></div>
   </div>
 
-  <button class="q-power" id="power" role="switch" aria-checked="true">
-    <span class="q-power-icon"><i data-icon="power"></i></span>
-    <span class="grow"><strong id="powerTitle">Volume control on</strong><span class="small" id="powerText">The sliders change your volume</span></span>
-    <span class="switch"></span>
-  </button>
-
-  <div class="q-body">
+  <div class="q-body"><div class="q-content" id="qContent">
     <div class="pending q-pending" id="pending" hidden></div>
 
     <section class="q-sec" data-sec="sliders">
-      <button class="q-sec-head" aria-expanded="true" aria-controls="secSliders">Sliders<i data-icon="chevron"></i></button>
-      <div class="q-sec-body" id="secSliders"><div class="q-sec-inner"><div class="q-sliders" id="sliders"></div></div></div>
+      <div class="q-sec-title">Sliders</div>
+      <div class="q-sliders" id="sliders"></div>
     </section>
 
     <section class="q-sec" data-sec="toggles">
@@ -42,7 +36,7 @@
       <button class="q-sec-head" aria-expanded="true" aria-controls="secModes">New apps join their slider<i data-icon="chevron"></i></button>
       <div class="q-sec-body" id="secModes"><div class="q-sec-inner"><div id="modes"></div></div></div>
     </section>
-  </div>
+  </div></div>
 
   <div class="q-foot">
     <div class="segmented" id="theme" role="radiogroup" aria-label="Theme"></div>

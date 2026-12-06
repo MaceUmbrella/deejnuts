@@ -106,6 +106,37 @@ function hideLayer(layer) {
   }, reducedMotion.matches ? 0 : 320);
 }
 
+// ---------- app tiles ----------
+// an app on a slider: its icon (from /api/app-icon), with the name as a tooltip. specials and apps
+// with no icon show their name, which wraps (never cut off with an ellipsis)
+
+function appIconURL(name) {
+  return `/api/app-icon?token=${encodeURIComponent(token)}&name=${encodeURIComponent(name)}`;
+}
+
+function prettyAppName(t) {
+  return targetLabel(t).replace(/\.exe$/i, "");
+}
+
+// onRemove: null for no remove button. removeTitle: tooltip of the remove button
+function appTile(t, onRemove, removeTitle) {
+  const special = !!SPECIAL_LABELS[t.toLowerCase()];
+  const label = prettyAppName(t);
+  const remove = onRemove ? el("button", { class: "tile-x", "aria-label": `Remove ${label}`, title: removeTitle || `Remove ${label}`, onclick: onRemove }, icon("x")) : null;
+
+  if (special || !/\.exe$/i.test(t)) {
+    return el("span", { class: "chip" + (special ? " special" : ""), title: t },
+      targetIcon(t) ? icon(targetIcon(t)) : null, el("span", {}, label), remove);
+  }
+
+  const tile = el("span", { class: "app-tile", title: label, role: "img", "aria-label": label });
+  const img = el("img", { src: appIconURL(t), alt: "", draggable: "false" });
+  img.onerror = () => { tile.classList.add("no-icon"); img.replaceWith(el("span", { class: "tile-name" }, label)); };
+  tile.append(img);
+  if (remove) tile.append(remove);
+  return tile;
+}
+
 // ---------- faders ----------
 // a volume slider like the app icon: track, accent fill and a white pill knob. setFader moves it (a
 // CSS transition on --v, so it glides and can be turned around mid-way)
@@ -224,7 +255,34 @@ function applyAppearance(a) {
   else delete root.dataset.touch;
   root.style.setProperty("--accent", a.accent);
   root.style.setProperty("--user-scale", String((a.scale || 100) / 100));
+  syncTitleBar();
 }
+
+// ---------- window title bar ----------
+// the settings window asks Windows for a title bar in the theme's colors (deejTitleBar, bound by
+// the Go side; absent in a browser). "system" follows the Windows setting, so listen to it too
+
+function cssColorToInt(value) {
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  probe.style.display = "none";
+  document.body.append(probe);
+  const m = getComputedStyle(probe).color.match(/\d+(\.\d+)?/g) || [0, 0, 0];
+  probe.remove();
+  return (Math.round(+m[0]) << 16) | (Math.round(+m[1]) << 8) | Math.round(+m[2]);
+}
+
+function syncTitleBar() {
+  if (typeof window.deejTitleBar !== "function" || !document.body) return;
+  const cs = getComputedStyle(document.documentElement);
+  const bg = cssColorToInt(cs.getPropertyValue("--card").trim());
+  const text = cssColorToInt(cs.getPropertyValue("--text").trim());
+  // dark when the background is darker than middle grey
+  const lum = 0.2126 * (bg >> 16) + 0.7152 * ((bg >> 8) & 255) + 0.0722 * (bg & 255);
+  window.deejTitleBar(lum < 128, bg, text).catch(() => {});
+}
+
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncTitleBar);
 
 function statusText(serial) {
   if (serial.paused) return ["wait", "Looking for your board…"];
@@ -389,3 +447,100 @@ function mountDropdown(id, config) {
   const slot = $(id);
   slot.replaceChildren(dropdown(config));
 }
+
+// ---------- tooltips ----------
+// themed replacement for the native title tooltip. a title is moved to data-tip when the pointer or
+// keyboard focus reaches the element, so the native tooltip never shows. code may set a title again
+// later; it is checked on every hover, so the newest text is used
+
+(function () {
+  let tipEl = null;
+  let host = null;
+  let timer = 0;
+  let visible = false;
+  let hiddenAt = 0;
+
+  function node() {
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.className = "tip";
+      tipEl.setAttribute("role", "tooltip");
+      document.body.append(tipEl);
+    }
+    return tipEl;
+  }
+
+  // finds the element with a tip for a target and moves its title to data-tip
+  function claim(target) {
+    const h = target && target.closest ? target.closest("[title], [data-tip]") : null;
+    if (!h) return null;
+    const title = h.getAttribute("title");
+    if (title != null) {
+      h.removeAttribute("title");
+      if (title.trim()) h.dataset.tip = title;
+    }
+    const text = h.dataset.tip;
+    if (!text) return null;
+    if (!h.hasAttribute("aria-label") && !h.hasAttribute("aria-labelledby") && !h.textContent.trim()) h.setAttribute("aria-label", text);
+    return h;
+  }
+
+  function place() {
+    const t = node();
+    const r = host.getBoundingClientRect();
+    const w = t.offsetWidth;
+    const h = t.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const above = r.top - h - 6 >= 8;
+    t.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8)) + "px";
+    t.style.top = (above ? r.top - h - 6 : r.bottom + 6) + "px";
+    t.style.setProperty("--tip-dy", above ? "4px" : "-4px");
+  }
+
+  function show() {
+    if (!host || !host.isConnected) return;
+    const text = host.dataset.tip;
+    if (!text) return;
+    const t = node();
+    t.textContent = text;
+    place();
+    visible = true;
+    t.classList.add("show");
+  }
+
+  function hide() {
+    clearTimeout(timer);
+    host = null;
+    if (visible) { visible = false; hiddenAt = performance.now(); }
+    if (tipEl) tipEl.classList.remove("show");
+  }
+
+  function reach(e, fromPointer) {
+    const h = claim(e.target);
+    if (!h) { if (fromPointer) hide(); return; }
+    if (h === host && (visible || timer)) return;
+    // moving between tips: switch at once, with no delay
+    const instant = visible || performance.now() - hiddenAt < 150;
+    clearTimeout(timer);
+    timer = 0;
+    host = h;
+    if (instant) show();
+    else timer = setTimeout(() => { timer = 0; show(); }, 450);
+  }
+
+  document.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") reach(e, true); });
+  document.addEventListener("pointerout", (e) => {
+    if (!host || (e.relatedTarget && host.contains(e.relatedTarget))) return;
+    hide();
+  });
+  document.addEventListener("pointerdown", hide, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); }, true);
+  document.addEventListener("scroll", hide, true);
+  document.addEventListener("focusin", (e) => {
+    let focusVisible = false;
+    try { focusVisible = e.target.matches(":focus-visible"); } catch (_) { /* no support */ }
+    if (focusVisible) reach(e, false);
+  });
+  document.addEventListener("focusout", hide);
+  window.addEventListener("blur", hide);
+})();

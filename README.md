@@ -84,7 +84,7 @@ Open it from the tray icon (right-click, **Settings**), or run `deej.exe --setti
 
 | Page | What's there |
 | --- | --- |
-| **Sliders** | One card per slider with its live level. Name a slider (the name shows in the volume popup), pick what it controls (apps you choose, or a category like *All games*), and open its options for a per-slider curve, dead zone and invert. Global curve (linear, log, exp), dead zone and invert are at the bottom. |
+| **Sliders** | One card per slider with its live level and the icons of its apps. Name a slider at the top of its card (the name shows in the volume popup), and pick what it controls (apps you choose, or a category like *All games*). The curve (linear, log, exp), dead zone and invert are at the bottom and apply to all sliders. |
 | **Automations** | Per category (games, music, voice chat, browsers): add new apps *Automatically*, *Ask me* first, or *Off*. Notifications, "pair similar apps" suggestions, volume memory, smooth volume on reconnect, and following default device changes (optional). |
 | **Volume popup** | Turn the on-screen popup on or off, and click one of 9 spots on a little screen to choose where it shows. |
 | **Board** | COM port (or *Automatic*), **Find my board**, baud rate, noise reduction. **Board health** shows updates per second, garbled lines, disconnects, and jitter per slider, with plain-language warnings. **Testing mode** reads the board without changing any volume, and on-screen sliders let you try deej with no board at all. |
@@ -118,9 +118,9 @@ slider_mapping:
 
 slider_curve: linear           # linear, log (finer at low volume) or exp
 slider_deadzone: 2             # percent snapped to 0% and 100% at each end
-slider_options:                # per-slider overrides
-  0: {name: Games, curve: log}
-  1: {name: Music, invert: false, deadzone: 0}
+slider_options:                # names shown in the volume popup
+  0: {name: Games}
+  1: {name: Music}
 
 automations:
   games: ask                   # auto, ask or off, per category (games, music, voice, browsers)

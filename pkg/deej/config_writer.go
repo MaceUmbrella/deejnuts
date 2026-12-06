@@ -42,7 +42,7 @@ var newKeyComments = map[string]string{
 	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
 	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
-	configKeySliderOptions:  "per-slider overrides, e.g. 0: {invert: true, curve: log, deadzone: 3}",
+	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens",
@@ -328,15 +328,6 @@ func sliderOptionsNode(options map[string]SliderOption) *yaml.Node {
 		fields := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
 		if name := cleanSliderName(opt.Name); name != "" {
 			fields.Content = append(fields.Content, strNode("name"), strNode(name))
-		}
-		if opt.Invert != nil {
-			fields.Content = append(fields.Content, strNode("invert"), boolNode(*opt.Invert))
-		}
-		if validCurve(opt.Curve) {
-			fields.Content = append(fields.Content, strNode("curve"), strNode(opt.Curve))
-		}
-		if opt.Deadzone != nil {
-			fields.Content = append(fields.Content, strNode("deadzone"), intNode(clampInt(*opt.Deadzone, 0, 25)))
 		}
 		if len(fields.Content) == 0 {
 			continue

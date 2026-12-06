@@ -97,3 +97,6 @@ func systray_menu_item_selected(cID C.int) {
 
 // SetOnLeftClick is a no-op outside windows (deej addition)
 func SetOnLeftClick(f func()) {}
+
+// SetOnRightClick is a no-op outside windows (deej addition)
+func SetOnRightClick(f func()) {}

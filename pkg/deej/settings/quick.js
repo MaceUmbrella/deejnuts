@@ -60,17 +60,10 @@ function renderSliders() {
   }
 }
 
-// ---------- power and status ----------
+// ---------- status ----------
+// a small status at the top. turning volume control on and off is in the tray menu (right-click)
 
 function renderPower() {
-  const on = !live.paused;
-  const power = $("power");
-  power.classList.toggle("off", !on);
-  power.setAttribute("aria-checked", String(on));
-  $("powerTitle").textContent = on ? "Volume control on" : "Paused";
-  $("powerText").textContent = live.testing ? "Testing mode: the volume does not change"
-    : on ? "The sliders change your volume" : "deej does not change the volume";
-
   let [cls, text] = statusText(live);
   if (live.virtual && !live.connected) [cls, text] = ["ok", "Keyboard sliders"];
   if (live.testing) [cls, text] = ["wait", "Testing mode"];
@@ -144,7 +137,7 @@ function renderTheme() {
 // ---------- collapsible sections ----------
 
 function applyCollapsed() {
-  for (const sec of document.querySelectorAll(".q-sec")) {
+  for (const sec of document.querySelectorAll(".q-sec:has(.q-sec-head)")) {
     const closed = collapsed.has(sec.dataset.sec);
     sec.classList.toggle("collapsed", closed);
     sec.querySelector(".q-sec-head").setAttribute("aria-expanded", String(!closed));
@@ -157,22 +150,29 @@ function toggleSection(name) {
   if (collapsed.has(name)) collapsed.delete(name);
   else collapsed.add(name);
   applyCollapsed();
-  api("/api/ui-state", { method: "POST", body: JSON.stringify({ key: "quickCollapsed", value: [...collapsed] }) }).catch(() => {});
+  api("/api/ui-state", { method: "POST", body: JSON.stringify({ key: "quickClosed", value: [...collapsed] }) }).catch(() => {});
 }
 
 // ---------- window size and fade ----------
 
-// the window follows the page's height, also while a section opens or closes
+// the window follows the page's height, also while a section opens or closes. its width grows
+// with the interface size setting (360 px at 100%), so larger text never gets cut off
 function watchHeight() {
   if (typeof window.deejFit !== "function") return;
-  let last = 0;
+  let last = "";
   const fit = () => {
-    const h = Math.ceil($("q").getBoundingClientRect().height);
-    if (h === last) return;
-    last = h;
-    window.deejFit(h, window.devicePixelRatio || 1);
+    const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--user-scale")) || 1;
+    const w = Math.round(360 * Math.max(1, scale));
+    // natural height: the header and footer plus the content, not the stretched body
+    const body = $("qContent").parentElement;
+    const extra = $("q").getBoundingClientRect().height - body.getBoundingClientRect().height;
+    const cs = getComputedStyle(body);
+    const h = Math.ceil(extra + $("qContent").getBoundingClientRect().height + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
+    if (`${h}x${w}` === last) return;
+    last = `${h}x${w}`;
+    window.deejFit(h, window.devicePixelRatio || 1, w);
   };
-  new ResizeObserver(fit).observe($("q"));
+  new ResizeObserver(fit).observe($("qContent"));
   fit();
 }
 
@@ -220,13 +220,9 @@ async function refreshState() {
       if (!(await quick(id, on))) e.target.checked = !on;
     };
   }
-  for (const sec of document.querySelectorAll(".q-sec")) {
+  for (const sec of document.querySelectorAll(".q-sec:has(.q-sec-head)")) {
     sec.querySelector(".q-sec-head").onclick = () => toggleSection(sec.dataset.sec);
   }
-  $("power").onclick = async () => {
-    const pause = !live.paused;
-    if (await quick("paused", pause)) { live.paused = pause; renderPower(); }
-  };
   $("openSettings").onclick = () => api("/api/show", { method: "POST" }).catch((e) => toast(e.message, true));
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -236,7 +232,9 @@ async function refreshState() {
 
   try {
     const ui = await api("/api/ui-state").catch(() => ({}));
-    collapsed = new Set(Array.isArray(ui.quickCollapsed) ? ui.quickCollapsed : []);
+    // first time: only the sliders are open (the sliders section cannot close)
+    collapsed = new Set(Array.isArray(ui.quickClosed) ? ui.quickClosed : ["toggles", "modes"]);
+    collapsed.delete("sliders");
     // no animation for the first layout
     document.documentElement.style.setProperty("--t3", "0ms");
     applyCollapsed();

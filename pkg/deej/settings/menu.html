@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="system" class="quick-page">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>deej menu</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="quick">
+<div class="menu" id="menu" role="menu" aria-label="deej">
+  <label class="menu-item menu-switch" role="menuitemcheckbox" aria-checked="true" id="powerItem">
+    <i data-icon="power"></i><span class="grow" id="powerLabel">Volume control</span>
+    <input type="checkbox" class="switch-input" id="power" checked><span class="switch"></span>
+  </label>
+  <div class="menu-sep"></div>
+  <button class="menu-item" role="menuitem" data-action="quick"><i data-icon="sliders"></i><span class="grow">Quick settings</span></button>
+  <button class="menu-item" role="menuitem" data-action="settings"><i data-icon="settings"></i><span class="grow">Settings</span></button>
+  <button class="menu-item" role="menuitem" data-action="settings" id="reviewItem" hidden><i data-icon="sparkles"></i><span class="grow">Review new apps</span><span class="count" id="reviewCount"></span></button>
+  <div class="menu-sep"></div>
+  <button class="menu-item" role="menuitem" data-action="rescan"><i data-icon="refresh"></i><span class="grow">Scan audio again</span></button>
+  <button class="menu-item" role="menuitem" data-action="edit-config"><i data-icon="folder"></i><span class="grow">Edit config file</span></button>
+  <div class="menu-sep"></div>
+  <button class="menu-item danger" role="menuitem" data-action="quit"><i data-icon="x"></i><span class="grow">Quit deej</span></button>
+  <div class="menu-version muted small" id="version"></div>
+</div>
+<script src="common.js"></script>
+<script src="menu.js"></script>
+</body>
+</html>

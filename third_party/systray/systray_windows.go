@@ -67,6 +67,10 @@ func nativeLoop(title string, width int, height int) {
 		if button == walk.LeftButton && onLeftClick != nil {
 			go onLeftClick()
 		}
+		// with no menu items, walk shows no native menu: the app draws its own
+		if button == walk.RightButton && onRightClick != nil {
+			go onRightClick()
+		}
 	})
 	if title != "" {
 		webView, err = walk.NewWebView(mainWindow)
@@ -275,6 +279,14 @@ func fail(msg string, err error) {
 }
 
 var onLeftClick func()
+
+var onRightClick func()
+
+// SetOnRightClick sets a function to run when the tray icon is right-clicked (deej addition).
+// add no menu items when you use it, or the native menu shows too
+func SetOnRightClick(f func()) {
+	onRightClick = f
+}
 
 // SetOnLeftClick sets a function to run when the tray icon is left-clicked (deej addition)
 func SetOnLeftClick(f func()) {

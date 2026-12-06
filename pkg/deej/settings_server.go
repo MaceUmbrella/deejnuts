@@ -100,6 +100,8 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/update-install", s.api(s.handleUpdateInstall))
 	mux.HandleFunc("/api/open-folder", s.api(s.handleOpenFolder))
 	mux.HandleFunc("/api/ui-state", s.api(s.handleUIState))
+	mux.HandleFunc("/api/app-icon", s.handleAppIcon)
+	mux.HandleFunc("/api/menu", s.api(s.handleMenu))
 
 	go func() {
 		if err := http.Serve(listener, mux); err != nil {

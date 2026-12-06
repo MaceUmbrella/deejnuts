@@ -27,7 +27,7 @@ All the Go code lives in `pkg/deej`. `cmd/main.go` is the entry point.
 - `com_port: auto` runs `DetectDeejPorts`, which opens every serial port, listens for a moment, and
   keeps the one sending lines that look like `512|1023|0`. USB IDs of common Arduino boards are tried first.
 - Each good line is parsed, run through noise reduction, and turned into slider move events.
-  `sliderVolume` in `slider_options.go` applies the dead zone, invert and curve for that slider.
+  `sliderVolume` in `slider_options.go` applies the dead zone, invert and curve. They are the same for all sliders.
 - When the board goes quiet or is unplugged, `scheduleReconnect` keeps retrying. For a few seconds
   after it reconnects, volumes ramp up gently instead of jumping (`setVolume` in `session_map.go`).
 - `boardHealth` counts good and garbled lines, updates per second, disconnects and per-slider jitter,

@@ -44,6 +44,7 @@ func (ww *webWindow) destroyWindow() {
 var (
 	theSettingsWindow = &webWindow{}
 	theQuickWindow    = &webWindow{}
+	theMenuWindow     = &webWindow{}
 
 	dwmapi                    = windows.NewLazySystemDLL("dwmapi.dll")
 	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
@@ -113,6 +114,13 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 		sw.started(w)
 		setWindowIconFromExe(sw.hwnd)
 
+		// deejTitleBar(dark, caption, text): the page asks for a title bar in its theme colors
+		// (0xRRGGBB). windows 10 only takes dark or light; windows 11 also takes the colors
+		hwnd := sw.hwnd
+		w.Bind("deejTitleBar", func(dark bool, caption, text float64) {
+			setTitleBarColors(hwnd, dark, uint32(caption), uint32(text))
+		})
+
 		w.Navigate(url)
 		w.Run()
 
@@ -129,7 +137,17 @@ const quickReopenGuard = 400 * time.Millisecond
 
 // toggleQuickWindow opens the small quick settings popup next to the tray, or closes it if open
 func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
-	qw := theQuickWindow
+	togglePopupWindow(theQuickWindow, logger, url, 360)
+}
+
+// toggleTrayMenu opens deej's own tray menu (right-click), drawn in the app's theme
+func toggleTrayMenu(logger *zap.SugaredLogger, url string) {
+	togglePopupWindow(theMenuWindow, logger, url, 250)
+}
+
+// togglePopupWindow opens a borderless popup next to the tray (quick settings or the tray menu),
+// or closes it if open. baseWidth is its width in px at 100% scale; the page can ask for more
+func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, baseWidth float64) {
 
 	qw.lock.Lock()
 	if qw.open {
@@ -165,7 +183,8 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 		}()
 
 		scale := systemScale()
-		width, height := int32(360*scale), int32(420*scale)
+		width, height := int32(baseWidth*scale), int32(420*scale)
+		margin := int32(12 * scale)
 
 		w := webview2.NewWithOptions(webview2.WebViewOptions{
 			AutoFocus: true,
@@ -194,7 +213,7 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 
 		// the page sizes the window to its content (deejFit). until it has, the window waits off
 		// screen, still "visible" so the page renders and can measure itself
-		place := quickWindowPlacement(cursor, width, int32(12*scale))
+		place := quickWindowPlacement(cursor, width, margin)
 		win.SetWindowPos(hwnd, win.HWND_TOPMOST, -32000, -32000, width, height, win.SWP_FRAMECHANGED|win.SWP_SHOWWINDOW|win.SWP_NOACTIVATE)
 
 		var shown atomic.Bool
@@ -205,11 +224,18 @@ func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
 			}
 		}
 
-		// deejFit(cssHeight, devicePixelRatio): resize the window to the page's height. called while
+		// deejFit(cssHeight, devicePixelRatio, cssWidth): resize the window to the page's height, and
+		// to the width the page wants (it grows with the interface size setting). called while
 		// sections expand or collapse, so the window follows their animation
-		w.Bind("deejFit", func(cssHeight, ratio float64) {
+		w.Bind("deejFit", func(cssHeight, ratio, cssWidth float64) {
 			if cssHeight <= 0 || ratio <= 0 {
 				return
+			}
+			if cssWidth > 0 {
+				if nw := int32(math.Ceil(cssWidth * ratio)); nw != width && nw >= 200 && nw <= 1200 {
+					width = nw
+					place = quickWindowPlacement(cursor, width, margin)
+				}
 			}
 			var outer, inner win.RECT
 			win.GetWindowRect(hwnd, &outer)
@@ -380,4 +406,24 @@ func openInBrowser(logger *zap.SugaredLogger, url string) {
 	if err := startDetached("rundll32", "url.dll,FileProtocolHandler", url); err != nil {
 		logger.Warnw("Failed to open settings in browser", "error", err)
 	}
+}
+
+// setTitleBarColors makes the window's title bar follow the page theme. colors are 0xRRGGBB
+func setTitleBarColors(hwnd win.HWND, dark bool, caption, text uint32) {
+	const (
+		dwmwaUseImmersiveDarkMode = 20
+		dwmwaCaptionColor         = 35
+		dwmwaTextColor            = 36
+	)
+	darkMode := uint32(0)
+	if dark {
+		darkMode = 1
+	}
+	procDwmSetWindowAttribute.Call(uintptr(hwnd), dwmwaUseImmersiveDarkMode, uintptr(unsafe.Pointer(&darkMode)), 4)
+
+	// windows wants COLORREF (0x00BBGGRR)
+	bgr := func(c uint32) uint32 { return (c&0xFF)<<16 | (c & 0xFF00) | (c>>16)&0xFF }
+	capColor, txt := bgr(caption), bgr(text)
+	procDwmSetWindowAttribute.Call(uintptr(hwnd), dwmwaCaptionColor, uintptr(unsafe.Pointer(&capColor)), 4)
+	procDwmSetWindowAttribute.Call(uintptr(hwnd), dwmwaTextColor, uintptr(unsafe.Pointer(&txt)), 4)
 }

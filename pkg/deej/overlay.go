@@ -24,7 +24,7 @@ func (d *Deej) startVolumeOverlay() {
 			if !d.config.Automations.VolumeOverlay || d.serial.Settling() || d.Paused() {
 				continue
 			}
-			overlay.Show(d.sliderTitle(event.SliderID), event.PercentValue, d.overlayStyle(d.config.Automations.OverlayPosition))
+			overlay.Show(event.SliderID, d.sliderTitle(event.SliderID), event.PercentValue, d.overlayStyle(d.config.Automations.OverlayPosition))
 		}
 	}()
 }
@@ -94,5 +94,5 @@ func (d *Deej) PreviewOverlay(position string) {
 	if d.overlay == nil {
 		return
 	}
-	d.overlay.Show("Slider 1 · Preview", 0.65, d.overlayStyle(overlayPositionOrDefault(position)))
+	d.overlay.Show(-1, "Slider 1 · Preview", 0.65, d.overlayStyle(overlayPositionOrDefault(position)))
 }

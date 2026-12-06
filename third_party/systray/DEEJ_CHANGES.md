@@ -7,3 +7,4 @@ This is getlantern/systray at d3ab4fd25d99 (Apache 2.0, see LICENSE) with one ad
   window, and dropping it removes the WebKitGTK / WebKit build dependency.
 - Linux builds use Ayatana AppIndicator (`libayatana-appindicator3-dev`), which current distros ship.
   Build with `-tags legacy_appindicator` to use the older `libappindicator3-dev`.
+- SetOnRightClick (Windows): runs a callback on right-click; deej then adds no menu items and draws a themed menu itself.
