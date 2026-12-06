@@ -3,6 +3,26 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.5.0 (2026-12-06)
+
+- New name: deej nuts. Just twist the knob or slide it in.
+- deej nuts connects to the board much faster. After "Find my board" it connected 3 seconds later; now in less than 0.1 seconds. When you connect the board again, deej nuts connects in about 0.3 seconds, not after up to 3 seconds.
+- When you connect the board to a different USB port, deej nuts finds it on the new COM port and connects. You do not have to change the port in the settings.
+- New: program a board from Board > Program a board (Arduino Micro, Leonardo, Uno and Nano, 1 to 6 sliders). You do not need the Arduino IDE. A warning shows before deej nuts erases the board.
+- Smooth volume: you can set the ramp time (0.5 to 10 seconds). New option: when the board would make an app louder, deej nuts waits until you move that slider. A notification tells you when the board changes the volume.
+- Keyboard sliders: a key push up now goes up each time. Before, only the first push went up. The step size is now in volume percent.
+- Keyboard sliders: new default keys Alt + Shift with steps of 5%. The list shows only modifier keys that work well.
+- Sliders page: new simple view (the default) that shows only the sliders. Use "Full" to change what each slider controls. All sliders have the same length.
+- Apps that are not open now also show their icon (from the Start menu, installed programs and game libraries). Apps without an icon show their first letter.
+- The tray icon is grey when no board is connected.
+- The tray menu (right-click) is smaller, opens next to the pointer and has switches for volume control, volume popup, keyboard sliders and testing mode.
+- New: a start screen shows when deej nuts takes more than 3 seconds to start. You can turn it off in General.
+- Notifications show the correct logo.
+- The quick settings popup does not flash when you close a section.
+- Every slider (also board health and the size setting) has the same rectangular knob.
+- What is new: each version is closed. Click a version to see its changes.
+- Less text that only repeats a heading or an icon.
+
 ## 1.4.0 (2026-12-06)
 
 - The slider cards show the icon of each app, not the name of its .exe file. Put the pointer on an icon to see the name.

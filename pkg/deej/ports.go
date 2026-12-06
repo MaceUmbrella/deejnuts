@@ -19,6 +19,9 @@ const autoCOMPort = "auto"
 // the sketch starts sending slider values again
 const portProbeDuration = 3500 * time.Millisecond
 
+// how long a probe waits for its port to close before it returns
+const portCloseWait = 500 * time.Millisecond
+
 // PortInfo describes a serial port present on this machine
 type PortInfo struct {
 	Name    string `json:"name"`
@@ -102,6 +105,11 @@ func comPortLess(a, b string) bool {
 
 // ProbePort opens a port and listens for deej-formatted lines for up to the given duration
 func ProbePort(port string, baudRate int, duration time.Duration) ProbeResult {
+	return probePort(port, baudRate, duration, nil)
+}
+
+// probePort is ProbePort that also ends early when stop closes
+func probePort(port string, baudRate int, duration time.Duration, stop <-chan struct{}) ProbeResult {
 	result := ProbeResult{Port: port, BaudRate: baudRate}
 
 	conn, err := serial.Open(serial.OpenOptions{
@@ -116,8 +124,20 @@ func ProbePort(port string, baudRate int, duration time.Duration) ProbeResult {
 		result.Error = describePortError(err)
 		return result
 	}
-	// close in the background: on some drivers close waits for a read that never returns
-	defer func() { go conn.Close() }()
+	// close before returning, so the caller can open the port again at once. on some drivers
+	// close waits for a read that never returns: then give up waiting after a short time and
+	// let the close finish in the background (Start retries a busy port for a moment)
+	defer func() {
+		closed := make(chan struct{})
+		go func() {
+			conn.Close()
+			close(closed)
+		}()
+		select {
+		case <-closed:
+		case <-time.After(portCloseWait):
+		}
+	}()
 
 	type chunk struct {
 		data []byte
@@ -164,6 +184,9 @@ func ProbePort(port string, baudRate int, duration time.Duration) ProbeResult {
 		select {
 		case <-timeout:
 			result.IsDeej = matches > 0
+			return result
+		case <-stop:
+			result.IsDeej = matches >= 3
 			return result
 		case c = <-chunks:
 		}
@@ -250,6 +273,37 @@ func DetectDeejPorts(baudRates []int) ([]ProbeResult, error) {
 	return results, nil
 }
 
+// findDeejPort probes the given ports in parallel and returns as soon as one of them sends
+// deej lines, instead of waiting for every other port to time out. the other probes stop
+// early. when no board answers, it returns all results (to tell a busy port from no board)
+func findDeejPort(ports []string, baudRate int) (*ProbeResult, []ProbeResult) {
+	if len(ports) == 0 {
+		return nil, nil
+	}
+
+	stop := make(chan struct{})
+	resultChan := make(chan ProbeResult, len(ports))
+
+	for _, port := range ports {
+		go func(port string) {
+			resultChan <- probePort(port, baudRate, portProbeDuration, stop)
+		}(port)
+	}
+
+	results := make([]ProbeResult, 0, len(ports))
+	for range ports {
+		result := <-resultChan
+		if result.IsDeej {
+			close(stop)
+			return &result, nil
+		}
+		results = append(results, result)
+	}
+	close(stop)
+
+	return nil, results
+}
+
 // parseSliderLine validates and converts a raw serial line into 0..1 slider values
 func parseSliderLine(line string) ([]float32, bool) {
 	if !strings.HasSuffix(line, "\r\n") {
@@ -273,6 +327,30 @@ func parseSliderLine(line string) ([]float32, bool) {
 	}
 
 	return values, true
+}
+
+// how long Start keeps trying to open a busy port, and how often
+const (
+	portBusyRetryFor   = 1500 * time.Millisecond
+	portBusyRetryEvery = 25 * time.Millisecond
+)
+
+// portListSignature names the ports that are present now, to notice when one is added or removed
+func portListSignature() string {
+	ports, err := ListSerialPorts()
+	if err != nil {
+		return ""
+	}
+	names := make([]string, 0, len(ports))
+	for _, p := range ports {
+		names = append(names, p.Name)
+	}
+	return strings.Join(names, ",")
+}
+
+// isPortBusy is true for "access is denied" and similar errors
+func isPortBusy(err error) bool {
+	return err != nil && describePortError(err) == portInUseMessage
 }
 
 // portInUseMessage is the probe error shown when another program holds the port

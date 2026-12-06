@@ -17,6 +17,9 @@ type Appearance struct {
 
 	// Touch makes controls easier to hit with a finger (larger invisible hit areas)
 	Touch bool `json:"touch"`
+
+	// Splash shows a small start screen when deej takes more than 3 seconds to start
+	Splash bool `json:"splash"`
 }
 
 const (
@@ -29,7 +32,7 @@ const configKeyAppearance = "appearance"
 var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func defaultAppearance() Appearance {
-	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100, SliderLayout: sliderLayoutVertical}
+	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100, SliderLayout: sliderLayoutVertical, Splash: true}
 }
 
 func appearanceFromMap(raw map[string]string) Appearance {
@@ -57,6 +60,10 @@ func appearanceFromMap(raw map[string]string) Appearance {
 		a.Touch = v
 	}
 
+	if v, err := strconv.ParseBool(strings.TrimSpace(raw["splash"])); err == nil {
+		a.Splash = v
+	}
+
 	return a
 }
 
@@ -64,6 +71,7 @@ func (a Appearance) normalized() Appearance {
 	n := appearanceFromMap(map[string]string{
 		"theme": a.Theme, "accent": a.Accent, "scale": strconv.Itoa(a.Scale),
 		"slider_layout": a.SliderLayout, "touch": strconv.FormatBool(a.Touch),
+		"splash": strconv.FormatBool(a.Splash),
 	})
 	if a.Scale == 0 {
 		n.Scale = 100

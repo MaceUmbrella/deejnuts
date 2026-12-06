@@ -12,16 +12,23 @@
     <i data-icon="power"></i><span class="grow" id="powerLabel">Volume control</span>
     <input type="checkbox" class="switch-input" id="power" checked><span class="switch"></span>
   </label>
+  <label class="menu-item menu-switch" role="menuitemcheckbox" aria-checked="false">
+    <i data-icon="popup"></i><span class="grow">Volume popup</span>
+    <input type="checkbox" class="switch-input" id="volumeOverlay" data-key="volumeOverlay"><span class="switch"></span>
+  </label>
+  <label class="menu-item menu-switch" role="menuitemcheckbox" aria-checked="false">
+    <i data-icon="keyboard"></i><span class="grow">Keyboard sliders</span>
+    <input type="checkbox" class="switch-input" id="keyboardSliders" data-key="keyboardSliders"><span class="switch"></span>
+  </label>
+  <label class="menu-item menu-switch" role="menuitemcheckbox" aria-checked="false">
+    <i data-icon="tune"></i><span class="grow">Testing mode</span>
+    <input type="checkbox" class="switch-input" id="testing" data-key="testing"><span class="switch"></span>
+  </label>
   <div class="menu-sep"></div>
-  <button class="menu-item" role="menuitem" data-action="quick"><i data-icon="sliders"></i><span class="grow">Quick settings</span></button>
-  <button class="menu-item" role="menuitem" data-action="settings"><i data-icon="settings"></i><span class="grow">Settings</span></button>
-  <button class="menu-item" role="menuitem" data-action="settings" id="reviewItem" hidden><i data-icon="sparkles"></i><span class="grow">Review new apps</span><span class="count" id="reviewCount"></span></button>
+  <button class="menu-item" role="menuitem" data-action="settings"><i data-icon="settings"></i><span class="grow">Settings</span><span class="count" id="reviewCount" hidden></span></button>
+  <button class="menu-item" role="menuitem" data-action="find-board"><i data-icon="search"></i><span class="grow">Find my board</span></button>
   <div class="menu-sep"></div>
-  <button class="menu-item" role="menuitem" data-action="rescan"><i data-icon="refresh"></i><span class="grow">Scan audio again</span></button>
-  <button class="menu-item" role="menuitem" data-action="edit-config"><i data-icon="folder"></i><span class="grow">Edit config file</span></button>
-  <div class="menu-sep"></div>
-  <button class="menu-item danger" role="menuitem" data-action="quit"><i data-icon="x"></i><span class="grow">Quit deej</span></button>
-  <div class="menu-version muted small" id="version"></div>
+  <button class="menu-item danger" role="menuitem" data-action="quit"><i data-icon="x"></i><span class="grow">Quit</span><span class="muted small" id="version"></span></button>
 </div>
 <script src="common.js"></script>
 <script src="menu.js"></script>

@@ -137,17 +137,18 @@ const quickReopenGuard = 400 * time.Millisecond
 
 // toggleQuickWindow opens the small quick settings popup next to the tray, or closes it if open
 func toggleQuickWindow(logger *zap.SugaredLogger, url string) {
-	togglePopupWindow(theQuickWindow, logger, url, 360)
+	togglePopupWindow(theQuickWindow, logger, url, 360, false)
 }
 
 // toggleTrayMenu opens deej's own tray menu (right-click), drawn in the app's theme
 func toggleTrayMenu(logger *zap.SugaredLogger, url string) {
-	togglePopupWindow(theMenuWindow, logger, url, 250)
+	togglePopupWindow(theMenuWindow, logger, url, 250, true)
 }
 
 // togglePopupWindow opens a borderless popup next to the tray (quick settings or the tray menu),
 // or closes it if open. baseWidth is its width in px at 100% scale; the page can ask for more
-func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, baseWidth float64) {
+// atCursor puts it next to the click (tray menu) instead of at the taskbar edge (quick popup)
+func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, baseWidth float64, atCursor bool) {
 
 	qw.lock.Lock()
 	if qw.open {
@@ -190,7 +191,7 @@ func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, bas
 			AutoFocus: true,
 			DataPath:  webviewDataPath(),
 			WindowOptions: webview2.WindowOptions{
-				Title:  "deej",
+				Title:  "deej nuts",
 				Width:  uint(width),
 				Height: uint(height),
 			},
@@ -213,12 +214,14 @@ func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, bas
 
 		// the page sizes the window to its content (deejFit). until it has, the window waits off
 		// screen, still "visible" so the page renders and can measure itself
-		place := quickWindowPlacement(cursor, width, margin)
+		place := quickWindowPlacement(cursor, margin, atCursor)
 		win.SetWindowPos(hwnd, win.HWND_TOPMOST, -32000, -32000, width, height, win.SWP_FRAMECHANGED|win.SWP_SHOWWINDOW|win.SWP_NOACTIVATE)
 
 		var shown atomic.Bool
 		show := func(h int32) {
-			win.SetWindowPos(hwnd, win.HWND_TOPMOST, place.x, place.y(h), width, h, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW)
+			// NOCOPYBITS: the old pixels are not copied into the new size (they are stale and flash)
+			x, y := place.pos(width, h)
+			win.SetWindowPos(hwnd, win.HWND_TOPMOST, x, y, width, h, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW|win.SWP_NOCOPYBITS)
 			if !shown.Swap(true) {
 				win.SetForegroundWindow(hwnd)
 			}
@@ -234,7 +237,6 @@ func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, bas
 			if cssWidth > 0 {
 				if nw := int32(math.Ceil(cssWidth * ratio)); nw != width && nw >= 200 && nw <= 1200 {
 					width = nw
-					place = quickWindowPlacement(cursor, width, margin)
 				}
 			}
 			var outer, inner win.RECT
@@ -242,6 +244,11 @@ func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, bas
 			win.GetClientRect(hwnd, &inner)
 			frame := (outer.Bottom - outer.Top) - (inner.Bottom - inner.Top)
 			show(place.clampHeight(int32(math.Ceil(cssHeight*ratio)) + frame))
+		})
+		// deejBackground(0xRRGGBB): the page's background, shown by WebView2 wherever the page has
+		// not painted yet while the window resizes (see setWebViewBackground)
+		w.Bind("deejBackground", func(rgb float64) {
+			w.Dispatch(func() { setWebViewBackground(w, uint32(rgb)) })
 		})
 		// deejClose(): Escape in the page
 		w.Bind("deejClose", func() {
@@ -311,41 +318,58 @@ func togglePopupWindow(qw *webWindow, logger *zap.SugaredLogger, url string, bas
 	}()
 }
 
-// quickPlacement is where the popup goes: next to the click, inside the screen's work area (so it
-// sits above a bottom taskbar, below a top one, and so on)
+// quickPlacement is where a popup goes, inside the monitor's work area. the taskbar edge is the
+// difference between the monitor and its work area: the popup sits above a bottom taskbar, below a
+// top one, and beside a left or right one. the tray menu (atCursor) also lines up with the click
 type quickPlacement struct {
-	x      int32
-	work   win.RECT
-	margin int32
-	top    bool // the taskbar is at the top: grow down from it instead of up
+	cursor   win.POINT
+	work     win.RECT
+	edge     int // 0 bottom, 1 top, 2 left, 3 right
+	margin   int32
+	atCursor bool
 }
 
-func quickWindowPlacement(cursor win.POINT, width, margin int32) quickPlacement {
+const (
+	edgeBottom = iota
+	edgeTop
+	edgeLeft
+	edgeRight
+)
+
+func quickWindowPlacement(cursor win.POINT, margin int32, atCursor bool) quickPlacement {
 	// POINT is passed by value, packed into one register on amd64
 	packed := uintptr(uint32(cursor.X)) | uintptr(uint32(cursor.Y))<<32
 	m, _, _ := procMonitorFromPoint.Call(packed, win.MONITOR_DEFAULTTONEAREST)
-	monitor := win.HMONITOR(m)
 
 	var info win.MONITORINFO
 	info.CbSize = uint32(unsafe.Sizeof(info))
-	if !win.GetMonitorInfo(monitor, &info) {
+	if !win.GetMonitorInfo(win.HMONITOR(m), &info) {
 		return quickPlacement{
-			x:      cursor.X - width/2,
-			work:   win.RECT{Left: cursor.X - width, Top: cursor.Y - 2000, Right: cursor.X + width, Bottom: cursor.Y},
-			margin: margin,
+			cursor: cursor, margin: margin, atCursor: atCursor,
+			work: win.RECT{Left: cursor.X - 2000, Top: cursor.Y - 2000, Right: cursor.X + 2000, Bottom: cursor.Y + 100},
 		}
 	}
-	work := info.RcWork
-
-	x := cursor.X - width/2
-	if x+width > work.Right-margin {
-		x = work.Right - margin - width
+	p := quickPlacement{cursor: cursor, work: info.RcWork, margin: margin, atCursor: atCursor}
+	mon := info.RcMonitor
+	switch {
+	case p.work.Top > mon.Top:
+		p.edge = edgeTop
+	case p.work.Left > mon.Left:
+		p.edge = edgeLeft
+	case p.work.Right < mon.Right:
+		p.edge = edgeRight
 	}
-	if x < work.Left+margin {
-		x = work.Left + margin
-	}
+	return p
+}
 
-	return quickPlacement{x: x, work: work, margin: margin, top: cursor.Y < work.Top}
+func clampInt32(v, lo, hi int32) int32 {
+	if v > hi {
+		v = hi
+	}
+	if v < lo {
+		v = lo
+	}
+	return v
 }
 
 func (p quickPlacement) clampHeight(h int32) int32 {
@@ -359,11 +383,35 @@ func (p quickPlacement) clampHeight(h int32) int32 {
 	return h
 }
 
-func (p quickPlacement) y(h int32) int32 {
-	if p.top {
-		return p.work.Top + p.margin
+// pos is the window's top-left corner for a window of w x h pixels
+func (p quickPlacement) pos(w, h int32) (int32, int32) {
+	lo, hi := p.work.Left+p.margin, p.work.Right-p.margin-w
+	loY, hiY := p.work.Top+p.margin, p.work.Bottom-p.margin-h
+	gap := p.margin / 2
+	var x, y int32
+	switch p.edge {
+	case edgeTop:
+		x, y = p.cursor.X-w/2, loY
+		if p.atCursor {
+			y = p.cursor.Y + gap
+		}
+	case edgeLeft:
+		x, y = lo, p.cursor.Y-h/2
+		if p.atCursor {
+			x = p.cursor.X + gap
+		}
+	case edgeRight:
+		x, y = hi, p.cursor.Y-h/2
+		if p.atCursor {
+			x = p.cursor.X - w - gap
+		}
+	default:
+		x, y = p.cursor.X-w/2, hiY
+		if p.atCursor {
+			y = p.cursor.Y - h - gap
+		}
 	}
-	return p.work.Bottom - p.margin - h
+	return clampInt32(x, lo, hi), clampInt32(y, loY, hiY)
 }
 
 func (ww *webWindow) started(w webview2.WebView) {

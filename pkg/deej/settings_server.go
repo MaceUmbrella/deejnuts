@@ -102,6 +102,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/ui-state", s.api(s.handleUIState))
 	mux.HandleFunc("/api/app-icon", s.handleAppIcon)
 	mux.HandleFunc("/api/menu", s.api(s.handleMenu))
+	s.registerFlashRoutes(mux)
 
 	go func() {
 		if err := http.Serve(listener, mux); err != nil {

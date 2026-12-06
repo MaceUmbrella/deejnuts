@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>deej settings</title>
+<title>deej nuts settings</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
   <header class="topbar" id="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="3" height="18" rx="1.5" opacity=".35"/><rect x="10.5" y="3" width="3" height="18" rx="1.5" opacity=".35"/><rect x="18" y="3" width="3" height="18" rx="1.5" opacity=".35"/><rect x="1.5" y="12" width="6" height="3.5" rx="1.2"/><rect x="9" y="6" width="6" height="3.5" rx="1.2"/><rect x="16.5" y="15" width="6" height="3.5" rx="1.2"/></svg></span>
-      <h1>deej</h1>
+      <div class="brand-text"><h1>deej nuts</h1><span class="muted brand-sub">just twist the knob or slide it in</span></div>
       <span class="muted small" id="version"></span>
     </div>
     <div class="top-right">
@@ -29,7 +29,7 @@
       <button class="nav" data-page="keyboard"><i data-icon="keyboard" class="ico"></i><span class="nav-label">Keyboard</span></button>
       <button class="nav" data-page="appearance"><i data-icon="palette" class="ico"></i><span class="nav-label">Appearance</span></button>
       <button class="nav" data-page="general"><i data-icon="settings" class="ico"></i><span class="nav-label">General</span></button>
-      <button class="nav nav-toggle" id="navToggle" type="button" aria-expanded="true" aria-label="Make the menu smaller"><i data-icon="chevron" class="ico"></i><span class="nav-label">Smaller menu</span></button>
+      <button class="nav nav-toggle" id="navToggle" type="button" aria-expanded="true" aria-label="Make the menu smaller"><i data-icon="chevron" class="ico"></i></button>
     </nav>
 
     <main class="content" id="content">
@@ -37,15 +37,19 @@
 
       <!-- sliders -->
       <section class="page" data-page="sliders" hidden>
-        <div class="page-head">
-          <h2>Sliders</h2>
-          <p class="muted">Select what each slider controls. Give a slider a name to show it in the volume popup.</p>
+        <div class="page-head split">
+          <div>
+            <h2>Sliders</h2>
+            <p class="muted">Select what each slider controls. Give a slider a name to show it in the volume popup.</p>
+          </div>
+          <div class="segmented" role="radiogroup" id="slidersView" aria-label="Slider view">
+            <button role="radio" data-value="simple">Simple</button><button role="radio" data-value="full">Full</button>
+          </div>
         </div>
         <div class="pending" id="pending" hidden></div>
         <div class="sliders" id="sliders"></div>
         <div class="card">
           <h3>How all sliders respond</h3>
-          <p class="muted small">These settings apply to all sliders.</p>
           <div class="setting">
             <div class="text"><strong>Volume curve</strong><span class="muted small block">Log gives more control at low volume, like a real audio knob.</span></div>
             <div class="segmented" role="radiogroup" id="globalCurve" aria-label="Volume curve"></div>
@@ -73,15 +77,22 @@
         </div>
         <div class="card">
           <h3>Helpers</h3>
-          <label class="setting"><div class="text"><strong>Tell me when an app joins a slider</strong><span class="muted small block">Shows a short notification.</span></div>
+          <label class="setting"><div class="text"><strong>Tell me when an app joins a slider</strong></div>
             <input type="checkbox" class="switch-input" id="notifyNewApps"><span class="switch"></span></label>
-          <label class="setting"><div class="text"><strong>Suggest similar apps</strong><span class="muted small block">For example, if Spotify is on a slider, deej offers to add other music players.</span></div>
+          <label class="setting"><div class="text"><strong>Suggest similar apps</strong><span class="muted small block">For example, if Spotify is on a slider, deej nuts offers to add other music players.</span></div>
             <input type="checkbox" class="switch-input" id="suggestSimilar"><span class="switch"></span></label>
           <label class="setting"><div class="text"><strong>Volume memory</strong><span class="muted small block">An app that starts later gets the volume of its slider.</span></div>
             <input type="checkbox" class="switch-input" id="matchNewApps"><span class="switch"></span></label>
-          <label class="setting"><div class="text"><strong>Smooth volume after reconnect</strong><span class="muted small block">When the board connects again, the volume increases over approximately 2 seconds. It does not jump.</span></div>
+          <label class="setting"><div class="text"><strong>Smooth volume after reconnect</strong><span class="muted small block">When the board connects again, the volume changes slowly. It does not jump.</span></div>
             <input type="checkbox" class="switch-input" id="smoothVolume"><span class="switch"></span></label>
-          <label class="setting" id="followDeviceRow"><div class="text"><strong>Follow device changes</strong><span class="muted small block">When you change speakers or connect a headset, deej sets it to the level of the master slider. This is off by default.</span></div>
+          <div class="warning" id="smoothWarn" hidden><i data-icon="alert"></i><span>Volume can change fast when the board connects.</span></div>
+          <div class="setting" id="rampRow">
+            <div class="text"><strong>Ramp time</strong><span class="muted small block">Seconds to reach the new volume.</span></div>
+            <div class="dd-slot" id="rampSeconds"></div>
+          </div>
+          <label class="setting" id="rampPickupRow"><div class="text"><strong>Move the slider to unlock louder volume</strong><span class="muted small block">When the new volume is louder, deej nuts waits until you move the slider.</span></div>
+            <input type="checkbox" class="switch-input" id="rampPickup"><span class="switch"></span></label>
+          <label class="setting" id="followDeviceRow"><div class="text"><strong>Follow device changes</strong><span class="muted small block">When you change speakers or connect a headset, deej nuts sets it to the level of the master slider. This is off by default.</span></div>
             <input type="checkbox" class="switch-input" id="followDeviceChange"><span class="switch"></span></label>
         </div>
         <div class="card" id="rememberedCard">
@@ -100,7 +111,7 @@
           <label class="setting"><div class="text"><strong>Show the volume popup</strong></div>
             <input type="checkbox" class="switch-input" id="volumeOverlay"><span class="switch"></span></label>
           <div class="setting">
-            <div class="text"><strong>Position</strong><span class="muted small block">Click a position on the screen. The popup shows on the monitor that has your mouse pointer.</span>
+            <div class="text"><strong>Position</strong><span class="muted small block">The popup shows on the monitor that has your mouse pointer.</span>
               <div class="row" style="margin-top:.7rem"><button class="btn small" id="previewOverlay">Show a preview</button></div>
             </div>
             <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>
@@ -112,7 +123,7 @@
       <section class="page" data-page="connection" hidden>
         <div class="page-head">
           <h2>Board</h2>
-          <p class="muted">deej finds your board automatically. Change these settings only if it cannot find it.</p>
+          <p class="muted">deej nuts finds your board automatically. Change these settings only if it cannot find it.</p>
         </div>
         <div class="card">
           <div class="card-head"><h3>Connection</h3><button class="btn primary" id="detect">Find my board</button></div>
@@ -121,7 +132,7 @@
             <div class="row" style="flex-wrap:nowrap"><div class="dd-slot grow" id="comPort"></div><button class="btn icon" id="refreshPorts" title="Refresh the port list" aria-label="Refresh the port list"><i data-icon="refresh"></i></button></div></label>
           <label class="field"><span>Speed (baud rate)</span>
             <div class="dd-slot grow" id="baudRate"></div></label>
-          <label class="setting"><div class="text"><strong>Connect again automatically</strong><span class="muted small block">deej tries again when you disconnect the board.</span></div>
+          <label class="setting"><div class="text"><strong>Connect again automatically</strong></div>
             <input type="checkbox" class="switch-input" id="autoReconnect"><span class="switch"></span></label>
           <div class="setting">
             <div class="text"><strong>Noise reduction</strong><span class="muted small block">Increase it if the levels move when nobody touches the sliders.</span></div>
@@ -139,24 +150,26 @@
         </div>
 
         <div class="card">
-          <label class="setting"><div class="text"><strong>Testing mode</strong><span class="muted small block">deej reads the board and shows the values, but it does not change the volume. This mode stops when deej starts again.</span></div>
+          <label class="setting"><div class="text"><strong>Testing mode</strong><span class="muted small block">deej nuts reads the board and shows the values, but it does not change the volume. This mode stops when deej nuts starts again.</span></div>
             <input type="checkbox" class="switch-input" id="testing"><span class="switch"></span></label>
           <div id="virtualBox">
-            <p class="muted small" style="margin:.6rem 0">No board? Move these sliders (or use the keyboard sliders) to try deej.</p>
+            <p class="muted small" style="margin:.6rem 0">No board? Move these sliders (or use the keyboard sliders) to try deej nuts.</p>
             <div id="virtualSliders" class="virtual"></div>
           </div>
         </div>
+
+        <div id="flashCard"></div>
       </section>
 
       <!-- keyboard -->
       <section class="page" data-page="keyboard" hidden>
         <div class="page-head">
           <h2>Keyboard</h2>
-          <p class="muted">These shortcuts work in all of Windows, also when the deej window is closed.</p>
+          <p class="muted">These shortcuts work in all of Windows, also when the deej nuts window is closed.</p>
         </div>
         <div class="card">
           <div class="setting">
-            <div class="text"><strong>Pause or resume deej</strong><span class="muted small block">Click the box, then push the keys. To turn off the shortcut, clear it.</span></div>
+            <div class="text"><strong>Pause or resume deej nuts</strong><span class="muted small block">Click the box, then push the keys.</span></div>
             <div class="row" style="flex-wrap:nowrap">
               <input type="text" id="pauseHotkey" class="hotkey" readonly placeholder="Off">
               <button class="btn small ghost" id="clearHotkey">Clear</button>
@@ -165,7 +178,7 @@
           <div class="key-warnings" id="pauseWarnings"></div>
         </div>
         <div class="card">
-          <label class="setting"><div class="text"><strong>Keyboard sliders</strong><span class="muted small block">For laptops, or to try deej without a board. Hold the modifier keys and push a key in the column of a slider.</span></div>
+          <label class="setting"><div class="text"><strong>Keyboard sliders</strong><span class="muted small block">For laptops, or to try deej nuts without a board. Hold the modifier keys and push a key in the column of a slider.</span></div>
             <input type="checkbox" class="switch-input" id="keyboardSliders"><span class="switch"></span></label>
           <div class="setting">
             <div class="text"><strong>Modifier keys</strong><span class="muted small block">Hold these keys with the slider keys. Some combinations are not available because Windows uses them.</span></div>
@@ -178,7 +191,7 @@
             </div>
           </div>
           <div class="setting" id="sliderStepRow">
-            <div class="text"><strong>Step size</strong><span class="muted small block">Each key push moves the slider this much. Hold the key to continue.</span></div>
+            <div class="text"><strong>Step size</strong><span class="muted small block">Each key push moves the slider this much.</span></div>
             <div class="dd-slot" id="sliderStep"></div>
           </div>
           <div class="key-warnings" id="keyWarnings"></div>
@@ -228,10 +241,12 @@
       <section class="page" data-page="general" hidden>
         <div class="page-head"><h2>General</h2></div>
         <div class="card">
-          <label class="setting"><div class="text"><strong id="autostartLabel">Start deej with Windows</strong></div>
+          <label class="setting"><div class="text"><strong id="autostartLabel">Start deej nuts with Windows</strong></div>
             <input type="checkbox" class="switch-input" id="autostart"><span class="switch"></span></label>
+          <label class="setting"><div class="text"><strong>Show a start screen when deej nuts opens slowly</strong><span class="muted small block">Shows when start takes more than 3 seconds.</span></div>
+            <input type="checkbox" class="switch-input" id="splash"><span class="switch"></span></label>
           <div class="setting">
-            <div class="text"><strong>Look for new apps</strong><span class="muted small block">How frequently deej looks for apps that started to play audio.</span></div>
+            <div class="text"><strong>Look for new apps</strong><span class="muted small block">How frequently deej nuts looks for apps that started to play audio.</span></div>
             <div class="dd-slot" id="sessionRefresh"></div>
           </div>
           <div class="setting">
@@ -247,7 +262,7 @@
             <button class="btn small" id="backup"><i data-icon="download"></i>Back up</button>
           </div>
           <div class="setting">
-            <div class="text"><strong>Restore a backup</strong><span class="muted small block">Use a deej backup .zip or a config.yaml file. deej first makes a backup of your current settings.</span></div>
+            <div class="text"><strong>Restore a backup</strong><span class="muted small block">Use a deej backup .zip or a config.yaml file. deej nuts first makes a backup of your current settings.</span></div>
             <label class="btn small file-btn"><i data-icon="upload"></i>Select file…<input type="file" id="importFile" accept=".zip,.yaml,.yml" hidden></label>
           </div>
         </div>
@@ -264,9 +279,7 @@
 
         <div class="card" id="whatsNew">
           <h3>What is new</h3>
-          <div id="changelogLatest" class="changelog"></div>
-          <div id="changelogOlder" class="changelog" hidden></div>
-          <button class="btn small ghost" id="changelogToggle" aria-expanded="false" aria-controls="changelogOlder" hidden><i data-icon="chevron"></i><span>Show older versions</span></button>
+          <div id="changelog" class="changelog"></div>
         </div>
 
         <div class="card">
@@ -276,7 +289,7 @@
             <button class="btn small" id="openFolder"><i data-icon="folder"></i>Open</button>
           </div>
           <div class="setting" id="uninstallRow" hidden>
-            <div class="text"><strong>Uninstall deej</strong><span class="muted small block">Removes deej, its shortcuts and its startup entry. You can keep your settings.</span></div>
+            <div class="text"><strong>Uninstall deej nuts</strong><span class="muted small block">Removes deej nuts, its shortcuts and its startup entry. You can keep your settings.</span></div>
             <button class="btn small danger" id="uninstall"><i data-icon="trash"></i>Uninstall…</button>
           </div>
         </div>
@@ -308,5 +321,6 @@
 
 <script src="common.js"></script>
 <script src="app.js"></script>
+<script src="flash.js"></script>
 </body>
 </html>

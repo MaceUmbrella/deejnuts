@@ -144,7 +144,7 @@ func (d *Deej) startUpdateChecks() {
 				d.updates.lock.Unlock()
 
 				if shouldNotify {
-					d.notifier.Notify(fmt.Sprintf("deej %s is available", info.Latest),
+					d.notifier.Notify(fmt.Sprintf("deej nuts %s is available", info.Latest),
 						"To update, open the deej settings and go to General.")
 				}
 			}

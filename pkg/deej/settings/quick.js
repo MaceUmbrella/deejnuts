@@ -155,6 +155,17 @@ function toggleSection(name) {
 
 // ---------- window size and fade ----------
 
+// tell the window the page color, so a resize never shows a white flash (deejBackground, Windows)
+function syncBackground() {
+  if (typeof window.deejBackground !== "function") return;
+  const probe = document.createElement("span");
+  probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--card").trim();
+  document.body.append(probe);
+  const m = getComputedStyle(probe).color.match(/\d+/g) || [0, 0, 0];
+  probe.remove();
+  window.deejBackground((+m[0] << 16) | (+m[1] << 8) | +m[2]);
+}
+
 // the window follows the page's height, also while a section opens or closes. its width grows
 // with the interface size setting (360 px at 100%), so larger text never gets cut off
 function watchHeight() {
@@ -192,7 +203,7 @@ async function poll() {
     if (pendingChanged) renderPending();
   } catch (e) {
     $("status").className = "status bad";
-    $("statusText").textContent = "deej does not respond";
+    $("statusText").textContent = "deej nuts does not respond";
   }
   setTimeout(poll, document.hidden ? 1000 : 150);
 }
@@ -201,6 +212,7 @@ async function refreshState() {
   state = await api("/api/state");
   state.config.appearance = { ...DEFAULT_APPEARANCE, ...(state.config.appearance || {}) };
   applyAppearance(state.config.appearance);
+  syncBackground();
   const a = state.config.automations;
   $("volumeOverlay").checked = a.volumeOverlay;
   $("smoothVolume").checked = a.smoothVolume;
@@ -253,7 +265,7 @@ async function refreshState() {
     setInterval(refreshState, 5000);
     poll();
   } catch (e) {
-    $("statusText").textContent = "Cannot connect to deej";
+    $("statusText").textContent = "Cannot connect to deej nuts";
     watchHeight();
   }
 })();

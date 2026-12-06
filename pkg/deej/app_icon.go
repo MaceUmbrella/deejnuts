@@ -13,7 +13,8 @@ import (
 )
 
 // app icons for the settings window (slider cards show icons, not exe names).
-// an icon is read from the exe of a running process with that name, then kept in
+// an icon is read from the exe of a running process with that name (or an installed exe from the index in
+// app_icon_index_windows.go), then kept in
 // <config folder>/icons/<name>.png, so it still shows after the app closes
 
 const appIconSize = 48
@@ -49,6 +50,13 @@ func (c *appIconCache) get(name string) ([]byte, bool) {
 	}
 
 	path := runningExePath(name)
+	if path == "" {
+		var ready bool
+		path, ready = findInstalledExe(name)
+		if !ready {
+			return nil, false // index still building: no cached miss, the next request retries
+		}
+	}
 	if path == "" {
 		c.missed[name] = time.Now()
 		return nil, false

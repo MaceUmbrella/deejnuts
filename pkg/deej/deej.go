@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -35,6 +36,7 @@ type Deej struct {
 
 	openSettingsOnStart bool
 	firstRun            bool
+	splash              *splashScreen // start screen for a slow start, closed when deej is ready
 
 	// while paused, slider moves don't change any volume (quick settings on/off switch)
 	paused         atomic.Bool
@@ -121,8 +123,14 @@ func (d *Deej) Initialize() error {
 		return fmt.Errorf("load config during init: %w", err)
 	}
 
+	// a slow start (more than 3 seconds until the tray is ready) shows a small start screen
+	if d.config.Appearance.Splash {
+		d.splash = newSplash(splashDelay-time.Since(processStart), d.config.Appearance.Theme)
+	}
+
 	// initialize the session map
 	if err := d.sessions.initialize(); err != nil {
+		d.splash.Close()
 		d.logger.Errorw("Failed to initialize session map", "error", err)
 		return fmt.Errorf("init session map: %w", err)
 	}
@@ -171,6 +179,7 @@ func (d *Deej) setupInterruptHandler() {
 
 func (d *Deej) run() {
 	d.logger.Info("Run loop starting")
+	d.splash.Close()
 
 	// watch the config file for changes
 	go d.config.WatchConfigFileChanges()
@@ -186,7 +195,7 @@ func (d *Deej) run() {
 	d.watchDefaultDevice()
 
 	if d.firstRun {
-		d.notifier.Notify("Welcome to deej", "In the settings window, select your apps for each slider.")
+		d.notifier.Notify("Welcome to deej nuts", "In the settings window, select your apps for each slider.")
 	}
 	if d.openSettingsOnStart {
 		go d.OpenSettings()
@@ -215,7 +224,7 @@ func (d *Deej) run() {
 						where = " on " + d.config.ConnectionInfo.COMPort
 					}
 
-					d.notifier.Notify("deej is looking for your board"+where,
+					d.notifier.Notify("deej nuts is looking for your board"+where,
 						"deej connects when you connect the board. To change the port, right-click the tray icon and open Settings.")
 				}
 
@@ -283,3 +292,8 @@ func (d *Deej) stop() error {
 
 	return nil
 }
+
+// the start screen shows only if deej is not ready this long after the process started
+const splashDelay = 3 * time.Second
+
+var processStart = time.Now()

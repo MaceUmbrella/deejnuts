@@ -8,10 +8,20 @@ function closeMenu() {
   else window.close();
 }
 
-function renderPower(paused) {
-  $("power").checked = !paused;
-  $("powerItem").setAttribute("aria-checked", String(!paused));
-  $("powerLabel").textContent = paused ? "Volume control is off" : "Volume control is on";
+// each switch row: the label never changes, the row only tells assistive tools the state
+function renderSwitch(input) {
+  input.closest(".menu-item").setAttribute("aria-checked", String(input.checked));
+}
+
+// tell the window the page color, so a resize never shows a white flash (deejBackground, Windows)
+function syncBackground() {
+  if (typeof window.deejBackground !== "function") return;
+  const probe = document.createElement("span");
+  probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--card").trim();
+  document.body.append(probe);
+  const m = getComputedStyle(probe).color.match(/\d+/g) || [0, 0, 0];
+  probe.remove();
+  window.deejBackground((+m[0] << 16) | (+m[1] << 8) | +m[2]);
 }
 
 function fitWindow() {
@@ -25,17 +35,22 @@ window.deejOpened = () => motion($("menu"), {}, { opacity: 1, transform: "none" 
 
 (async function start() {
   hydrateIcons();
+  syncBackground();
 
-  $("power").onchange = async (e) => {
-    const paused = !e.target.checked;
-    try {
-      await api("/api/quick", { method: "POST", body: JSON.stringify({ key: "paused", value: paused }) });
-      renderPower(paused);
-    } catch (err) {
-      e.target.checked = !e.target.checked;
-      toast(err.message, true);
-    }
-  };
+  // switches: volume control is the inverse of "paused"; the others are /api/quick keys
+  for (const input of document.querySelectorAll(".menu .switch-input")) {
+    input.onchange = async (e) => {
+      const key = input.dataset.key || "paused";
+      const value = key === "paused" ? !input.checked : input.checked;
+      try {
+        await api("/api/quick", { method: "POST", body: JSON.stringify({ key, value }) });
+        renderSwitch(input);
+      } catch (err) {
+        input.checked = !input.checked;
+        toast(err.message, true);
+      }
+    };
+  }
 
   for (const b of document.querySelectorAll(".menu-item[data-action]")) {
     b.onclick = async () => {
@@ -60,12 +75,17 @@ window.deejOpened = () => motion($("menu"), {}, { opacity: 1, transform: "none" 
   try {
     const [state, live] = await Promise.all([api("/api/state"), api("/api/live")]);
     applyAppearance(state.config.appearance);
-    renderPower(!!live.paused);
+    syncBackground();
+    $("power").checked = !live.paused;
+    $("volumeOverlay").checked = !!state.config.automations.volumeOverlay;
+    $("keyboardSliders").checked = !!(state.config.hotkeys && state.config.hotkeys.keyboardSliders);
+    $("testing").checked = !!live.testing;
+    for (const input of document.querySelectorAll(".menu .switch-input")) renderSwitch(input);
+    // apps that wait for a yes show as a count on "Settings"
     const waiting = (live.pending || []).length;
-    $("reviewItem").hidden = !waiting;
+    $("reviewCount").hidden = !waiting;
     $("reviewCount").textContent = waiting ? String(waiting) : "";
-    $("version").textContent = state.versionTag ? `deej ${state.versionTag}` : "";
-    $("version").hidden = !state.versionTag;
+    $("version").textContent = state.versionTag || "";
   } catch (e) { /* the menu still works without the state */ }
 
   new ResizeObserver(fitWindow).observe($("menu"));

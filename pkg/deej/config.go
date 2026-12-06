@@ -153,7 +153,7 @@ func (cc *CanonicalConfig) Load() error {
 			cc.notifier.Notify("The configuration is not correct",
 				fmt.Sprintf("Make sure that %s is in correct YAML format.", userConfigFilepath))
 		} else {
-			cc.notifier.Notify("Cannot load the configuration", "For more information, look in the deej log file.")
+			cc.notifier.Notify("Cannot load the configuration", "For more information, look in the deej nuts log file.")
 		}
 
 		return fmt.Errorf("read user config: %w", err)
@@ -221,7 +221,7 @@ func (cc *CanonicalConfig) WatchConfigFileChanges() {
 					cc.logger.Warnw("Failed to reload config file", "error", err)
 				} else {
 					cc.logger.Info("Reloaded config successfully")
-					cc.notifier.Notify("Configuration loaded again", "deej uses your changes now.")
+					cc.notifier.Notify("Configuration loaded again", "deej nuts uses your changes now.")
 
 					cc.onConfigReloaded()
 				}

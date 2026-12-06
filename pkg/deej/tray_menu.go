@@ -32,14 +32,10 @@ func (s *settingsServer) handleMenu(r *http.Request) (interface{}, error) {
 	}
 
 	switch body.Action {
-	case "quick":
-		later(d.ToggleQuickSettings)
 	case "settings":
 		later(d.OpenSettings)
-	case "rescan":
-		go d.sessions.refreshSessions(true)
-	case "edit-config":
-		d.editConfigFile()
+	case "find-board":
+		go d.findBoard()
 	case "quit":
 		later(d.signalStop)
 	default:
@@ -59,5 +55,20 @@ func (d *Deej) editConfigFile() {
 	}
 	if err := util.OpenExternal(d.logger, editor, userConfigFilepath); err != nil {
 		d.logger.Warnw("Failed to open config file for editing", "error", err)
+	}
+}
+
+// findBoard reconnects to the board if it is not connected, and scans the audio apps again
+func (d *Deej) findBoard() {
+	d.sessions.refreshSessions(true)
+
+	status := d.serial.Status()
+	if status.Connected || status.Paused || status.Reconnecting {
+		// the background reconnect loop is already trying, or there is nothing to do
+		return
+	}
+	if err := d.serial.Start(); err != nil {
+		d.logger.Warnw("Find my board did not connect", "error", err)
+		d.serial.scheduleReconnect()
 	}
 }

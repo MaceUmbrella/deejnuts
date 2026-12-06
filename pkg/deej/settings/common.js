@@ -138,7 +138,15 @@ function appTile(t, onRemove, removeTitle) {
 
   const tile = el("span", { class: "app-tile", title: label, role: "img", "aria-label": label });
   const img = el("img", { src: appIconURL(t), alt: "", draggable: "false" });
-  img.onerror = () => { tile.classList.add("no-icon"); img.replaceWith(el("span", { class: "tile-name" }, label)); };
+  // no icon: a rounded square with the first letter, in a color from the name
+  img.onerror = () => {
+    const base = t.replace(/\.exe$/i, "");
+    let hash = 0;
+    for (const ch of base.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    tile.classList.add("letter");
+    tile.style.setProperty("--hue", String(hash % 360));
+    img.replaceWith(el("span", { class: "tile-letter", "aria-hidden": "true" }, (base.match(/[a-z0-9]/i) || ["?"])[0].toUpperCase()));
+  };
   tile.append(img);
   if (remove) tile.append(remove);
   return tile;
@@ -348,6 +356,14 @@ function icon(name, cls = "") {
   span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`;
   return span;
 }
+
+// range inputs: --p (0-100) is the filled part of the track
+function paintRange(input) {
+  const min = +input.min || 0, max = +input.max || 100;
+  input.style.setProperty("--p", String(((+input.value - min) / (max - min)) * 100));
+}
+document.addEventListener("input", (e) => { if (e.target.type === "range") paintRange(e.target); });
+function paintRanges(root = document) { for (const i of root.querySelectorAll("input[type=range]")) paintRange(i); }
 
 // replaces <i data-icon="name"></i> placeholders in static markup
 function hydrateIcons(root = document) {

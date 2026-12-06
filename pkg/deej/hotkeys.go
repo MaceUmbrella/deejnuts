@@ -47,8 +47,8 @@ const (
 	sliderKeysSteps  = "steps"
 	sliderKeysLevels = "levels"
 
-	defaultSliderModifiers = "ctrl+shift"
-	defaultSliderStep      = 2
+	defaultSliderModifiers = "alt+shift"
+	defaultSliderStep      = 5
 )
 
 func defaultHotkeys() Hotkeys {
@@ -140,11 +140,7 @@ func steppedPosition(current float32, stepPercent int, up bool) float32 {
 
 // stepSlider nudges a slider by the configured step, from where it is now
 func (d *Deej) stepSlider(slider int, up bool) {
-	var current float32
-	if values := d.serial.CurrentValues(); slider < len(values) {
-		current = values[slider]
-	}
-	d.serial.InjectValue(slider, steppedPosition(current, d.config.Hotkeys.SliderStep, up))
+	d.serial.StepVolume(slider, d.config.Hotkeys.SliderStep, up)
 }
 
 // the keyboard columns for each slider. with "levels" row 1 sets 100%, then 75%, 50% and 25%;

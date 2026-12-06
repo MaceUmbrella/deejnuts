@@ -58,7 +58,7 @@ func (d *Deej) recoverFromPanic() {
 		"crashlogPath", crashlogPath,
 		"error", r)
 
-	d.notifier.Notify("deej stopped because of an error",
+	d.notifier.Notify("deej nuts stopped because of an error",
 		fmt.Sprintf("For more information, look in %s", crashlogPath))
 
 	// bye :(

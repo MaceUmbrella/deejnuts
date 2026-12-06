@@ -181,10 +181,29 @@ function suggestionFor(idx) {
   return null;
 }
 
+// sliders page: "simple" shows only the faders, "full" the whole cards (saved as ui-state "slidersView")
+let slidersView = "simple";
+
+function wireSlidersView() {
+  for (const b of $("slidersView").querySelectorAll("button")) {
+    b.onclick = () => {
+      slidersView = b.dataset.value;
+      api("/api/ui-state", { method: "POST", body: JSON.stringify({ key: "slidersView", value: slidersView }) }).catch(() => {});
+      if (draft) renderSliders();
+    };
+  }
+  api("/api/ui-state").then((st) => {
+    slidersView = st && st.slidersView === "full" ? "full" : "simple";
+    if (draft) renderSliders();
+  }).catch(() => {});
+}
+
 function renderSliders() {
   ensureSliders(sliderCount());
   const wrap = $("sliders");
   wrap.replaceChildren();
+  wrap.classList.toggle("simple", slidersView === "simple");
+  for (const b of $("slidersView").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.value === slidersView));
   const last = draft.config.sliders.length - 1;
 
   draft.config.sliders.forEach((targets, idx) => {
@@ -211,12 +230,14 @@ function renderSliders() {
     const name = el("input", {
       type: "text", class: "slider-name", value: opts(idx).name || "", placeholder: `Slider ${idx + 1}`,
       maxlength: "32", "aria-label": `Name for slider ${idx + 1}`, title: "Name shown in the volume popup",
-      oninput: (e) => setOpt(idx, "name", e.target.value.trim() || undefined),
+      oninput: (e) => { setOpt(idx, "name", e.target.value.trim() || undefined); label.textContent = e.target.value.trim(); },
     });
 
     const suggestion = suggestionFor(idx);
 
+    const label = el("span", { class: "slider-label", id: `slider-label-${idx}` }, opts(idx).name || "");
     const card = el("div", { class: "slider", id: `slider-${idx}` },
+      label,
       el("div", { class: "slider-head" },
         name,
         idx === last && last > 0 ? el("button", { class: "btn icon remove", title: "Remove this slider", "aria-label": "Remove this slider",
@@ -286,7 +307,7 @@ function paintMatches() {
     const category = sliderCategory(idx);
     const apps = (live.categoryMatches || {})[category] || [];
     const mode = draft.config.automations.modes[category] || "auto";
-    const join = { auto: "New apps join automatically.", ask: "deej asks you before it adds new apps.", off: "deej does not add new apps." }[mode];
+    const join = { auto: "New apps join automatically.", ask: "deej nuts asks you before it adds new apps.", off: "deej nuts does not add new apps." }[mode];
 
     if (!apps.length) {
       box.replaceChildren(`No ${CATEGORY_TEXT[category].one} is open. ${join}`);
@@ -318,7 +339,7 @@ function renderGlobalResponse() {
 async function choose(app, category, action) {
   try {
     await api("/api/choice", { method: "POST", body: JSON.stringify({ app, category, action }) });
-    toast({ add: `Added ${app}.`, ignore: `${app} stays off that slider.`, reset: `deej deleted your choice for ${app}.` }[action]);
+    toast({ add: `Added ${app}.`, ignore: `${app} stays off that slider.`, reset: `deej nuts deleted your choice for ${app}.` }[action]);
   } catch (e) {
     toast(e.message, true);
   }
@@ -334,7 +355,7 @@ function renderPending() {
     const t = CATEGORY_TEXT[p.category];
     const item = el("div", { class: "pending-item" },
       icon(t.icon, "pending-icon"),
-      el("span", { class: "grow" }, `deej found a new ${t.one}: `, el("strong", {}, p.app), `. Add it to ${sliderName(p.slider)}?`),
+      el("span", { class: "grow" }, `deej nuts found a new ${t.one}: `, el("strong", {}, p.app), `. Add it to ${sliderName(p.slider)}?`),
       el("div", { class: "actions" },
         el("button", { class: "btn ghost small", onclick: () => choose(p.app, p.category, "ignore") }, "No"),
         el("button", { class: "btn primary small", onclick: () => choose(p.app, p.category, "add") }, "Add to slider")));
@@ -367,9 +388,21 @@ function renderAutomations() {
       seg);
   }));
 
-  for (const id of ["notifyNewApps", "suggestSimilar", "matchNewApps", "smoothVolume", "volumeOverlay", "followDeviceChange"]) {
+  for (const id of ["notifyNewApps", "suggestSimilar", "matchNewApps", "smoothVolume", "volumeOverlay", "followDeviceChange", "rampPickup"]) {
     switchRow(id, a[id]);
   }
+  const smooth = !!a.smoothVolume;
+  $("smoothWarn").hidden = smooth;
+  $("rampRow").hidden = !smooth;
+  $("rampPickupRow").hidden = !smooth;
+  const secs = a.rampSeconds || 2;
+  const times = [0.5, 1, 2, 3, 5, 10];
+  if (!times.includes(secs)) times.push(secs);
+  mountDropdown("rampSeconds", {
+    label: "Ramp time", value: String(secs),
+    options: times.sort((x, y) => x - y).map((n) => ({ value: String(n), label: `${n} s`, hint: n === 2 ? "default" : "" })),
+    onchange: (v) => { a.rampSeconds = parseFloat(v); renderAutomations(); changed(); },
+  });
   renderRemembered();
 }
 
@@ -453,7 +486,7 @@ async function detect() {
   const results = $("detectResults");
   btn.disabled = true;
   btn.textContent = "Looking…";
-  results.replaceChildren(el("p", { class: "muted small" }, "deej listens on all ports. This takes a few seconds."));
+  results.replaceChildren(el("p", { class: "muted small" }, "deej nuts listens on all ports. This takes a few seconds."));
   try {
     const found = await api("/api/detect", { method: "POST" });
     results.replaceChildren();
@@ -461,7 +494,7 @@ async function detect() {
     if (!boards.length) {
       results.append(el("p", { class: "muted small" },
         found.length ? "No port sends slider data. Make sure that the cable is connected and that the board has the deej sketch."
-                     : "deej found no serial ports. Connect the board and try again."));
+                     : "deej nuts found no serial ports. Connect the board and try again."));
     }
     for (const r of found) {
       const label = r.isDeej
@@ -486,7 +519,7 @@ function useBoard(r) {
   draft.config.baudRate = r.baudRate;
   ensureSliders(r.numSliders);
   renderAll();
-  toast(`deej will use ${r.port}. Save to apply the change.`);
+  toast(`deej nuts will use ${r.port}. Save to apply the change.`);
 }
 
 async function loadPorts(announce) {
@@ -532,7 +565,7 @@ function renderHealth(h) {
 
   const warnings = h.warnings || [];
   $("healthSummary").textContent = !state.serial.connected ? "No board connected" : warnings.length ? "" : "Looks healthy";
-  $("healthSummary").className = "small " + (warnings.length ? "" : "good-text");
+  $("healthSummary").className = "small " + (warnings.length || !state.serial.connected ? "" : "good-text");
   $("healthWarnings").replaceChildren(...warnings.map((w) => el("div", { class: "warning" }, icon("alert"), el("span", {}, w))));
 
   const raw = h.raw || [];
@@ -540,12 +573,20 @@ function renderHealth(h) {
     const noise = (h.noise || [])[i] || 0;
     return el("div", { class: "health-slider" },
       el("span", { class: "name" }, sliderName(i)),
-      el("div", { class: "level" }, el("div", { style: `width:${Math.round(r / 1023 * 100)}%` })),
+      healthFader(r / 1023),
       el("span", { class: "raw" }, String(r)),
       el("span", { class: "noise" + (noise >= 1.5 ? " bad" : "") }, `±${noise.toFixed(1)}%`));
   }));
   if (raw.length) $("healthSliders").prepend(el("div", { class: "health-slider head muted small" },
     el("span", {}, "Slider"), el("span", {}, "Raw position"), el("span", { class: "raw" }, "0–1023"), el("span", { class: "noise" }, "Jitter")));
+}
+
+// a read-only fader (same pill knob as the volume faders), always horizontal
+function healthFader(v) {
+  const f = fader("", { class: "fader flat", role: "img", "aria-label": `Raw position ${Math.round(v * 100)}%` });
+  f.removeAttribute("id");
+  setFader(f, v);
+  return f;
 }
 
 // ---------- testing / virtual sliders ----------
@@ -642,7 +683,7 @@ function shortcutIssue(mods, key) {
   if (set === "ctrl+alt" && /^[a-z0-9]$/.test(key)) {
     return { text: `On many keyboards, Ctrl + Alt is the AltGr key. ${pretty} can stop you from typing characters like @ or €.` };
   }
-  if (set === "ctrl+shift" && APP_SHORTCUTS[key]) return { text: `In many apps, ${pretty}: ${APP_SHORTCUTS[key]}. deej takes this shortcut while it runs.` };
+  if (set === "ctrl+shift" && APP_SHORTCUTS[key]) return { text: `In many apps, ${pretty}: ${APP_SHORTCUTS[key]}. deej nuts takes this shortcut while it runs.` };
   return null;
 }
 
@@ -666,8 +707,8 @@ function modifierIssues(mods, h) {
   return { block, warnings };
 }
 
-const MODIFIER_CHOICES = ["ctrl+shift", "ctrl+alt+shift", "alt+shift", "ctrl+alt",
-  "ctrl+win", "alt+win", "shift+win", "ctrl+shift+win", "ctrl+alt+win", "alt+shift+win", "ctrl+alt+shift+win"];
+// only sets with little overlap that a user can work around
+const MODIFIER_CHOICES = ["alt+shift", "ctrl+alt+shift", "ctrl+alt", "ctrl+shift"];
 
 function warningBox(text, bad) {
   return el("div", { class: "warning" + (bad ? " bad" : "") }, icon("alert"), el("span", {}, text));
@@ -694,9 +735,9 @@ function renderKeyWarnings() {
 
 function renderKeyboard() {
   const h = draft.config.hotkeys;
-  h.sliderModifiers = h.sliderModifiers || "ctrl+shift";
+  h.sliderModifiers = h.sliderModifiers || "alt+shift";
   h.sliderKeys = h.sliderKeys || "steps";
-  h.sliderStep = h.sliderStep || 2;
+  h.sliderStep = h.sliderStep || 5;
   const steps = h.sliderKeys !== "levels";
 
   $("pauseHotkey").value = prettyHotkey(h.pause);
@@ -704,12 +745,12 @@ function renderKeyboard() {
 
   mountDropdown("sliderModifiers", {
     label: "Modifier keys", value: h.sliderModifiers,
-    options: MODIFIER_CHOICES.map((m) => {
+    options: (MODIFIER_CHOICES.includes(h.sliderModifiers) ? MODIFIER_CHOICES : [h.sliderModifiers, ...MODIFIER_CHOICES]).map((m) => {
       const { block, warnings } = modifierIssues(m.split("+"), h);
-      const hint = block ? "Windows uses these with the slider keys"
-        : m === "ctrl+alt+shift" ? "Clashes the least (recommended)"
+      const hint = m === "alt+shift" ? "Recommended"
+        : block ? "Windows uses some of these keys"
         : warnings.length ? `Can clash with ${warnings.length} shortcut${warnings.length === 1 ? "" : "s"}` : "";
-      return { value: m, label: prettyHotkey(m), hint, disabled: !!block && m !== h.sliderModifiers };
+      return { value: m, label: prettyHotkey(m), hint };
     }),
     onchange: (v) => { h.sliderModifiers = v; renderKeyboard(); changed(); },
   });
@@ -718,12 +759,12 @@ function renderKeyboard() {
     b.setAttribute("aria-checked", String(b.dataset.value === h.sliderKeys));
   }
   $("sliderKeysText").textContent = steps
-    ? "Small steps: the top key moves the slider up and the key below moves it down."
-    : "Fixed levels: the four keys set 100%, 75%, 50% and 25%.";
+    ? "The top key moves the slider up. The key below moves it down."
+    : "The four keys set 100%, 75%, 50% and 25%.";
   $("sliderStepRow").hidden = !steps;
   mountDropdown("sliderStep", {
     label: "Step size", value: String(h.sliderStep),
-    options: [1, 2, 5, 10].map((n) => ({ value: String(n), label: `${n}%`, hint: n === 2 ? "default" : "" })),
+    options: [1, 2, 5, 10].map((n) => ({ value: String(n), label: `${n}%`, hint: n === 5 ? "default" : "" })),
     onchange: (v) => { h.sliderStep = parseInt(v, 10); renderKeyboard(); changed(); },
   });
 
@@ -796,6 +837,7 @@ function renderAppearance() {
       el("span", { class: "small" }, "Custom")));
 
   $("scale").value = String(a.scale);
+  paintRange($("scale"));
   $("scaleValue").textContent = a.scale + "%";
 
   for (const b of $("sliderLayout").querySelectorAll("button")) {
@@ -823,6 +865,7 @@ function renderGeneral() {
     onchange: (v) => { c.sessionRefreshInterval = parseInt(v, 10); renderGeneral(); changed(); },
   });
   switchRow("updateCheck", c.updateCheck);
+  switchRow("splash", c.appearance.splash !== false);
   $("updateSource").textContent = state.updateRepo ? `New versions come from github.com/${state.updateRepo}.` : "";
   renderUpdate(state.update);
 }
@@ -831,8 +874,8 @@ function renderUpdate(u) {
   $("currentVersion").textContent = state.versionTag || "a development build";
   const text = $("updateText");
   $("installUpdate").hidden = true;
-  if (!u || !u.checkedAt) { text.textContent = "deej did not look for updates yet."; return; }
-  if (u.error) { text.textContent = `deej could not look for updates: ${u.error}.`; return; }
+  if (!u || !u.checkedAt) { text.textContent = "deej nuts did not look for updates yet."; return; }
+  if (u.error) { text.textContent = `deej nuts could not look for updates: ${u.error}.`; return; }
   if (u.available) {
     text.replaceChildren(`${u.latest} is available. `,
       u.pageUrl ? el("a", { href: u.pageUrl, target: "_blank", rel: "noopener" }, "What's new") : "");
@@ -854,13 +897,13 @@ async function checkUpdate() {
 }
 
 async function installUpdate() {
-  if (!confirm(`Download and install ${state.update.latest}? deej closes and starts again.`)) return;
+  if (!confirm(`Download and install ${state.update.latest}? deej nuts closes and starts again.`)) return;
   const btn = $("installUpdate");
   btn.disabled = true;
   btn.textContent = "Downloading…";
   try {
     await api("/api/update-install", { method: "POST" });
-    toast("deej installs the update and then starts again.");
+    toast("deej nuts installs the update and then starts again.");
   } catch (e) {
     toast(e.message, true);
     btn.disabled = false;
@@ -871,7 +914,7 @@ async function installUpdate() {
 async function backup() {
   try {
     const r = await api("/api/backup", { method: "POST" });
-    toast(`deej saved ${r.path.replace(/^.*[\\/]/, "")} in your Downloads folder.`);
+    toast(`deej nuts saved ${r.path.replace(/^.*[\\/]/, "")} in your Downloads folder.`);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -880,13 +923,13 @@ async function importBackup(file) {
   if (isDirty() && !confirm("You have changes that are not saved. The backup replaces them. Continue?")) return;
   try {
     const r = await api("/api/import", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
-    toast(`Backup restored. deej saved your old settings as ${r.safetyBackup.replace(/^.*[\\/]/, "")}.`);
+    toast(`Backup restored. deej nuts saved your old settings as ${r.safetyBackup.replace(/^.*[\\/]/, "")}.`);
     setTimeout(async () => { await loadState(); }, 800);
   } catch (e) { toast(e.message, true); }
 }
 
 async function uninstall() {
-  if (!confirm("Uninstall deej? The uninstaller asks if you want to keep your settings.")) return;
+  if (!confirm("Uninstall deej nuts? The uninstaller asks if you want to keep your settings.")) return;
   try { await api("/api/uninstall", { method: "POST" }); toast("The uninstaller starts…"); }
   catch (e) { toast(e.message, true); }
 }
@@ -1057,7 +1100,7 @@ async function loadState() {
   $("backupWhere").textContent = `Saves your settings as a .zip file in ${state.downloads || "Downloads"}.`;
   $("uninstallRow").hidden = !state.installed;
   if (state.platform !== "windows") {
-    $("autostartLabel").textContent = "Start deej when you log in";
+    $("autostartLabel").textContent = "Start deej nuts when you log in";
     $("followDeviceRow").hidden = true;
   }
   renderAll();
@@ -1070,7 +1113,7 @@ async function save() {
     await api("/api/save", { method: "POST", body: JSON.stringify({ config: normalized(draft.config), autostart: draft.autostart }) });
     saved = clone(draft);
     changed();
-    toast("Saved. deej uses your changes now.");
+    toast("Saved. deej nuts uses your changes now.");
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -1107,7 +1150,7 @@ async function pollLive() {
     lastValues = values;
   } catch (e) {
     $("status").className = "status bad";
-    $("statusText").textContent = "deej does not respond";
+    $("statusText").textContent = "deej nuts does not respond";
   }
   setTimeout(pollLive, document.hidden ? 1000 : 120);
 }
@@ -1131,7 +1174,7 @@ function applyNav() {
   toggle.removeAttribute("title");
   // tooltips with the label, only while the labels are hidden
   for (const b of document.querySelectorAll(".nav[data-page], .nav-toggle")) {
-    const label = b.querySelector(".nav-label").textContent;
+    const label = b === toggle ? text : b.querySelector(".nav-label").textContent;
     if (b === toggle) {
       if (collapsed) b.title = text; else b.removeAttribute("title");
     } else if (collapsed) {
@@ -1178,6 +1221,7 @@ function wire() {
   hydrateIcons();
   for (const b of document.querySelectorAll(".nav[data-page]")) b.onclick = () => showPage(b.dataset.page);
   wireNav();
+  wireSlidersView();
   window.addEventListener("scroll", updateStuck, { passive: true });
   window.addEventListener("resize", updateStuck);
 
@@ -1189,7 +1233,9 @@ function wire() {
   bindSwitch("notifyNewApps", auto("notifyNewApps"));
   bindSwitch("suggestSimilar", (v) => { draft.config.automations.suggestSimilar = v; renderSliders(); });
   bindSwitch("matchNewApps", auto("matchNewApps"));
-  bindSwitch("smoothVolume", auto("smoothVolume"));
+  bindSwitch("smoothVolume", (v) => { draft.config.automations.smoothVolume = v; renderAutomations(); });
+  bindSwitch("rampPickup", auto("rampPickup"));
+  bindSwitch("splash", (v) => { draft.config.appearance.splash = v; });
   bindSwitch("followDeviceChange", auto("followDeviceChange"));
   bindSwitch("volumeOverlay", auto("volumeOverlay"));
   $("previewOverlay").onclick = () => preview(draft.config.automations.overlayPosition || "bottom-center");
@@ -1208,7 +1254,7 @@ function wire() {
   // testing mode and pause act right away, they aren't saved
   $("testing").onchange = async (e) => {
     const on = e.target.checked;
-    if (await quick("testing", on)) { live.testing = on; renderStatus(); toast(on ? "Testing mode is on. deej does not change the volume." : "Testing mode is off."); }
+    if (await quick("testing", on)) { live.testing = on; renderStatus(); toast(on ? "Testing mode is on. deej nuts does not change the volume." : "Testing mode is off."); }
   };
   $("pauseBtn").onclick = async () => {
     const next = !live.paused;
@@ -1247,7 +1293,7 @@ function wire() {
 
   $("autostart").onchange = (e) => { draft.autostart = e.target.checked; changed(); };
   $("rescan").onclick = async () => {
-    try { await api("/api/rescan", { method: "POST" }); toast("deej scanned the audio again."); }
+    try { await api("/api/rescan", { method: "POST" }); toast("deej nuts scanned the audio again."); }
     catch (e) { toast(e.message, true); }
   };
   $("backup").onclick = backup;
@@ -1296,8 +1342,7 @@ function wire() {
 }
 
 // ---------- what is new (changelog.md, embedded) ----------
-// "## 1.4.0 (date)" starts a version, "- text" is one change. the newest version shows, the
-// others open with a button
+// "## 1.4.0 (date)" starts a version, "- text" is one change. every version starts closed
 
 async function loadChangelog() {
   let text = "";
@@ -1311,21 +1356,19 @@ async function loadChangelog() {
   }
   if (!versions.length) { $("whatsNew").hidden = true; return; }
 
-  const block = (v) => el("div", { class: "cl-version" },
-    el("h4", {}, "Version " + v.title),
-    el("ul", {}, v.items.map((t) => el("li", {}, t))));
-  $("changelogLatest").replaceChildren(block(versions[0]));
-  $("changelogOlder").replaceChildren(...versions.slice(1).map(block));
-
-  const toggle = $("changelogToggle");
-  toggle.hidden = versions.length < 2;
-  toggle.onclick = () => {
-    const open = $("changelogOlder").hidden;
-    $("changelogOlder").hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.querySelector("span").textContent = open ? "Hide older versions" : "Show older versions";
-    if (open) enter($("changelogOlder"), "-0.3rem");
+  // every version is one button (the heading, with one chevron) and a list that opens under it
+  const block = (v, n) => {
+    const list = el("ul", { id: "cl-notes-" + n, hidden: true }, v.items.map((t) => el("li", {}, t)));
+    const head = el("button", { class: "cl-head", type: "button", "aria-expanded": "false", "aria-controls": "cl-notes-" + n,
+      onclick: () => {
+        const open = list.hidden;
+        list.hidden = !open;
+        head.setAttribute("aria-expanded", String(open));
+        if (open) enter(list, "-0.3rem");
+      } }, el("span", {}, "Version " + v.title), icon("chevron"));
+    return el("div", { class: "cl-version" }, head, list);
   };
+  $("changelog").replaceChildren(...versions.map(block));
 }
 
 (async function start() {

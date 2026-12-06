@@ -17,8 +17,9 @@ func (d *Deej) initializeTray(onDone func()) {
 		logger.Debug("Tray instance ready")
 
 		systray.SetTemplateIcon(icon.DeejLogo, icon.DeejLogo)
-		systray.SetTitle("deej")
-		systray.SetTooltip("deej")
+		systray.SetTitle("deej nuts")
+		systray.SetTooltip(trayTooltipOn)
+		d.watchTrayIcon()
 
 		// left-clicking the tray icon opens quick settings, like a VPN app's mini panel
 		systray.SetOnLeftClick(d.ToggleQuickSettings)

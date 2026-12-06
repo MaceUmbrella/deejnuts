@@ -45,7 +45,7 @@ var newKeyComments = map[string]string{
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
-	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens",
+	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
 
@@ -305,6 +305,8 @@ func automationsNode(a Automations) *yaml.Node {
 		strNode("suggest_similar_apps"), boolNode(a.SuggestSimilar),
 		strNode("match_new_apps_to_slider"), boolNode(a.MatchNewApps),
 		strNode("smooth_volume_on_connect"), boolNode(a.SmoothVolume),
+		strNode("ramp_seconds"), floatNode(clampRampSeconds(a.RampSeconds)),
+		strNode("ramp_pickup"), boolNode(a.RampPickup),
 		strNode("volume_overlay"), boolNode(a.VolumeOverlay),
 		strNode("volume_overlay_position"), strNode(overlayPositionOrDefault(a.OverlayPosition)),
 		strNode("follow_default_device"), boolNode(a.FollowDeviceChange))
@@ -353,6 +355,7 @@ func appearanceNode(a Appearance) *yaml.Node {
 		strNode("scale"), intNode(a.Scale),
 		strNode("slider_layout"), strNode(a.SliderLayout),
 		strNode("touch"), boolNode(a.Touch),
+		strNode("splash"), boolNode(a.Splash),
 	}}
 }
 
@@ -366,4 +369,8 @@ func boolNode(v bool) *yaml.Node {
 
 func intNode(v int) *yaml.Node {
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(v)}
+}
+
+func floatNode(v float64) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: strconv.FormatFloat(v, 'f', -1, 64)}
 }

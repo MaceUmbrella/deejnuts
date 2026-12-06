@@ -47,6 +47,9 @@ type SerialIO struct {
 	lastAutoProbePorts string
 	lastAutoProbeAt    time.Time
 
+	// the port of the last working connection, tried first on reconnect
+	lastGoodPort string
+
 	// after a (re)connect, the first readings jump every slider to its position at once.
 	// until settleUntil, volume increases are ramped instead (smooth_volume_on_connect)
 	justConnected bool
@@ -56,6 +59,10 @@ type SerialIO struct {
 
 	// slider positions set from the keyboard or the settings window, for use without a board
 	virtualValues []float32
+
+	// volume last set by a keyboard step, per slider (slider index → volume). a keyboard step
+	// starts from it, not from the physical slider, until that slider moves. guarded by stateLock
+	keyboardVolumes map[int]float32
 
 	lastKnownNumSliders        int
 	currentSliderPercentValues []float32
@@ -128,7 +135,16 @@ func (sio *SerialIO) Start() error {
 		"baudRate", sio.connOptions.BaudRate,
 		"minReadSize", minimumReadSize)
 
-	sio.conn, err = serial.Open(sio.connOptions)
+	// a port can be busy for a moment: a probe that is still closing it, or a board that the
+	// os has just added. try again for a short time instead of waiting for the next retry
+	openStarted := time.Now()
+	for {
+		sio.conn, err = serial.Open(sio.connOptions)
+		if err == nil || !isPortBusy(err) || time.Since(openStarted) > portBusyRetryFor {
+			break
+		}
+		time.Sleep(portBusyRetryEvery)
+	}
 	if err != nil {
 
 		// might need a user notification here, TBD
@@ -143,6 +159,7 @@ func (sio *SerialIO) Start() error {
 
 	sio.stateLock.Lock()
 	sio.justConnected = true
+	sio.lastGoodPort = portName
 	sio.health.recordConnect()
 	sio.stateLock.Unlock()
 
@@ -183,22 +200,45 @@ func (sio *SerialIO) Start() error {
 // resolvePort returns the port to connect to, finding the board if com_port is "auto"
 func (sio *SerialIO) resolvePort() (string, error) {
 	configured := sio.deej.config.ConnectionInfo.COMPort
-	if !strings.EqualFold(configured, autoCOMPort) {
-		return configured, nil
-	}
+	isAuto := strings.EqualFold(configured, autoCOMPort)
 
 	notFound := fmt.Errorf("no deej board found on any serial port: %w", os.ErrNotExist)
 
 	ports, err := ListSerialPorts()
 	if err != nil {
+		if !isAuto {
+			return configured, nil
+		}
 		return "", fmt.Errorf("list serial ports: %w", err)
 	}
 
 	names := make([]string, 0, len(ports))
+	present := false
 	for _, p := range ports {
 		names = append(names, p.Name)
+		if strings.EqualFold(p.Name, configured) {
+			present = true
+		}
 	}
 	signature := strings.Join(names, ",")
+
+	// a chosen port that exists is used as is. when it is gone (the board was plugged into
+	// another usb port and got a new name), look for the board on the other ports
+	if !isAuto && present {
+		return configured, nil
+	}
+
+	// the port that worked last time opens without a probe: no need to listen to every port
+	sio.stateLock.Lock()
+	lastGood := sio.lastGoodPort
+	sio.stateLock.Unlock()
+	if isAuto && lastGood != "" {
+		for _, name := range names {
+			if strings.EqualFold(name, lastGood) {
+				return lastGood, nil
+			}
+		}
+	}
 
 	sio.stateLock.Lock()
 	unchanged := signature == sio.lastAutoProbePorts && time.Since(sio.lastAutoProbeAt) < time.Minute
@@ -208,17 +248,25 @@ func (sio *SerialIO) resolvePort() (string, error) {
 		return "", notFound
 	}
 
-	sio.logger.Debugw("com_port is auto, looking for the board", "ports", names)
+	sio.logger.Debugw("Looking for the board", "configured", configured, "ports", names)
 
-	results, err := DetectDeejPorts([]int{sio.deej.config.ConnectionInfo.BaudRate})
-	if err != nil {
-		return "", fmt.Errorf("detect serial ports: %w", err)
+	probeStarted := time.Now()
+	found, results := findDeejPort(names, sio.deej.config.ConnectionInfo.BaudRate)
+	if found != nil {
+		sio.logger.Infow("Found deej board", "port", found.Port, "sliders", found.NumSliders,
+			"took", time.Since(probeStarted).Round(time.Millisecond))
+		if !isAuto {
+			sio.deej.notifier.Notify("Board found on "+found.Port,
+				fmt.Sprintf("%s is not there. deej nuts uses %s now.", configured, found.Port))
+		}
+		return found.Port, nil
 	}
 
+	// a busy port is most likely the board, held by another deej or a serial monitor, or just
+	// added by the os. don't remember this probe, so the next try probes again
 	for _, result := range results {
-		if result.IsDeej {
-			sio.logger.Infow("Found deej board", "port", result.Port, "sliders", result.NumSliders)
-			return result.Port, nil
+		if isAuto && result.Error == portInUseMessage {
+			return "", fmt.Errorf("%s is in use by another program: %w", result.Port, os.ErrPermission)
 		}
 	}
 
@@ -226,13 +274,6 @@ func (sio *SerialIO) resolvePort() (string, error) {
 	sio.lastAutoProbePorts = signature
 	sio.lastAutoProbeAt = time.Now()
 	sio.stateLock.Unlock()
-
-	// a busy port is most likely the board, held by another deej or a serial monitor
-	for _, result := range results {
-		if result.Error == portInUseMessage {
-			return "", fmt.Errorf("%s is in use by another program: %w", result.Port, os.ErrPermission)
-		}
-	}
 
 	return "", notFound
 }
@@ -289,10 +330,20 @@ func (sio *SerialIO) scheduleReconnect() {
 			sio.stateLock.Unlock()
 		}()
 
-		const retryDelay = 3 * time.Second
+		// listing the ports takes a few ms, so check them often and try to connect as soon as
+		// a port is added (the board plugged in again). without a change, try every few seconds
+		const (
+			pollEvery      = 250 * time.Millisecond
+			retryEvery     = 3 * time.Second
+			afterChangeFor = 2 * time.Second // a new port can need a moment before it opens
+		)
+
+		lastSignature := portListSignature()
+		lastTry := time.Now()
+		var changedAt time.Time
 
 		for {
-			time.Sleep(retryDelay)
+			time.Sleep(pollEvery)
 
 			sio.stateLock.Lock()
 			paused := sio.paused
@@ -302,9 +353,20 @@ func (sio *SerialIO) scheduleReconnect() {
 				return
 			}
 
+			if signature := portListSignature(); signature != lastSignature {
+				lastSignature = signature
+				changedAt = time.Now()
+			}
+
+			recentChange := !changedAt.IsZero() && time.Since(changedAt) < afterChangeFor
+			if !recentChange && time.Since(lastTry) < retryEvery {
+				continue
+			}
+			lastTry = time.Now()
+
 			if err := sio.Start(); err == nil {
 				sio.logger.Info("Reconnected to the board")
-				sio.deej.notifier.Notify("Connected again", fmt.Sprintf("deej is connected to %s again.", sio.connOptions.PortName))
+				sio.deej.notifier.Notify("Connected again", fmt.Sprintf("deej nuts is connected to %s again.", sio.connOptions.PortName))
 				return
 			}
 		}
@@ -531,6 +593,9 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 			// if it does, update the saved value and create a move event
 			sio.currentSliderPercentValues[sliderIdx] = normalizedScalar
 
+			// the hand on the slider wins over the keyboard from now on
+			sio.forgetKeyboardVolume(sliderIdx)
+
 			moveEvents = append(moveEvents, SliderMoveEvent{
 				SliderID:     sliderIdx,
 				PercentValue: normalizedScalar,
@@ -591,6 +656,54 @@ func (sio *SerialIO) CurrentValues() []float32 {
 // InjectValue moves a slider without the board (keyboard shortcuts, settings window).
 // position is 0..1, before invert/curve/deadzone, like a reading from the board
 func (sio *SerialIO) InjectValue(slider int, position float32) {
+	sio.stateLock.Lock()
+	delete(sio.keyboardVolumes, slider)
+	sio.stateLock.Unlock()
+	sio.injectPosition(slider, position)
+}
+
+// forgetKeyboardVolume is called with stateLock held (from the line handler)
+func (sio *SerialIO) forgetKeyboardVolume(slider int) {
+	delete(sio.keyboardVolumes, slider)
+}
+
+// StepVolume moves a slider's volume one keyboard step up or down. it starts from the last
+// keyboard volume of that slider, or else from the volume the slider gives now. the step is in
+// volume percent, so curve and dead zone don't change its size
+func (sio *SerialIO) StepVolume(slider int, stepPercent int, up bool) {
+	if slider < 0 || slider > 63 {
+		return
+	}
+
+	sio.stateLock.Lock()
+	current, ok := sio.keyboardVolumes[slider]
+	if !ok {
+		switch {
+		case time.Since(sio.lastLineAt) <= 2*time.Second && slider < len(sio.liveValues):
+			current = sio.deej.config.sliderVolume(slider, sio.liveValues[slider])
+		case slider < len(sio.virtualValues):
+			current = sio.deej.config.sliderVolume(slider, sio.virtualValues[slider])
+		}
+	}
+	next := steppedPosition(current, stepPercent, up)
+	if sio.keyboardVolumes == nil {
+		sio.keyboardVolumes = map[int]float32{}
+	}
+	sio.keyboardVolumes[slider] = next
+	for len(sio.virtualValues) <= slider {
+		sio.virtualValues = append(sio.virtualValues, 0)
+	}
+	sio.virtualValues[slider] = next
+	sio.stateLock.Unlock()
+
+	event := SliderMoveEvent{SliderID: slider, PercentValue: next}
+	for _, consumer := range sio.sliderMoveConsumers {
+		consumer <- event
+	}
+}
+
+// injectPosition sends a raw slider position like the board would
+func (sio *SerialIO) injectPosition(slider int, position float32) {
 	if slider < 0 || slider > 63 {
 		return
 	}

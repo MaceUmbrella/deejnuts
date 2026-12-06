@@ -2,6 +2,7 @@ package deej
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -24,6 +25,8 @@ type Automations struct {
 
 	MatchNewApps  bool `json:"matchNewApps"`  // set newly opened apps to their slider's position
 	SmoothVolume  bool `json:"smoothVolume"`  // ramp volume up gently when the board (re)connects
+	RampSeconds   float64 `json:"rampSeconds"`  // how long the ramp takes, 0.5-10 s
+	RampPickup    bool    `json:"rampPickup"`   // a louder slider waits until it is moved
 	VolumeOverlay bool `json:"volumeOverlay"` // show an on-screen volume popup when a slider moves
 
 	OverlayPosition string `json:"overlayPosition"` // e.g. bottom-center, top-right
@@ -39,6 +42,7 @@ func defaultAutomations() Automations {
 		SuggestSimilar: true,
 		MatchNewApps:   true,
 		SmoothVolume:   true,
+		RampSeconds:    defaultRampSeconds,
 		VolumeOverlay:  true,
 
 		OverlayPosition: defaultOverlayPosition,
@@ -72,6 +76,12 @@ func automationsFromMap(raw map[string]string) Automations {
 	}
 	if v, ok := raw["smooth_volume_on_connect"]; ok {
 		a.SmoothVolume, _ = strconv.ParseBool(v)
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(raw["ramp_seconds"]), 64); err == nil {
+		a.RampSeconds = clampRampSeconds(v)
+	}
+	if v, ok := raw["ramp_pickup"]; ok {
+		a.RampPickup, _ = strconv.ParseBool(v)
 	}
 	if v, ok := raw["volume_overlay"]; ok {
 		a.VolumeOverlay, _ = strconv.ParseBool(v)
@@ -187,4 +197,14 @@ func (c *appChoices) reload() {
 	c.lock.Lock()
 	c.Approved, c.Ignored = fresh.Approved, fresh.Ignored
 	c.lock.Unlock()
+}
+
+const defaultRampSeconds = 2.0
+
+// clampRampSeconds keeps the ramp time between half a second and ten seconds
+func clampRampSeconds(v float64) float64 {
+	if v != v || v <= 0 {
+		return defaultRampSeconds
+	}
+	return math.Max(0.5, math.Min(10, v))
 }

@@ -8,7 +8,7 @@ ManifestDPIAware true
   !define VERSION "0.0.0"
 !endif
 
-!define APPNAME "deej"
+!define APPNAME "deej nuts"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\deej"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -23,10 +23,10 @@ InstallDir "$PROGRAMFILES64\deej"
 InstallDirRegKey HKLM "${UNINSTKEY}" "InstallLocation"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
-BrandingText "deej ${VERSION}"
+BrandingText "deej nuts ${VERSION}"
 
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "deej"
+VIAddVersionKey "ProductName" "deej nuts"
 VIAddVersionKey "FileDescription" "deej installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
@@ -102,7 +102,7 @@ Section "deej" SecMain
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   ; apps & features entry
-  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "deej"
+  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "deej nuts"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "deej (community build)"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\deej.ico"
