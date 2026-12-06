@@ -18,14 +18,12 @@ const instanceFile = "instance.json"
 
 // PrepareWorkingDirectory picks the folder deej keeps config.yaml and logs in, and moves there.
 //
-//   - a config.yaml in the current folder wins, as it always has
-//   - an installed deej (installer marker, or running from Program Files) uses %APPDATA%\deej
+//   - a config.yaml in the current folder wins, as it always has (except an installed deej's own
+//     folder: a shortcut that starts there must not switch to a leftover config)
+//   - an installed deej (installer marker, or running from Program Files) uses %APPDATA%\deej, and
+//     carries over a config.yaml left next to the exe by an older deej
 //   - otherwise deej is portable and uses its own folder
 func PrepareWorkingDirectory() (string, error) {
-	if _, err := os.Stat(userConfigFilepath); err == nil {
-		return os.Getwd()
-	}
-
 	exe, err := os.Executable()
 	if err != nil {
 		return os.Getwd()
@@ -34,9 +32,17 @@ func PrepareWorkingDirectory() (string, error) {
 		exe = resolved
 	}
 	exeDir := filepath.Dir(exe)
+	installed := isInstalledLocation(exeDir)
+
+	if _, err := os.Stat(userConfigFilepath); err == nil {
+		cwd, err := os.Getwd()
+		if err != nil || !installed || !sameDir(cwd, exeDir) {
+			return cwd, err
+		}
+	}
 
 	dir := exeDir
-	if isInstalledLocation(exeDir) {
+	if installed {
 		base, err := os.UserConfigDir()
 		if err != nil {
 			return "", fmt.Errorf("find AppData folder: %w", err)
@@ -45,6 +51,8 @@ func PrepareWorkingDirectory() (string, error) {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return "", fmt.Errorf("create %s: %w", dir, err)
 		}
+		// best effort: deej still starts (with its own config) if this fails
+		_ = migrateLegacyConfig(exeDir, dir)
 	}
 
 	if err := os.Chdir(dir); err != nil {
@@ -52,6 +60,54 @@ func PrepareWorkingDirectory() (string, error) {
 	}
 
 	return dir, nil
+}
+
+// legacyConfigMigratedMarker, in the AppData folder, records that the install folder's config.yaml
+// was already looked at, so it's only ever carried over once
+const legacyConfigMigratedMarker = "legacy-config-migrated"
+
+// migrateLegacyConfig copies a config.yaml left in the install folder (upstream deej and early
+// fork versions kept it next to the exe) to dataDir, if it's newer than the one there.
+// the config it replaces is kept as config.yaml.before-migration
+func migrateLegacyConfig(exeDir, dataDir string) error {
+	marker := filepath.Join(dataDir, legacyConfigMigratedMarker)
+	if _, err := os.Stat(marker); err == nil {
+		return nil
+	}
+
+	legacy := filepath.Join(exeDir, userConfigFilepath)
+	legacyInfo, err := os.Stat(legacy)
+	if err != nil {
+		return nil // nothing to carry over
+	}
+
+	current := filepath.Join(dataDir, userConfigFilepath)
+	if currentInfo, err := os.Stat(current); err == nil {
+		if !legacyInfo.ModTime().After(currentInfo.ModTime()) {
+			return os.WriteFile(marker, []byte("kept the newer config already here\n"), 0644)
+		}
+		if err := copyFile(current, current+".before-migration"); err != nil {
+			return err
+		}
+	}
+
+	if err := copyFile(legacy, current); err != nil {
+		return err
+	}
+
+	return os.WriteFile(marker, []byte("copied from "+legacy+"\n"), 0644)
+}
+
+func copyFile(from, to string) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(to, data, 0644)
+}
+
+func sameDir(a, b string) bool {
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
 func isInstalledLocation(exeDir string) bool {
