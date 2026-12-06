@@ -22,11 +22,11 @@ through [go-webview2](https://github.com/jchv/go-webview2), which is pure Go.
 ### Installer
 
 The installer is built with [NSIS](https://nsis.sourceforge.io). On Windows, install NSIS and run
-`makensis -DVERSION=1.3.0 installer\deej.nsi` after building `build\deej.exe`. From Linux or WSL:
+`makensis -DVERSION=1.3.1 installer\deej.nsi` after building `build\deej.exe`. From Linux or WSL:
 
 ```sh
 sudo apt-get install nsis
-./installer/build-installer.sh 1.3.0      # builds build/deej.exe and build/deej-setup-1.3.0.exe
+./installer/build-installer.sh 1.3.1      # builds build/deej.exe and build/deej-setup-1.3.1.exe
 ```
 
 You can also cross-compile the Windows build from Linux or macOS:
@@ -72,7 +72,7 @@ go test ./pkg/...
 
 ## Releases
 
-Pushing a tag like `v1.3.0` runs `.github/workflows/release.yml`, which builds the Windows
+Pushing a tag like `v1.3.1` runs `.github/workflows/release.yml`, which builds the Windows
 installer, a portable zip and Linux and macOS binaries, writes `checksums.txt`, and publishes a
 GitHub release. deej's update check reads that release, so the tag and the release's
 `deej-setup-*.exe` and `checksums.txt` assets are all it needs.
