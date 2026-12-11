@@ -346,6 +346,7 @@ const ICONS = {
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/>',
   upload: '<path d="M12 16V5M7 9.5l5-5 5 5M4.5 20h15"/>',
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+  external: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17.5 14v4.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18.5V8.5A1.5 1.5 0 0 1 6 7h4.5"/>',
   tune: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 };
 
@@ -567,3 +568,46 @@ function mountDropdown(id, config) {
   document.addEventListener("focusout", hide);
   window.addEventListener("blur", hide);
 })();
+
+// ---------- themed confirm dialog ----------
+// confirmDialog({ title, text, buttons: [{ label, value, cls }] }) resolves with the value of the
+// button pressed, or null for Escape or a click outside the box. the last button is the main one
+
+function confirmDialog({ title, text, buttons }) {
+  return new Promise((resolve) => {
+    const backdrop = el("div", { class: "modal-backdrop", hidden: true });
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      document.removeEventListener("keydown", onKey, true);
+      hideLayer(backdrop);
+      setTimeout(() => backdrop.remove(), 400);
+      resolve(value);
+    };
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(null);
+    };
+    const buttonNodes = buttons.map((b) => el("button", { class: "btn " + (b.cls || ""), type: "button", onclick: () => finish(b.value) }, b.label));
+    backdrop.append(el("div", { class: "modal confirm", role: "alertdialog", "aria-modal": "true", "aria-label": title },
+      el("div", { class: "modal-head" }, el("h3", {}, title)),
+      el("div", { class: "modal-body" }, el("p", {}, text)),
+      el("div", { class: "modal-foot confirm-foot" }, ...buttonNodes)));
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) finish(null); });
+    document.body.append(backdrop);
+    document.addEventListener("keydown", onKey, true);
+    showLayer(backdrop);
+    buttonNodes[buttonNodes.length - 1].focus();
+  });
+}
+
+// links to other sites open in the default browser, not inside this window
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("a[href]");
+  if (!a || !/^https:\/\//i.test(a.href) || e.defaultPrevented) return;
+  e.preventDefault();
+  api("/api/open-url", { method: "POST", body: JSON.stringify({ url: a.href }) }).catch((err) => toast(err.message, true));
+});

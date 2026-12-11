@@ -457,9 +457,43 @@ func (sio *SerialIO) Status() SerialStatus {
 func (sio *SerialIO) Stop() {
 	if sio.connected {
 		sio.logger.Debug("Shutting down serial connection")
-		sio.stopChannel <- true
+		// the read loop can be closing at the same moment (lost port after wake-up): never wait forever
+		select {
+		case sio.stopChannel <- true:
+		case <-time.After(2 * time.Second):
+			sio.logger.Warn("Serial read loop did not take the stop signal")
+		}
 	} else {
 		sio.logger.Debug("Not currently connected, nothing to stop")
+	}
+}
+
+// ForceReconnect closes the connection and opens it again, also when auto_reconnect is off. deej
+// uses it after the PC wakes up, when the port can be dead without an error. it does nothing while
+// the port is on loan (Pause) and leaves a running background retry alone
+func (sio *SerialIO) ForceReconnect() {
+	sio.stateLock.Lock()
+	paused := sio.paused
+	sio.stateLock.Unlock()
+	if paused {
+		return
+	}
+
+	sio.Stop()
+	for i := 0; i < 40 && sio.connected; i++ {
+		time.Sleep(25 * time.Millisecond)
+	}
+
+	sio.stateLock.Lock()
+	retrying := sio.reconnecting
+	sio.stateLock.Unlock()
+	if retrying {
+		return
+	}
+
+	if err := sio.Start(); err != nil {
+		sio.logger.Warnw("Failed to reconnect", "error", err)
+		sio.scheduleReconnect()
 	}
 }
 

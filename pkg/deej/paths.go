@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -189,23 +190,33 @@ func removeInstanceFile() {
 // the installer's "Start deej with Windows" option leaves this file next to deej.exe
 const installerAutostartMarker = "enable-autostart"
 
-// applied once per user, so turning startup off in the settings window sticks
+// holds the marker's modification time from the last time it was applied, so a new install
+// (new marker) applies again but turning startup off in the settings window sticks
 const autostartAppliedFile = "autostart-applied"
 
-// applyInstallerAutostart turns on start-with-Windows the first time each user runs an
-// installed deej, if they picked that option in the installer
+// applyInstallerAutostart repairs a stale startup entry, then turns on start-with-Windows once
+// per install, if the user picked that option in the installer
 func (d *Deej) applyInstallerAutostart() {
+	if changed, err := repairAutostart(); err != nil {
+		d.logger.Warnw("Failed to repair start with Windows entry", "error", err)
+	} else if changed != "" {
+		d.logger.Infow("Repaired start with Windows entry", "change", changed)
+	}
+
 	exe, err := executablePath()
 	if err != nil {
 		return
 	}
 
-	if _, err := os.Stat(filepath.Join(filepath.Dir(exe), installerAutostartMarker)); err != nil {
+	info, err := os.Stat(filepath.Join(filepath.Dir(exe), installerAutostartMarker))
+	if err != nil {
 		return
 	}
+	mtime := info.ModTime().UnixNano()
 
 	applied := filepath.Join(logDirectory, autostartAppliedFile)
-	if _, err := os.Stat(applied); err == nil {
+	stored, _ := os.ReadFile(applied)
+	if !markerDecision(string(stored), mtime) {
 		return
 	}
 
@@ -215,7 +226,7 @@ func (d *Deej) applyInstallerAutostart() {
 	}
 
 	os.MkdirAll(logDirectory, 0755)
-	os.WriteFile(applied, []byte("1"), 0644)
+	os.WriteFile(applied, []byte(strconv.FormatInt(mtime, 10)), 0644)
 	d.logger.Info("Turned on start with Windows, as chosen in the installer")
 }
 

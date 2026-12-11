@@ -1,27 +1,85 @@
-# process names are case-insensitive
-# you can use 'master' to indicate the master channel, or a list of process names to create a group
-# you can use 'mic' to control your mic input level (uses the default recording device)
-# you can use 'deej.unmapped' to control all apps that aren't bound to any slider (this ignores master, system, mic and device-targeting sessions)
-# windows only - you can use 'deej.current' to control the currently active app (whether full-screen or not)
-# windows only - you can use a device's full name, i.e. "Speakers (Realtek High Definition Audio)", to bind it. this works for both output and input devices
-# windows only - you can use 'system' to control the "system sounds" volume
-# important: slider indexes start at 0, regardless of which analog pins you're using!
+# deej nuts settings. you can change them in the settings window, or edit this file.
+# slider 0 controls the master volume. process names are case-insensitive.
+# targets: 'master' (master volume), 'mic' (default recording device), 'system' (system sounds),
+# 'deej.unmapped' (all apps that are not on a slider), 'deej.current' (the app you use now),
+# a deej category like deej.games or deej.music, an app name such as game.exe,
+# or a device's full name. a slider can have a list of targets.
+# important: slider numbers start at 0, whatever analog pins you use.
 slider_mapping:
   0: master
-  1: chrome.exe
-  2: spotify.exe
-  3:
-    - pathofexile_x64.exe
-    - rocketleague.exe
-  4: discord.exe
 
-# set this to true if you want the controls inverted (i.e. top is 0%, bottom is 100%)
+# set this to true if you want the sliders inverted (top is 0%, bottom is 100%)
 invert_sliders: false
 
-# settings for connecting to the arduino board
-com_port: COM4
+# the port of your board. 'auto' finds the board by itself. or use a port name such as COM3
+com_port: auto
 baud_rate: 9600
 
-# adjust the amount of signal noise reduction depending on your hardware quality
-# supported values are "low" (excellent hardware), "default" (regular hardware) or "high" (bad, noisy hardware)
+# how much to reduce signal noise: low (good hardware), default or high (noisy hardware)
 noise_reduction: default
+
+# keep trying to connect when the board is missing or gets unplugged
+auto_reconnect: true
+
+# when Windows starts deej (--autostart), start in the system tray without the settings window
+start_in_tray: true
+
+# look for new audio sessions every this many seconds, so new apps are found (0 = only when needed)
+session_refresh_interval: 0
+
+# automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps.
+# notify_new_apps: show a message when an app joins a slider. ramp_seconds: 0.5-10.
+# ramp_pickup: a slider that is louder than the volume waits until you move it.
+# volume_overlay_position: top-, middle- or bottom- with left, center or right (or center).
+# follow_default_device: when Windows changes the default output, set it to the slider position
+automations:
+  games: auto
+  music: auto
+  browsers: auto
+  voice: auto
+  notify_new_apps: false
+  suggest_similar_apps: true
+  match_new_apps_to_slider: true
+  smooth_volume_on_connect: true
+  ramp_seconds: 2.0
+  ramp_pickup: true
+  volume_overlay: true
+  volume_overlay_position: bottom-center
+  follow_default_device: false
+
+# look of the settings window and the volume popup. theme: system, light, dark or midnight.
+# scale: 80-150. slider_layout: vertical or horizontal. touch: bigger buttons for touch screens.
+# splash: show a start screen when deej starts slowly. splash_delay: seconds to wait (0-10)
+appearance:
+  theme: system
+  accent: "#3b6cf6"
+  scale: 100
+  slider_layout: vertical
+  touch: false
+  splash: true
+  splash_delay: 2
+
+# how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)
+slider_curve: linear
+
+# percent at each end of a slider that counts as fully off or fully on (0-25)
+slider_deadzone: 0
+
+# slider names shown in the volume popup, for example 0: {name: Games}
+slider_options: {}
+
+# global shortcuts (Windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by
+# slider_step percent, 2/w slider 2, and so on. slider_keys: levels sets 100/75/50/25% instead
+hotkeys:
+  pause: ctrl+shift+alt+p
+  keyboard_sliders: false
+  slider_modifiers: alt+shift
+  slider_keys: steps
+  slider_step: 5
+
+# show pop-up messages from deej nuts in the Windows notification area. crash messages always show
+notifications: true
+
+# check GitHub for new versions once a day
+updates:
+  check: true

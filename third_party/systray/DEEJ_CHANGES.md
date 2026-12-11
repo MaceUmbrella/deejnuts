@@ -8,3 +8,13 @@ This is getlantern/systray at d3ab4fd25d99 (Apache 2.0, see LICENSE) with one ad
 - Linux builds use Ayatana AppIndicator (`libayatana-appindicator3-dev`), which current distros ship.
   Build with `-tags legacy_appindicator` to use the older `libappindicator3-dev`.
 - SetOnRightClick (Windows): runs a callback on right-click; deej then adds no menu items and draws a themed menu itself.
+
+## Windows robustness (deej nuts)
+
+- Explorer restart: the hidden main window is subclassed (`wndProc`). On the "TaskbarCreated" message
+  the notify icon is added again (NIM_ADD, then NIM_SETVERSION) with the last icon and tooltip. The
+  last icon handle comes from our own `LoadImage` of each icon, and `SetTooltip` keeps the last tooltip.
+- Sleep/wake: the same `wndProc` handles WM_POWERBROADCAST (PBT_APMRESUMEAUTOMATIC and
+  PBT_APMRESUMESUSPEND) and calls the function from `SetOnResume`. Both messages can arrive for one
+  wake-up, so the caller must debounce. `SetOnResume` is a no-op outside Windows.
+

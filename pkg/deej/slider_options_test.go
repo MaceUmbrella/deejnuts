@@ -46,3 +46,23 @@ func TestNewerVersion(t *testing.T) {
 		t.Fatal("numeric comparison is wrong")
 	}
 }
+
+func TestShouldNotifyUpdate(t *testing.T) {
+	cases := []struct {
+		latest, notified, skipped string
+		want                      bool
+	}{
+		{"v1.5.0", "", "", true},
+		{"v1.5.0", "v1.5.0", "", false},      // already shown once
+		{"v1.5.1", "v1.5.0", "", true},       // newer version shows again
+		{"v1.5.0", "", "v1.5.0", false},      // skipped
+		{"v1.5.0", "", "v1.6.0", false},      // older than the skipped one
+		{"v1.6.0", "v1.5.0", "v1.5.0", true}, // newer than the skipped one
+		{"", "", "", false},
+	}
+	for _, c := range cases {
+		if got := shouldNotifyUpdate(c.latest, c.notified, c.skipped); got != c.want {
+			t.Errorf("shouldNotifyUpdate(%q, %q, %q) = %v, want %v", c.latest, c.notified, c.skipped, got, c.want)
+		}
+	}
+}

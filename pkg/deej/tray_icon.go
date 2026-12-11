@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	trayTooltipOn  = "deej nuts"
-	trayTooltipOff = "deej nuts: no board connected"
+	trayTooltipOn     = "deej nuts"
+	trayTooltipOff    = "deej nuts: no board connected"
+	trayTooltipPaused = "deej nuts: paused"
 )
 
 // greyIcon returns a copy of an ICO file with every pixel turned grey (alpha kept) and a bit less
@@ -129,23 +130,45 @@ func (d *Deej) watchTrayIcon() {
 
 	var lock sync.Mutex
 	off := false
+	pausedShown := false
 	update := func() {
 		status := d.serial.Status()
 		now := !status.Connected && !status.Paused
+		paused := d.paused.Load()
 
 		lock.Lock()
 		defer lock.Unlock()
-		if now == off {
+		if now == off && paused == pausedShown {
 			return
 		}
+		iconChanged := now != off
 		off = now
-		if off {
-			systray.SetIcon(grey)
+		pausedShown = paused
+		if iconChanged {
+			if off {
+				systray.SetIcon(grey)
+			} else {
+				systray.SetIcon(icon.DeejLogo)
+			}
+		}
+		// the pause state shows in the tooltip only: the icon keeps the board rule
+		switch {
+		case paused:
+			systray.SetTooltip(trayTooltipPaused)
+		case off:
 			systray.SetTooltip(trayTooltipOff)
-		} else {
-			systray.SetIcon(icon.DeejLogo)
+		default:
 			systray.SetTooltip(trayTooltipOn)
 		}
+	}
+
+	// the pause hotkey and the menu change the pause state without a serial change
+	previous := d.onPauseChanged
+	d.onPauseChanged = func(paused bool) {
+		if previous != nil {
+			previous(paused)
+		}
+		update()
 	}
 
 	d.serial.setConnectionChangeHandler(update)

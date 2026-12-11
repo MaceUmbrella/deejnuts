@@ -33,6 +33,7 @@ type UpdateInfo struct {
 	ChecksumsURL string `json:"checksumsUrl"`
 	CanInstall   bool   `json:"canInstall"` // installed copies update in place; portable ones get the release page
 	CheckedAt    int64  `json:"checkedAt"`
+	Skipped      bool   `json:"skipped"` // the user chose to skip this version
 	Error        string `json:"error,omitempty"`
 }
 
@@ -115,6 +116,7 @@ func (d *Deej) CheckForUpdate() UpdateInfo {
 }
 
 func (d *Deej) storeUpdate(info UpdateInfo) UpdateInfo {
+	info.Skipped = info.Available && updateSkipped(info.Latest, readLogText(updateSkipFile))
 	d.updates.lock.Lock()
 	d.updates.last = info
 	d.updates.lock.Unlock()
@@ -125,7 +127,9 @@ func (d *Deej) storeUpdate(info UpdateInfo) UpdateInfo {
 func (d *Deej) LastUpdateCheck() UpdateInfo {
 	d.updates.lock.Lock()
 	defer d.updates.lock.Unlock()
-	return d.updates.last
+	last := d.updates.last
+	last.Skipped = last.Available && updateSkipped(last.Latest, readLogText(updateSkipFile))
+	return last
 }
 
 // startUpdateChecks checks shortly after startup and then daily, if enabled
@@ -135,11 +139,12 @@ func (d *Deej) startUpdateChecks() {
 		for {
 			if d.config.UpdateCheck {
 				info := d.CheckForUpdate()
-
 				d.updates.lock.Lock()
-				shouldNotify := info.Available && d.updates.notified != info.Latest
+				notified := readLogText(updateNotifiedFile)
+				shouldNotify := info.Available && shouldNotifyUpdate(info.Latest, notified, readLogText(updateSkipFile))
 				if shouldNotify {
 					d.updates.notified = info.Latest
+					writeLogText(updateNotifiedFile, info.Latest)
 				}
 				d.updates.lock.Unlock()
 
@@ -268,4 +273,54 @@ func parseVersion(v string) ([3]int, bool) {
 		out[i] = n
 	}
 	return out, true
+}
+
+// files in the logs folder: the last version that got a toast, and the version the user skipped
+var (
+	updateNotifiedFile = filepath.Join(logDirectory, "update-notified.txt")
+	updateSkipFile     = filepath.Join(logDirectory, "update-skip.txt")
+)
+
+func readLogText(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+func writeLogText(path, text string) {
+	_ = os.MkdirAll(filepath.Dir(path), 0755)
+	_ = os.WriteFile(path, []byte(text), 0644)
+}
+
+// updateSkipped reports whether the user skipped this version. a newer version than the skipped
+// one is not skipped
+func updateSkipped(latest, skipped string) bool {
+	if skipped == "" {
+		return false
+	}
+	if strings.EqualFold(latest, skipped) {
+		return true
+	}
+	return !newerVersion(latest, skipped)
+}
+
+// shouldNotifyUpdate decides if the update toast shows for the latest version: once per version,
+// and never for a skipped one
+func shouldNotifyUpdate(latest, notified, skipped string) bool {
+	if latest == "" || strings.EqualFold(latest, notified) {
+		return false
+	}
+	return !updateSkipped(latest, skipped)
+}
+
+// SkipUpdate remembers that the user does not want the update toast for this version
+func (d *Deej) SkipUpdate() error {
+	info := d.LastUpdateCheck()
+	if !info.Available || info.Latest == "" {
+		return fmt.Errorf("there is no update to skip")
+	}
+	writeLogText(updateSkipFile, info.Latest)
+	return nil
 }

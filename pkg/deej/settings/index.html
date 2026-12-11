@@ -280,6 +280,12 @@
         </div>
 
         <div class="card">
+          <h3>Notifications</h3>
+          <label class="setting"><div class="text"><strong>Show notifications</strong><span class="muted small block">Turn off to hide all pop-up messages from deej nuts in the Windows notification area.</span></div>
+            <input type="checkbox" class="switch-input" id="notifications"><span class="switch"></span></label>
+        </div>
+
+        <div class="card">
           <h3>Backup</h3>
           <div class="setting">
             <div class="text"><strong>Make a backup</strong><span class="muted small block" id="backupWhere">Saves your settings as a .zip file in Downloads.</span></div>
@@ -297,7 +303,7 @@
             <input type="checkbox" class="switch-input" id="updateCheck"><span class="switch"></span></label>
           <div class="setting">
             <div class="text"><strong id="updateTitle">You have <span id="currentVersion"></span></strong><span class="muted small block" id="updateText"></span></div>
-            <div class="row"><button class="btn small" id="checkUpdate"><i data-icon="refresh"></i><span>Look now</span></button><button class="btn small primary" id="installUpdate" hidden>Update</button></div>
+            <div class="row"><button class="btn small" id="checkUpdate"><i data-icon="refresh"></i><span>Look now</span></button><button class="btn small" id="skipUpdate" hidden>Skip this version</button><button class="btn small primary" id="installUpdate" hidden>Update</button></div>
           </div>
         </div>
 
@@ -307,10 +313,30 @@
         </div>
 
         <div class="card">
+          <h3>Help</h3>
+          <div class="setting">
+            <div class="text"><strong>User guide</strong><span class="muted small block">Read how to set up and use deej nuts.</span></div>
+            <a class="btn small" id="userGuide" href="https://github.com/MaceUmbrella/deejnuts/blob/master/docs/USER-GUIDE.md" rel="noopener"><i data-icon="external"></i>Open</a>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Report a problem</strong><span class="muted small block">Tell us about a problem or ask for a new feature on GitHub.</span></div>
+            <a class="btn small" id="reportProblem" href="https://github.com/MaceUmbrella/deejnuts/issues/new" rel="noopener"><i data-icon="external"></i>Open</a>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Logs folder</strong><span class="muted small block">Send the log files with your problem report.</span></div>
+            <button class="btn small" id="openLogs"><i data-icon="folder"></i>Open logs folder</button>
+          </div>
+        </div>
+
+        <div class="card">
           <h3>Files</h3>
           <div class="setting">
             <div class="text"><strong>Settings folder</strong><span class="muted small block config-path" id="configDir"></span></div>
             <button class="btn small" id="openFolder"><i data-icon="folder"></i>Open</button>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Reset all settings</strong><span class="muted small block">Sets all settings back to the default values. Your slider apps, slider names and board port stay the same. deej nuts first makes a backup.</span></div>
+            <button class="btn small danger" id="resetAll"><i data-icon="refresh"></i>Reset all settings</button>
           </div>
           <div class="setting" id="uninstallRow" hidden>
             <div class="text"><strong>Uninstall deej nuts</strong><span class="muted small block">Removes deej nuts, its shortcuts and its startup entry. You can keep your settings.</span></div>

@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
@@ -70,6 +72,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 		listener: listener,
 	}
 	s.url = fmt.Sprintf("http://%s/?token=%s", listener.Addr().String(), s.token)
+	onSettingsWindowClosed = s.showTrayHintOnce
 
 	static, err := fs.Sub(settingsAssets, "settings")
 	if err != nil {
@@ -99,6 +102,9 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/update-check", s.api(s.handleUpdateCheck))
 	mux.HandleFunc("/api/update-install", s.api(s.handleUpdateInstall))
 	mux.HandleFunc("/api/open-folder", s.api(s.handleOpenFolder))
+	mux.HandleFunc("/api/open-url", s.api(s.handleOpenURL))
+	mux.HandleFunc("/api/update-skip", s.api(s.handleUpdateSkip))
+	mux.HandleFunc("/api/reset", s.api(s.handleReset))
 	mux.HandleFunc("/api/ui-state", s.api(s.handleUIState))
 	mux.HandleFunc("/api/app-icon", s.handleAppIcon)
 	mux.HandleFunc("/api/menu", s.api(s.handleMenu))
@@ -416,4 +422,23 @@ func (s *settingsServer) handleRescan(r *http.Request) (interface{}, error) {
 
 	s.deej.sessions.refreshSessions(true)
 	return map[string]bool{"ok": true}, nil
+}
+
+// onSettingsWindowClosed runs on the window's thread after the settings window closed
+var onSettingsWindowClosed func()
+
+var trayHintFile = filepath.Join(logDirectory, "tray-hint-shown")
+
+// showTrayHintOnce tells the user, the first time the settings window closes, that deej is still on
+func (s *settingsServer) showTrayHintOnce() {
+	if _, err := os.Stat(trayHintFile); err == nil {
+		return
+	}
+	// with notifications off the hint does not show: keep it for a later close
+	if !s.deej.config.Notifications {
+		return
+	}
+	writeLogText(trayHintFile, "shown")
+	// the toast can take a moment: do not hold up the window thread
+	go s.deej.notifier.Notify("deej nuts is still on", "It runs in the system tray. Click the tray icon to open it.")
 }

@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"bytes"
 	_ "embed"
 	"fmt"
 	"os"
@@ -35,6 +36,8 @@ type EditableConfig struct {
 
 	Hotkeys     Hotkeys `json:"hotkeys"`
 	UpdateCheck bool    `json:"updateCheck"`
+
+	Notifications bool `json:"notifications"`
 }
 
 // comments written above keys that the original config.yaml doesn't have yet
@@ -47,6 +50,7 @@ var newKeyComments = map[string]string{
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
+	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
 	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly. splash_delay: seconds to wait before it shows (0-10)",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
@@ -65,6 +69,7 @@ func defaultEditableConfig() EditableConfig {
 		SliderCurve:    curveLinear,
 		Hotkeys:        defaultHotkeys(),
 		UpdateCheck:    true,
+		Notifications:  true,
 	}
 }
 
@@ -85,6 +90,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		SliderOptions:          map[string]SliderOption{},
 		Hotkeys:                cc.Hotkeys,
 		UpdateCheck:            cc.UpdateCheck,
+		Notifications:          cc.Notifications,
 	}
 
 	for idx, opt := range cc.SliderOptions {
@@ -151,6 +157,14 @@ func (cc *CanonicalConfig) Save(ec EditableConfig) error {
 		return err
 	}
 
+	// nothing changed: no write, so no reload either
+	if bytes.Equal(raw, out) {
+		return nil
+	}
+
+	// our own file watcher reloads after this write, without the "loaded again" toast
+	cc.ExpectOwnWrite()
+
 	// write in place (not via rename) so the file watcher sees a write event
 	if err := os.WriteFile(userConfigFilepath, out, 0644); err != nil {
 		return fmt.Errorf("write config: %w", err)
@@ -201,6 +215,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 		strNode("slider_keys"), strNode(ec.Hotkeys.normalized().SliderKeys),
 		strNode("slider_step"), intNode(ec.Hotkeys.normalized().SliderStep),
 	}})
+	setMappingValue(root, configKeyNotifications, boolNode(ec.Notifications))
 	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("check"), boolNode(ec.UpdateCheck),
 	}})

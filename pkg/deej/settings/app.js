@@ -114,8 +114,13 @@ function isDirty() {
          JSON.stringify({ c: normalized(saved.config), a: saved.autostart });
 }
 
+let lastDirtySent = null;
+
 function changed() {
-  $("saveBar").classList.toggle("show", isDirty());
+  const dirty = isDirty();
+  $("saveBar").classList.toggle("show", dirty);
+  // the window's X button asks about unsaved changes (the Go side cannot see the page state)
+  if (dirty !== lastDirtySent && window.deejSetDirty) { lastDirtySent = dirty; window.deejSetDirty(dirty); }
   // refused shortcuts are only shown for saved settings
   if (state) renderKeyWarnings();
 }
@@ -865,6 +870,7 @@ function renderGeneral() {
     onchange: (v) => { c.sessionRefreshInterval = parseInt(v, 10); renderGeneral(); changed(); },
   });
   switchRow("updateCheck", c.updateCheck);
+  switchRow("notifications", c.notifications !== false);
   switchRow("splash", c.appearance.splash !== false);
   switchRow("startInTray", c.startInTray !== false);
   $("startInTray").disabled = !draft.autostart;
@@ -884,18 +890,68 @@ function renderUpdate(u) {
   $("currentVersion").textContent = state.versionTag || "a development build";
   const text = $("updateText");
   $("installUpdate").hidden = true;
+  $("skipUpdate").hidden = true;
   if (!u || !u.checkedAt) { text.textContent = "deej nuts did not look for updates yet."; return; }
   if (u.error) { text.textContent = `deej nuts could not look for updates: ${u.error}.`; return; }
   if (u.available) {
-    text.replaceChildren(`${u.latest} is available. `,
-      u.pageUrl ? el("a", { href: u.pageUrl, target: "_blank", rel: "noopener" }, "What's new") : "");
-    $("installUpdate").hidden = !u.canInstall;
-    $("installUpdate").textContent = `Update to ${u.latest}`;
+    const page = u.pageUrl ? el("a", { href: u.pageUrl, rel: "noopener" }, "What's new") : "";
+    if (u.skipped) {
+      text.replaceChildren(`You skipped ${u.latest}. `, page);
+      $("installUpdate").hidden = !u.canInstall;
+      $("installUpdate").textContent = "Install anyway";
+    } else {
+      text.replaceChildren(`${u.latest} is available. `, page);
+      $("installUpdate").hidden = !u.canInstall;
+      $("installUpdate").textContent = `Update to ${u.latest}`;
+      $("skipUpdate").hidden = false;
+    }
     if (!u.canInstall && u.pageUrl) text.append(". Download it from the release page.");
     return;
   }
   text.textContent = `You have the latest version. Last check: ${new Date(u.checkedAt * 1000).toLocaleString()}.`;
 }
+
+async function skipUpdate() {
+  try {
+    state.update = await api("/api/update-skip", { method: "POST" });
+    renderUpdate(state.update);
+    toast(`deej nuts will not tell you about ${state.update.latest} again.`);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function resetAll() {
+  const choice = await confirmDialog({
+    title: "Reset all settings?",
+    text: "This sets all settings back to the default values. Your slider apps, slider names and board port stay the same. deej nuts makes a backup first." + (isDirty() ? " Changes that are not saved are lost." : ""),
+    buttons: [{ label: "Cancel", value: "cancel", cls: "ghost" }, { label: "Reset all settings", value: "reset", cls: "danger" }],
+  });
+  if (choice !== "reset") return;
+  try {
+    const r = await api("/api/reset", { method: "POST" });
+    toast(`All settings are back to the default values. Backup: ${r.backup.replace(/^.*[\/]/, "")} in your Downloads folder.`);
+    setTimeout(async () => { await loadState(); }, 800);
+  } catch (e) { toast(e.message, true); }
+}
+
+// the window's X button, when changes are not saved (called from Go, see deejSetDirty)
+let closeAsking = false;
+function closeWindow() {
+  if (window.deejCloseWindow) window.deejCloseWindow(); else window.close();
+}
+window.deejConfirmClose = async () => {
+  if (closeAsking) return;
+  if (!draft || !isDirty()) { closeWindow(); return; }
+  closeAsking = true;
+  try {
+    const choice = await confirmDialog({
+      title: "Unsaved changes",
+      text: "You have changes that are not saved.",
+      buttons: [{ label: "Cancel", value: "cancel", cls: "ghost" }, { label: "Do not save", value: "discard", cls: "danger" }, { label: "Save", value: "save", cls: "primary" }],
+    });
+    if (choice === "discard") closeWindow();
+    else if (choice === "save" && await save()) closeWindow();
+  } finally { closeAsking = false; }
+};
 
 async function checkUpdate() {
   const btn = $("checkUpdate");
@@ -917,7 +973,7 @@ async function installUpdate() {
   } catch (e) {
     toast(e.message, true);
     btn.disabled = false;
-    btn.textContent = `Update to ${state.update.latest}`;
+    renderUpdate(state.update);
   }
 }
 
@@ -1124,8 +1180,10 @@ async function save() {
     saved = clone(draft);
     changed();
     toast("Saved. deej nuts uses your changes now.");
+    return true;
   } catch (e) {
     toast(e.message, true);
+    return false;
   } finally {
     btn.disabled = false;
   }
@@ -1337,8 +1395,12 @@ function wire() {
   $("backup").onclick = backup;
   $("importFile").onchange = (e) => { importBackup(e.target.files && e.target.files[0]); e.target.value = ""; };
   bindSwitch("updateCheck", (v) => { draft.config.updateCheck = v; });
+  bindSwitch("notifications", (v) => { draft.config.notifications = v; });
   $("checkUpdate").onclick = checkUpdate;
   $("installUpdate").onclick = installUpdate;
+  $("skipUpdate").onclick = skipUpdate;
+  $("resetAll").onclick = resetAll;
+  $("openLogs").onclick = () => api("/api/open-folder", { method: "POST", body: JSON.stringify({ folder: "logs" }) }).catch((e) => toast(e.message, true));
   $("openFolder").onclick = () => api("/api/open-folder", { method: "POST" }).catch((e) => toast(e.message, true));
   $("uninstall").onclick = uninstall;
 

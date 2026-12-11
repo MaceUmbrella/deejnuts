@@ -1,9 +1,12 @@
 package deej
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fsnotify/fsnotify"
@@ -53,6 +56,16 @@ type CanonicalConfig struct {
 	// check GitHub for new versions daily
 	UpdateCheck bool
 
+	// show toast notifications (crash messages always show)
+	Notifications bool
+
+	// reload bookkeeping: hash of the file content loaded last, a trailing debounce timer, and the
+	// time until which a reload is expected to come from our own Save
+	reloadLock    sync.Mutex
+	loadedHash    [32]byte
+	reloadTimer   *time.Timer
+	ownWriteUntil time.Time
+
 	logger             *zap.SugaredLogger
 	notifier           Notifier
 	stopWatcherChannel chan bool
@@ -83,8 +96,8 @@ const (
 	configKeyStartInTray         = "start_in_tray"
 	configKeySessionRefresh      = "session_refresh_interval"
 	configKeyAutomations         = "automations"
+	configKeyNotifications       = "notifications"
 
-	defaultCOMPort  = "COM4"
 	defaultBaudRate = 9600
 )
 
@@ -117,7 +130,8 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 
 	userConfig.SetDefault(configKeySliderMapping, map[string][]string{})
 	userConfig.SetDefault(configKeyInvertSliders, false)
-	userConfig.SetDefault(configKeyCOMPort, defaultCOMPort)
+	userConfig.SetDefault(configKeyCOMPort, autoCOMPort)
+	userConfig.SetDefault(configKeyNotifications, true)
 	userConfig.SetDefault(configKeyBaudRate, defaultBaudRate)
 	userConfig.SetDefault(configKeyAutoReconnect, true)
 	userConfig.SetDefault(configKeyStartInTray, true)
@@ -147,6 +161,13 @@ func (cc *CanonicalConfig) Load() error {
 			fmt.Sprintf("Put %s in the deej folder, then start deej again.", userConfigFilepath))
 
 		return fmt.Errorf("config file doesn't exist: %s", userConfigFilepath)
+	}
+
+	// remember what the file looked like, so a write that changes nothing does not reload
+	if raw, err := os.ReadFile(userConfigFilepath); err == nil {
+		cc.reloadLock.Lock()
+		cc.loadedHash = sha256.Sum256(raw)
+		cc.reloadLock.Unlock()
 	}
 
 	// load the user config
@@ -192,55 +213,89 @@ func (cc *CanonicalConfig) SubscribeToChanges() chan bool {
 	return c
 }
 
+// ExpectOwnWrite tells the watcher that the next reload comes from a write deej made itself (the
+// settings window or the quick popup): that reload does not show the "loaded again" toast
+func (cc *CanonicalConfig) ExpectOwnWrite() {
+	cc.reloadLock.Lock()
+	cc.ownWriteUntil = time.Now().Add(ownWriteWindow)
+	cc.reloadLock.Unlock()
+}
+
+const (
+	ownWriteWindow = 3 * time.Second
+	reloadDebounce = 300 * time.Millisecond
+)
+
 // WatchConfigFileChanges starts watching for configuration file changes
 // and attempts reloading the config when they happen
 func (cc *CanonicalConfig) WatchConfigFileChanges() {
 	cc.logger.Debugw("Starting to watch user config file for changes", "path", userConfigFilepath)
 
-	const (
-		minTimeBetweenReloadAttempts = time.Millisecond * 500
-		delayBetweenEventAndReload   = time.Millisecond * 50
-	)
-
-	lastAttemptedReload := time.Now()
-
-	// establish watch using viper as opposed to doing it ourselves, though our internal cooldown is still required
+	// establish watch using viper as opposed to doing it ourselves
 	cc.userConfig.WatchConfig()
 	cc.userConfig.OnConfigChange(func(event fsnotify.Event) {
-
-		// when we get a write event...
-		if event.Op&fsnotify.Write == fsnotify.Write {
-
-			now := time.Now()
-
-			// ... check if it's not a duplicate (many editors will write to a file twice)
-			if lastAttemptedReload.Add(minTimeBetweenReloadAttempts).Before(now) {
-
-				// and attempt reload if appropriate
-				cc.logger.Debugw("Config file modified, attempting reload", "event", event)
-
-				// wait a bit to let the editor actually flush the new file contents to disk
-				<-time.After(delayBetweenEventAndReload)
-
-				if err := cc.Load(); err != nil {
-					cc.logger.Warnw("Failed to reload config file", "error", err)
-				} else {
-					cc.logger.Info("Reloaded config successfully")
-					cc.notifier.Notify("Configuration loaded again", "deej nuts uses your changes now.")
-
-					cc.onConfigReloaded()
-				}
-
-				// don't forget to update the time
-				lastAttemptedReload = now
-			}
+		if event.Op&(fsnotify.Write|fsnotify.Create) == 0 {
+			return
 		}
+
+		// editors and os.WriteFile write a file in several steps (truncate, write, ...): wait until
+		// the events stop, then reload once
+		cc.reloadLock.Lock()
+		if cc.reloadTimer != nil {
+			cc.reloadTimer.Stop()
+		}
+		cc.reloadTimer = time.AfterFunc(reloadDebounce, cc.reloadIfChanged)
+		cc.reloadLock.Unlock()
 	})
 
 	// wait till they stop us
 	<-cc.stopWatcherChannel
 	cc.logger.Debug("Stopping user config file watcher")
 	cc.userConfig.OnConfigChange(nil)
+
+	cc.reloadLock.Lock()
+	if cc.reloadTimer != nil {
+		cc.reloadTimer.Stop()
+	}
+	cc.reloadLock.Unlock()
+}
+
+// reloadIfChanged reloads the config file when its content differs from what was loaded last
+func (cc *CanonicalConfig) reloadIfChanged() {
+	raw, err := os.ReadFile(userConfigFilepath)
+	if err != nil {
+		cc.logger.Warnw("Failed to read config file for reload", "error", err)
+		return
+	}
+
+	cc.reloadLock.Lock()
+	same := sha256.Sum256(raw) == cc.loadedHash
+	cc.reloadLock.Unlock()
+	if same {
+		cc.logger.Debug("Config file written without changes, not reloading")
+		return
+	}
+
+	cc.logger.Debug("Config file modified, attempting reload")
+
+	if err := cc.Load(); err != nil {
+		cc.logger.Warnw("Failed to reload config file", "error", err)
+		return
+	}
+
+	cc.logger.Info("Reloaded config successfully")
+
+	cc.reloadLock.Lock()
+	own := time.Now().Before(cc.ownWriteUntil)
+	cc.ownWriteUntil = time.Time{}
+	cc.reloadLock.Unlock()
+
+	// the settings window has its own "Saved" message
+	if !own {
+		cc.notifier.Notify("Configuration loaded again", "deej nuts uses your changes now.")
+	}
+
+	cc.onConfigReloaded()
 }
 
 // StopWatchingConfigFile signals our filesystem watcher to stop
@@ -288,6 +343,11 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.UpdateCheck = true
 	if v, ok := cc.userConfig.GetStringMapString(configKeyUpdates)["check"]; ok {
 		cc.UpdateCheck = strings.EqualFold(strings.TrimSpace(v), "true")
+	}
+
+	cc.Notifications = cc.userConfig.GetBool(configKeyNotifications)
+	if tn, ok := cc.notifier.(interface{ SetEnabled(bool) }); ok {
+		tn.SetEnabled(cc.Notifications)
 	}
 
 	cc.SessionRefreshInterval = cc.userConfig.GetInt(configKeySessionRefresh)

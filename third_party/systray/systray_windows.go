@@ -1,3 +1,4 @@
+//go:build windows
 // +build windows
 
 package systray
@@ -8,11 +9,15 @@ import (
 	"io/ioutil"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
+	"syscall"
+	"unsafe"
 
 	"github.com/getlantern/appdir"
 	"github.com/getlantern/uuid"
 	"github.com/lxn/walk"
+	"github.com/lxn/win"
 )
 
 var (
@@ -25,7 +30,68 @@ var (
 	menus   = make(map[int32]*walk.Menu)
 
 	okayToClose int32
+
+	// deej: what the notify icon shows now, to put it back after explorer restarts
+	trayLock       sync.Mutex
+	iconHandles    = make(map[string]win.HICON)
+	lastIconHandle win.HICON
+	lastTooltip    string
+
+	taskbarCreatedMsg uint32
+	oldWndProc        uintptr
+	onResume          func()
 )
+
+const (
+	wmPowerBroadcast      = 0x0218
+	pbtAPMResumeSuspend   = 0x0007
+	pbtAPMResumeAutomatic = 0x0012
+	wmNotifyIconCallback  = win.WM_APP // same message id that walk uses for its notify icon
+)
+
+// wndProc watches the hidden main window (deej addition). it re-adds the tray icon when explorer
+// restarts and reports when the PC wakes up. everything else goes to walk
+func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	switch {
+	case taskbarCreatedMsg != 0 && uint32(msg) == taskbarCreatedMsg:
+		readdNotifyIcon(win.HWND(hwnd))
+	case msg == wmPowerBroadcast && (wParam == pbtAPMResumeAutomatic || wParam == pbtAPMResumeSuspend):
+		if f := onResume; f != nil {
+			f()
+		}
+	}
+	return win.CallWindowProc(oldWndProc, win.HWND(hwnd), uint32(msg), wParam, lParam)
+}
+
+// readdNotifyIcon adds the tray icon again with the last icon and tooltip (NIM_ADD)
+func readdNotifyIcon(hwnd win.HWND) {
+	trayLock.Lock()
+	icon, tip := lastIconHandle, lastTooltip
+	trayLock.Unlock()
+	if icon == 0 {
+		return // no icon was set yet
+	}
+
+	nid := win.NOTIFYICONDATA{
+		HWnd:             hwnd,
+		UFlags:           win.NIF_MESSAGE | win.NIF_ICON | win.NIF_TIP,
+		UCallbackMessage: wmNotifyIconCallback,
+		HIcon:            icon,
+	}
+	nid.CbSize = uint32(unsafe.Sizeof(nid) - unsafe.Sizeof(win.HICON(0)))
+	copy(nid.SzTip[:127], syscall.StringToUTF16(tip))
+
+	if win.Shell_NotifyIcon(win.NIM_ADD, &nid) {
+		nid.UVersion = win.NOTIFYICON_VERSION
+		win.Shell_NotifyIcon(win.NIM_SETVERSION, &nid)
+	}
+}
+
+// SetOnResume sets a function to run when the PC wakes up from sleep (deej addition). Windows can
+// send it more than once for one wake-up
+func SetOnResume(f func()) {
+	onResume = f
+}
 
 func nativeLoop(title string, width int, height int) {
 	if randomPath, uuidErr := uuid.NewRandom(); uuidErr != nil {
@@ -45,6 +111,8 @@ func nativeLoop(title string, width int, height int) {
 	if err != nil {
 		fail("Unable to create main window", err)
 	}
+	taskbarCreatedMsg = win.RegisterWindowMessage(syscall.StringToUTF16Ptr("TaskbarCreated"))
+	oldWndProc = win.SetWindowLongPtr(mainWindow.Handle(), win.GWLP_WNDPROC, syscall.NewCallback(wndProc))
 	mainWindow.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
 		// don't close app unless we're actually finished
 		actuallyClose := atomic.LoadInt32(&okayToClose) == 1
@@ -114,11 +182,22 @@ func SetIcon(iconBytes []byte) {
 			fail("Unable to save icon to disk", err)
 		}
 		defer os.Remove(iconpath)
+		// deej: keep a handle of our own for re-adding the icon
+		if h := win.HICON(win.LoadImage(0, syscall.StringToUTF16Ptr(iconpath), win.IMAGE_ICON, 0, 0, win.LR_LOADFROMFILE|win.LR_DEFAULTSIZE)); h != 0 {
+			trayLock.Lock()
+			iconHandles[filename] = h
+			trayLock.Unlock()
+		}
 		icon, err = walk.Resources.Icon(filename)
 		if err != nil {
 			fail("Unable to load icon", err)
 		}
 	}
+	trayLock.Lock()
+	if h, ok := iconHandles[filename]; ok {
+		lastIconHandle = h
+	}
+	trayLock.Unlock()
 	err = notifyIcon.SetIcon(icon)
 	if err != nil {
 		fail("Unable to set systray icon", err)
@@ -145,6 +224,9 @@ func SetTitle(title string) {
 // SetTooltip sets the systray tooltip to display on mouse hover of the tray icon,
 // only available on Mac and Windows.
 func SetTooltip(tooltip string) {
+	trayLock.Lock()
+	lastTooltip = tooltip
+	trayLock.Unlock()
 	if err := notifyIcon.SetToolTip(tooltip); err != nil {
 		fail("Unable to set tooltip", err)
 	}

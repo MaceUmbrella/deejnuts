@@ -109,7 +109,7 @@ Section "deej" SecMain
   WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegStr HKLM "${UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
-  WriteRegStr HKLM "${UNINSTKEY}" "URLInfoAbout" "https://github.com/omriharel/deej"
+  WriteRegStr HKLM "${UNINSTKEY}" "URLInfoAbout" "https://github.com/MaceUmbrella/deejnuts"
   WriteRegDWORD HKLM "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTKEY}" "NoRepair" 1
   WriteRegDWORD HKLM "${UNINSTKEY}" "EstimatedSize" 15000
@@ -180,6 +180,8 @@ Section "-un.deej" SecUnMain
 
   ; start with Windows entry, and the settings window's browser cache
   DeleteRegValue HKCU "${RUNKEY}" "deej"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "deej"
+  Delete "$APPDATA\deej\logs\autostart-applied"
   RMDir /r "$LOCALAPPDATA\deej"
   DeleteRegKey HKLM "${UNINSTKEY}"
 SectionEnd

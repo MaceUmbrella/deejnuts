@@ -42,6 +42,7 @@ func (ww *webWindow) destroyWindow() {
 }
 
 var (
+	settingsDirty     atomic.Bool // the page has unsaved changes (deejSetDirty)
 	theSettingsWindow = &webWindow{}
 	theQuickWindow    = &webWindow{}
 	theMenuWindow     = &webWindow{}
@@ -122,10 +123,45 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 			setTitleBarColors(hwnd, dark, uint32(caption), uint32(text))
 		})
 
+		// deejSetDirty(bool): the page has changes that are not saved. the X button then asks first
+		// (the page's beforeunload does not run when the window is destroyed)
+		w.Bind("deejSetDirty", func(dirty bool) { settingsDirty.Store(dirty) })
+		// deejCloseWindow(): the page closes the window after the user chose Save or Do not save
+		w.Bind("deejCloseWindow", func() {
+			settingsDirty.Store(false)
+			sw.destroyWindow()
+		})
+		// deejCloseAck(): the page shows the close question. without it (page hung or broken), the
+		// next X closes the window, so the window can always be closed
+		var closeAskedAt atomic.Int64
+		var closeAcked atomic.Bool
+		w.Bind("deejCloseAck", func() { closeAcked.Store(true) })
+		interceptWindowClose(hwnd, func() bool {
+			if !settingsDirty.Load() {
+				return false
+			}
+			if asked := closeAskedAt.Load(); asked != 0 && !closeAcked.Load() &&
+				time.Since(time.Unix(0, asked)) > 1500*time.Millisecond {
+				return false
+			}
+			closeAskedAt.Store(time.Now().UnixNano())
+			closeAcked.Store(false)
+			win.ShowWindow(hwnd, win.SW_RESTORE)
+			win.SetForegroundWindow(hwnd)
+			w.Dispatch(func() {
+				w.Eval("if (window.deejConfirmClose) { window.deejCloseAck && window.deejCloseAck(); window.deejConfirmClose(); }")
+			})
+			return true
+		})
+
 		w.Navigate(url)
 		w.Run()
 
 		logger.Debug("Settings window closed")
+		settingsDirty.Store(false)
+		if onSettingsWindowClosed != nil {
+			onSettingsWindowClosed()
+		}
 	}()
 }
 

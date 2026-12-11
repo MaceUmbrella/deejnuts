@@ -92,3 +92,32 @@ func TestProbePortLive(t *testing.T) {
 		t.Fatalf("silent port: %+v", silent)
 	}
 }
+
+func TestFirstRunConfigIsMasterOnlyAndAuto(t *testing.T) {
+	out, err := applyEditableConfig(defaultConfigTemplate, defaultEditableConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+
+	for _, want := range []string{"com_port: auto", "0: master", "notifications: true", "notify_new_apps: false", "ramp_pickup: true", "follow_default_device: false", "# the port of your board"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("first run output is missing %q", want)
+		}
+	}
+	for _, bad := range []string{"COM4", "chrome", "spotify", "discord", "rocketleague"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("first run output must not contain %q", bad)
+		}
+	}
+
+	var parsed struct {
+		SliderMapping map[int]interface{} `yaml:"slider_mapping"`
+	}
+	if err := yaml.Unmarshal(out, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.SliderMapping) != 1 {
+		t.Errorf("want only slider 0, got %v", parsed.SliderMapping)
+	}
+}

@@ -59,6 +59,8 @@ func (s *settingsServer) handleQuick(r *http.Request) (interface{}, error) {
 		a.NotifyNewApps = on
 	case req.Key == "followDeviceChange":
 		a.FollowDeviceChange = on
+	case req.Key == "notifications":
+		ec.Notifications = on
 	case req.Key == "keyboardSliders":
 		ec.Hotkeys.KeyboardSliders = on
 	case req.Key == "theme":

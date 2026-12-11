@@ -103,6 +103,8 @@ func NewDeej(logger *zap.SugaredLogger, verbose bool) (*Deej, error) {
 
 // Initialize sets up components and starts to run in the background
 func (d *Deej) Initialize() error {
+	defer d.recoverFromPanic()
+
 	d.logger.Debug("Initializing")
 
 	// first run without a config file: write a starter one and open the settings window once we're up
@@ -180,6 +182,7 @@ func (d *Deej) setupInterruptHandler() {
 	interruptChannel := util.SetupCloseHandler()
 
 	go func() {
+		defer d.recoverFromPanic()
 		signal := <-interruptChannel
 		d.logger.Debugw("Interrupted", "signal", signal)
 		d.signalStop()
@@ -187,11 +190,16 @@ func (d *Deej) setupInterruptHandler() {
 }
 
 func (d *Deej) run() {
+	defer d.recoverFromPanic()
+
 	d.logger.Info("Run loop starting")
 	d.splash.Close()
 
 	// watch the config file for changes
-	go d.config.WatchConfigFileChanges()
+	go func() {
+		defer d.recoverFromPanic()
+		d.config.WatchConfigFileChanges()
+	}()
 
 	// re-scan audio sessions periodically if the user turned that on
 	d.sessions.startAutoRefresh()
@@ -202,6 +210,7 @@ func (d *Deej) run() {
 	d.startHotkeys()
 	d.startUpdateChecks()
 	d.watchDefaultDevice()
+	d.watchPowerResume()
 
 	if d.firstRun {
 		d.notifier.Notify("Welcome to deej nuts", "In the settings window, select your apps for each slider.")
@@ -212,6 +221,7 @@ func (d *Deej) run() {
 
 	// connect to the arduino for the first time
 	go func() {
+		defer d.recoverFromPanic()
 		if err := d.serial.Start(); err != nil {
 			d.logger.Warnw("Failed to start first-time serial connection", "error", err)
 

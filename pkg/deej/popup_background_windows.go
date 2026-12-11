@@ -59,6 +59,7 @@ func setWebViewVisible(w webview2.WebView, visible bool) {
 type minimizeWatch struct {
 	view         webview2.WebView
 	originalProc uintptr
+	onClose      func() bool // returns true to swallow WM_CLOSE (the window stays open)
 }
 
 var (
@@ -93,6 +94,10 @@ func minimizeWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	}
 	watch := value.(*minimizeWatch)
 
+	if msg == win.WM_CLOSE && watch.onClose != nil && watch.onClose() {
+		return 0
+	}
+
 	// the original proc first (it resizes the web view), then the visibility
 	result := win.CallWindowProc(watch.originalProc, win.HWND(hwnd), uint32(msg), wParam, lParam)
 
@@ -109,4 +114,13 @@ func minimizeWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		minimizeWatches.Delete(win.HWND(hwnd))
 	}
 	return result
+}
+
+// interceptWindowClose lets fn decide about WM_CLOSE (the X button, Alt+F4) for a window that
+// hideWebViewWhenMinimized already subclassed. fn returns true to keep the window open. it runs on
+// the window's thread. DestroyWindow does not send WM_CLOSE, so closing in code is not affected
+func interceptWindowClose(hwnd win.HWND, fn func() bool) {
+	if value, ok := minimizeWatches.Load(hwnd); ok {
+		value.(*minimizeWatch).onClose = fn
+	}
 }

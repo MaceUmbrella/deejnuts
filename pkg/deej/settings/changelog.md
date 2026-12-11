@@ -3,6 +3,25 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.5.0 (2026-12-10)
+
+- Start with Windows works again after you remove deej and install it again. Before, the installer option did nothing on the second install.
+- deej repairs its start entry when it starts: when the old deej.exe is gone, or when the entry is from an old version.
+- When you turn off deej in Task Manager > Startup apps, the settings window now shows start with Windows as off.
+- When you close the settings window with changes that are not saved, deej asks: Save, Do not save or Cancel. Before, the changes were lost.
+- The first time you close the settings window, a message tells you that deej is still on in the tray.
+- The tray icon comes back when Windows Explorer starts again. Before, deej kept on running, but you could not see it.
+- After the PC wakes up from sleep, deej connects to the board again and finds the audio apps again.
+- The tray tooltip shows "paused" when deej is paused.
+- When deej stops because of an error, it now writes a crash log. Only the 5 newest crash logs are kept.
+- New: General > Notifications > Show notifications turns off all messages from deej.
+- One save shows no "Configuration loaded again" message. Before, it showed two.
+- Updates: each new version shows its message one time only. New: Skip this version.
+- New: General > Help, with the user guide, a link to report a problem, and a button that opens the logs folder.
+- New: General > Reset all settings. deej makes a backup first. Your sliders, their names and the board port stay the same.
+- New default values: deej finds the board port itself when the config has no port. A new app that joins a slider shows no message (you can turn this on in Apps).
+- The first config file has only one slider (master volume) and all settings with their default values.
+
 ## 1.4.6 (2026-12-06)
 
 - deej now looks for updates in the new GitHub repository MaceUmbrella/deejnuts.

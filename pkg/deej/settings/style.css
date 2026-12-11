@@ -926,3 +926,8 @@ html.nav-collapsed .search.open input#searchInput { display: block; position: fi
 }
 @media (prefers-reduced-motion: reduce) { .search-hit { animation: none; } }
 html.nav-collapsed .search.open input#searchInput { padding-left: 0.75rem; }
+
+/* ---------- confirm dialog ---------- */
+.modal.confirm { width: min(26rem, 100%); }
+.modal.confirm .modal-body p { margin: 0.6rem 0; overflow-wrap: break-word; }
+.confirm-foot { justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
