@@ -979,5 +979,8 @@ html.nav-collapsed .search.open input#searchInput { padding-left: 0.75rem; }
 .mode-template span { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
 .mode-zones { display: flex; flex-direction: column; gap: 0.3rem; align-items: flex-start; }
 .mode-zones .mode-zone { font-size: 0.8rem; padding: 0.15rem 0.6rem; border-radius: 999px; background: var(--chip); color: var(--muted); overflow-wrap: anywhere; }
+.mode-ends { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.8rem; color: var(--muted); }
+.mode-ends input[type="range"] { flex: 1 1 6rem; min-width: 5rem; max-width: 10rem; }
+.mode-ends-value { min-width: 2.5em; }
 .mode-zones .mode-zone.active { background: var(--accent); color: var(--on-accent); }
 :root[data-layout="horizontal"] .mode-zones { flex-direction: row; flex-wrap: wrap; }

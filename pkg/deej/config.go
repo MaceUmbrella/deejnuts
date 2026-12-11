@@ -48,6 +48,8 @@ type CanonicalConfig struct {
 	// slider response: global curve and deadzone, plus per-slider overrides
 	SliderCurve    string
 	SliderDeadzone int
+	// percent at each end of the mode selector slider that is cut off (0-35)
+	ModeSliderEnds int
 	SliderOptions  map[int]SliderOption
 
 	// global keyboard shortcuts
@@ -139,6 +141,7 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 	userConfig.SetDefault(configKeyAutoReconnect, true)
 	userConfig.SetDefault(configKeyStartInTray, true)
 	userConfig.SetDefault(configKeySessionRefresh, 0)
+	userConfig.SetDefault(configKeyModeSliderEnds, defaultModeSliderEnds)
 
 	internalConfig := viper.New()
 	internalConfig.SetConfigName(internalConfigName)
@@ -340,6 +343,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 		cc.SliderCurve = curveLinear
 	}
 	cc.SliderDeadzone = clampInt(cc.userConfig.GetInt(configKeySliderDeadzone), 0, 25)
+	cc.ModeSliderEnds = clampInt(cc.userConfig.GetInt(configKeyModeSliderEnds), 0, 35)
 	cc.SliderOptions = parseSliderOptions(cc.userConfig.GetStringMap(configKeySliderOptions))
 	cc.Hotkeys = hotkeysFromMap(cc.userConfig.GetStringMapString(configKeyHotkeys))
 	cc.AudioOutput = AudioOutput{Devices: cleanDeviceNames(cc.userConfig.GetStringSlice(configKeyAudioOutput + ".devices"))}

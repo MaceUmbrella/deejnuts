@@ -272,6 +272,7 @@ function renderSliders() {
         el("div", { class: "slider-body" },
           !shown.length && !category ? el("span", { class: "empty" }, "Nothing assigned") : null,
           isMode ? el("div", { class: "mode-zones", id: `zones-${idx}` }) : el("div", { class: "chips" }, chips),
+          isMode ? modeEndsRow() : null,
           category && !isMode ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
           el("div", { class: "spacer" }),
           suggestion ? el("div", { class: "suggest" },
@@ -347,6 +348,22 @@ function paintMatches() {
       el("div", { class: "chips" }, apps.map((a) => appTile(a, () => choose(a, category, "ignore"),
         `Not a ${CATEGORY_TEXT[category].one}? Remove ${prettyAppName(a)} from this slider`))));
   });
+}
+
+function modeEndsRow() {
+  const c = draft.config;
+  const tip = "Use this if the top and bottom parts feel longer than the others. Most sliders reach their end value before the end of their travel.";
+  const value = el("span", { class: "mode-ends-value" }, `${c.modeSliderEnds ?? 15}%`);
+  const input = el("input", { type: "range", min: "0", max: "35", step: "1", id: "modeSliderEnds", title: tip,
+    "aria-label": "Shorter top and bottom" });
+  input.value = String(c.modeSliderEnds ?? 15);
+  input.addEventListener("input", () => {
+    c.modeSliderEnds = parseInt(input.value, 10);
+    value.textContent = `${c.modeSliderEnds}%`;
+    changed();
+  });
+  return el("div", { class: "mode-ends", title: tip },
+    el("span", { class: "mode-ends-label" }, "Shorter top and bottom"), input, value);
 }
 
 function renderGlobalResponse() {

@@ -18,7 +18,10 @@ const (
 const (
 	configKeySliderCurve    = "slider_curve"
 	configKeySliderDeadzone = "slider_deadzone"
+	configKeyModeSliderEnds = "mode_slider_ends"
 	configKeySliderOptions  = "slider_options"
+
+	defaultModeSliderEnds = 15
 )
 
 // SliderOption holds what is set for one slider. Since 1.4.0 only the name: curve, dead zone and

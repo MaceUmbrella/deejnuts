@@ -463,8 +463,31 @@ func TestModeSliderEndZonesShorter(t *testing.T) {
 		{1, 0}, {0.82, 0}, {0.80, 1}, {0.51, 1}, {0.49, 2}, {0.20, 2}, {0.18, 3}, {0, 3},
 	}
 	for _, c := range cases {
-		if got := zoneFromPosition(modeSliderPos(c.reading), 4, -1); got != c.want {
+		if got := zoneFromPosition(modeSliderPos(c.reading, 10, 4), 4, -1); got != c.want {
 			t.Errorf("reading %.2f: zone %d, want %d", c.reading, got, c.want)
 		}
+	}
+
+	// 25%, 3 zones: the ends cover 16.7% of the readings each, the middle zone 66.7%
+	cases25 := []struct {
+		reading float32
+		want    int
+	}{
+		{1, 0}, {0.85, 0}, {0.82, 1}, {0.51, 1}, {0.18, 1}, {0.15, 2}, {0, 2},
+	}
+	for _, c := range cases25 {
+		if got := zoneFromPosition(modeSliderPos(c.reading, 25, 3), 3, -1); got != c.want {
+			t.Errorf("25%%: reading %.2f: zone %d, want %d", c.reading, got, c.want)
+		}
+	}
+}
+
+func TestModeSliderEndsNeverHideEndZones(t *testing.T) {
+	// 35% with 4 zones would hide the end zones: the cap keeps both ends reachable
+	if z := zoneFromPosition(modeSliderPos(1, 35, 4), 4, -1); z != 0 {
+		t.Errorf("top reading: zone %d, want 0", z)
+	}
+	if z := zoneFromPosition(modeSliderPos(0, 35, 4), 4, -1); z != 3 {
+		t.Errorf("bottom reading: zone %d, want 3", z)
 	}
 }

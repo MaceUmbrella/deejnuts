@@ -65,6 +65,9 @@ slider_curve: linear
 # percent at each end of a slider that counts as fully off or fully on (0-25)
 slider_deadzone: 0
 
+# percent at each end of the mode selector slider that is cut off, so the top and bottom modes are shorter (0-35)
+mode_slider_ends: 15
+
 # slider names shown in the volume popup, for example 0: {name: Games}
 slider_options: {}
 

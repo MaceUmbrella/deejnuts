@@ -32,6 +32,7 @@ type EditableConfig struct {
 
 	SliderCurve    string                  `json:"sliderCurve"`
 	SliderDeadzone int                     `json:"sliderDeadzone"`
+	ModeSliderEnds int                     `json:"modeSliderEnds"`
 	SliderOptions  map[string]SliderOption `json:"sliderOptions"` // keyed by slider index
 
 	Hotkeys     Hotkeys     `json:"hotkeys"`
@@ -51,6 +52,7 @@ var newKeyComments = map[string]string{
 	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
 	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
+	configKeyModeSliderEnds: "percent at each end of the mode selector slider that is cut off, so the top and bottom modes are shorter (0-35)",
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
@@ -97,6 +99,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		Appearance:             cc.Appearance,
 		SliderCurve:            cc.SliderCurve,
 		SliderDeadzone:         cc.SliderDeadzone,
+		ModeSliderEnds:         cc.ModeSliderEnds,
 		SliderOptions:          map[string]SliderOption{},
 		Hotkeys:                cc.Hotkeys,
 		AudioOutput:            AudioOutput{Devices: append([]string{}, cc.AudioOutput.Devices...)},
@@ -220,6 +223,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	}
 	setMappingValue(root, configKeySliderCurve, strNode(curve))
 	setMappingValue(root, configKeySliderDeadzone, intNode(clampInt(ec.SliderDeadzone, 0, 25)))
+	setMappingValue(root, configKeyModeSliderEnds, intNode(clampInt(ec.ModeSliderEnds, 0, 35)))
 	setMappingValue(root, configKeySliderOptions, sliderOptionsNode(ec.SliderOptions))
 	setMappingValue(root, configKeyHotkeys, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("pause"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause))),

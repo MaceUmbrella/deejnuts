@@ -259,6 +259,7 @@
     matchNewApps: "memory remember volume new app start later",
     globalCurve: "log linear curve logarithmic response taper",
     globalDeadzone: "deadzone dead zone worn jitter ends",
+    modeSliderEnds: "mode selector slider shorter top bottom ends zones travel",
     invertSliders: "invert reverse flip upside down direction",
     flashCard: "flash firmware arduino upload program board install write nano",
     remembered: "saved choices forget remember ignored approved",
