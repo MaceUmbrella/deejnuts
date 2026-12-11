@@ -216,7 +216,9 @@ func (sio *SerialIO) Start() error {
 	go func() {
 		defer recoverCrash()
 		connReader := bufio.NewReader(sio.conn)
-		lineChannel := sio.readLine(namedLogger, connReader)
+		readDone := make(chan struct{})
+		defer close(readDone)
+		lineChannel := sio.readLine(namedLogger, connReader, readDone)
 
 		for {
 			select {
@@ -608,7 +610,9 @@ func (sio *SerialIO) close(logger *zap.SugaredLogger) {
 // serialBatchDelay is the longest extra delay a slider move gets, in exchange for fewer wake-ups
 const serialBatchDelay = 40 * time.Millisecond
 
-func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader) chan string {
+// readLine reads lines until the port fails or done is closed (the consumer left: without done the
+// goroutine would wait forever to hand over its last line)
+func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader, done <-chan struct{}) chan string {
 	ch := make(chan string)
 
 	go func() {
@@ -632,7 +636,11 @@ func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader) c
 			}
 
 			// deliver the line to the channel
-			ch <- line
+			select {
+			case ch <- line:
+			case <-done:
+				return
+			}
 
 			// the board sends a line about every 11 ms. when nothing more is waiting, rest a moment so
 			// the next read takes several lines at once: far fewer wake-ups, every line still handled
@@ -670,15 +678,15 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 		}
 	}
 	if inRange {
-		// liveValues is read by other goroutines, so each line gets its own slice.
-		// health keeps only the numbers, not the slice, so numbers can be reused
-		values := make([]float32, len(numbers))
-		for i, n := range numbers {
-			values[i] = float32(n) / 1023.0
-		}
-
+		// liveValues is only read under stateLock, and every reader copies it (Status,
+		// CurrentValues, health), so the slice is reused while the slider count stays the same
 		sio.stateLock.Lock()
-		sio.liveValues = values
+		if len(sio.liveValues) != len(numbers) {
+			sio.liveValues = make([]float32, len(numbers))
+		}
+		for i, n := range numbers {
+			sio.liveValues[i] = float32(n) / 1023.0
+		}
 		sio.lastLineAt = time.Now()
 		sio.health.recordLine(true, numbers)
 		sio.stateLock.Unlock()

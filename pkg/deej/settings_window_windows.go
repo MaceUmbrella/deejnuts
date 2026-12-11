@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -162,6 +163,8 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 		if onSettingsWindowClosed != nil {
 			onSettingsWindowClosed()
 		}
+		// hand the memory of the closed window (page, JSON buffers) back to Windows
+		time.AfterFunc(3*time.Second, debug.FreeOSMemory)
 	}()
 }
 

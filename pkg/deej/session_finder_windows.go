@@ -130,8 +130,16 @@ func (sf *wcaSessionFinder) worker() {
 	}
 }
 
-func (sf *wcaSessionFinder) getAllSessions() ([]Session, error) {
+func (sf *wcaSessionFinder) getAllSessions() (_ []Session, err error) {
 	sessions := []Session{}
+	// on an error the sessions made so far are not returned: release them, they hold COM objects
+	defer func() {
+		if err != nil {
+			for _, s := range sessions {
+				s.Release()
+			}
+		}
+	}()
 
 	// one process snapshot per refresh, instead of one per session
 	procs, err := ps.Processes()
@@ -356,6 +364,10 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 			return fmt.Errorf("query device %d IMMEndpoint: %w", deviceIdx, err)
 		}
 
+		// receive a useful object instead of our dispatch. released on every path below
+		endpointType := (*wca.IMMEndpoint)(unsafe.Pointer(dispatch))
+		defer endpointType.Release()
+
 		// get the device's property store
 		var propertyStore *wca.IPropertyStore
 
@@ -392,10 +404,6 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 
 		// device friendly name i.e. "Headphones (Realtek Audio)"
 		endpointFriendlyName := propString(value)
-
-		// receive a useful object instead of our dispatch
-		endpointType := (*wca.IMMEndpoint)(unsafe.Pointer(dispatch))
-		defer endpointType.Release()
 
 		var dataFlow uint32
 		if err := endpointType.GetDataFlow(&dataFlow); err != nil {
@@ -506,6 +514,7 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 				"error", err,
 				"sessionIdx", sessionIdx)
 
+			audioSessionControl.Release()
 			return fmt.Errorf("query session %d IAudioSessionControl2: %w", sessionIdx, err)
 		}
 
@@ -534,6 +543,7 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 					"isSystemSoundsError", isSystemSoundsErr,
 					"sessionIdx", sessionIdx)
 
+				audioSessionControl2.Release()
 				return fmt.Errorf("query session %d pid: %w", sessionIdx, err)
 			}
 
@@ -548,6 +558,7 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 				"error", err,
 				"sessionIdx", sessionIdx)
 
+			audioSessionControl2.Release()
 			return fmt.Errorf("query session %d ISimpleAudioVolume: %w", sessionIdx, err)
 		}
 
@@ -564,6 +575,8 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 					"error", err,
 					"sessionIdx", sessionIdx)
 
+				audioSessionControl2.Release()
+				simpleAudioVolume.Release()
 				return fmt.Errorf("create wca session for session %d: %w", sessionIdx, err)
 			}
 
