@@ -1,11 +1,13 @@
 name: Release
 
 # push a tag like v1.3.0 to build everything and publish a GitHub release.
-# deej's update check reads the latest release of the repository it was built from
+# deej's update check reads the latest release of the repository it was built from.
+# a tag like test-v0.0.1 runs the whole workflow as a test: it makes a DRAFT release (nobody sees it,
+# the update check ignores drafts), checks that every file is there, then deletes the draft and the tag
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*.*.*", "test-v*.*.*"]
 
 permissions:
   contents: write
@@ -23,7 +25,8 @@ jobs:
         env:
           UPDATE_REPO: ${{ github.repository }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${GITHUB_REF_NAME#test-}"
+          VERSION="${VERSION#v}"
           ./installer/build-installer.sh "$VERSION"
           mkdir -p dist/portable
           cp build/deej.exe LICENSE dist/portable/
@@ -55,7 +58,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev
       - name: Build
         run: |
-          VERSION="${GITHUB_REF_NAME}"
+          VERSION="${GITHUB_REF_NAME#test-}"
           go build -o deej -ldflags "-s -w -X main.versionTag=${VERSION} -X main.gitCommit=${GITHUB_SHA::7} -X main.buildType=release -X github.com/omriharel/deej/pkg/deej.UpdateRepo=${{ github.repository }}" ./pkg/deej/cmd
           mkdir -p dist
           tar -czf "dist/deej-${VERSION#v}-${{ matrix.name }}.tar.gz" deej LICENSE
@@ -80,3 +83,14 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+          draft: ${{ startsWith(github.ref_name, 'test-') }}
+      - name: Test run - check the draft, then delete it and the test tag
+        if: ${{ startsWith(github.ref_name, 'test-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq '"draft: " + (.isDraft|tostring), (.assets[].name)'
+          count=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')
+          gh release delete "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          # installer, portable zip, linux and macos tarballs, checksums
+          if [ "$count" -lt 5 ]; then echo "expected 5 files, got $count"; exit 1; fi
