@@ -115,12 +115,15 @@ func (s *settingsServer) handleQuick(r *http.Request) (interface{}, error) {
 
 func (s *settingsServer) handleOverlayPreview(r *http.Request) (interface{}, error) {
 	var req struct {
-		Position string `json:"position"`
+		Position  string `json:"position"`
+		Show      string `json:"show"`
+		Direction string `json:"direction"`
+		Spacing   *int   `json:"spacing"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	s.deej.PreviewOverlay(req.Position)
+	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing})
 	return map[string]bool{"ok": true}, nil
 }
 

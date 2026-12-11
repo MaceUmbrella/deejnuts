@@ -360,6 +360,7 @@ function modeEndsRow() {
   input.addEventListener("input", () => {
     c.modeSliderEnds = parseInt(input.value, 10);
     value.textContent = `${c.modeSliderEnds}%`;
+    paintModeActive();
     changed();
   });
   return el("div", { class: "mode-ends", title: tip },
@@ -482,10 +483,44 @@ function renderPopup() {
     "aria-label": pos.replace("-", " "),
     onclick: () => { a.overlayPosition = pos; renderPopup(); changed(); preview(pos); },
   }, el("span", { class: "pill" }))));
+
+  const choice = (id, label, key, def, items) => $(id).replaceChildren(...items.map(([value, text]) => el("button", {
+    role: "radio", "aria-checked": String((a[key] || def) === value),
+    onclick: () => { a[key] = value; renderPopup(); changed(); },
+  }, text)));
+  choice("overlayShow", "What the popup shows", "overlayShow", "moved", [["moved", "Only the slider that you move"], ["all", "All sliders"]]);
+  choice("overlayDirection", "Popup direction", "overlayDirection", "horizontal", [["horizontal", "Rows"], ["vertical", "Columns"]]);
+  const spacing = a.overlaySpacing || 0;
+  $("overlaySpacing").value = String(spacing);
+  $("overlaySpacingValue").textContent = `${spacing} px`;
+
+  $("popupSliders").replaceChildren(...draft.config.sliders.map((targets, idx) => {
+    if (targets.some(isModeSliderTarget)) return null;
+    const o = opts(idx);
+    const box = el("input", { type: "checkbox", "aria-label": `Show ${sliderName(idx)} in the popup` });
+    box.checked = !o.hideInPopup;
+    box.addEventListener("change", () => setOpt(idx, "hideInPopup", box.checked ? undefined : true));
+    const short = el("input", {
+      type: "text", class: "popup-short", value: o.shortName || "", maxlength: "12",
+      placeholder: Array.from(sliderName(idx))[0] || "", "aria-label": `Short name for ${sliderName(idx)}`,
+    });
+    short.addEventListener("input", () => setOpt(idx, "shortName", short.value.trim()));
+    return el("div", { class: "popup-slider-row" },
+      el("label", { class: "check" }, box, el("span", {}, sliderName(idx))),
+      el("label", { class: "popup-short-label" }, el("span", { class: "muted small" }, "Short name"), short));
+  }).filter(Boolean));
 }
 
+// shows the popup with the draft settings, so the user sees them before saving
 async function preview(pos) {
-  try { await api("/api/overlay-preview", { method: "POST", body: JSON.stringify({ position: pos }) }); }
+  const a = draft.config.automations;
+  const body = {
+    position: pos || a.overlayPosition || "bottom-center",
+    show: a.overlayShow || "moved",
+    direction: a.overlayDirection || "horizontal",
+    spacing: a.overlaySpacing || 0,
+  };
+  try { await api("/api/overlay-preview", { method: "POST", body: JSON.stringify(body) }); }
   catch (e) { /* the preview is a nicety */ }
 }
 
@@ -1506,7 +1541,13 @@ function wire() {
   bindSwitch("startInTray", (v) => { draft.config.startInTray = v; });
   bindSwitch("followDeviceChange", auto("followDeviceChange"));
   bindSwitch("volumeOverlay", auto("volumeOverlay"));
-  $("previewOverlay").onclick = () => preview(draft.config.automations.overlayPosition || "bottom-center");
+  $("previewOverlay").onclick = () => preview();
+  $("overlaySpacing").addEventListener("input", (e) => {
+    draft.config.automations.overlaySpacing = parseInt(e.target.value, 10) || 0;
+    $("overlaySpacingValue").textContent = `${draft.config.automations.overlaySpacing} px`;
+    changed();
+  });
+  $("overlaySpacing").addEventListener("change", () => preview());
 
   $("refreshPorts").onclick = () => loadPorts(true);
   $("detect").onclick = detect;

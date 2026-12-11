@@ -31,6 +31,9 @@ session_refresh_interval: 0
 # notify_new_apps: show a message when an app joins a slider. ramp_seconds: 0.5-10.
 # ramp_pickup: a slider that is louder than the volume waits until you move it.
 # volume_overlay_position: top-, middle- or bottom- with left, center or right (or center).
+# volume_overlay_show: moved (only the slider that you move) or all (every slider, when one moves).
+# volume_overlay_direction: horizontal (rows) or vertical (columns). volume_overlay_spacing: 0-24 px
+# between the rows or columns. A slider can have short_name and hide_in_popup in slider_options.
 # follow_default_device: when Windows changes the default output, set it to the slider position
 automations:
   games: auto
@@ -45,6 +48,9 @@ automations:
   ramp_pickup: true
   volume_overlay: true
   volume_overlay_position: bottom-center
+  volume_overlay_show: moved
+  volume_overlay_direction: horizontal
+  volume_overlay_spacing: 0
   follow_default_device: false
 
 # look of the settings window and the volume popup. theme: system, light, dark or midnight.

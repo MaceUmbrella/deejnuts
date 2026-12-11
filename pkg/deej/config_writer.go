@@ -53,7 +53,7 @@ var newKeyComments = map[string]string{
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
 	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
 	configKeyModeSliderEnds: "percent at each end of the mode selector slider that is cut off, so the top and bottom modes are shorter (0-35)",
-	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
+	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games, short_name: G, hide_in_popup: false}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode",
@@ -383,6 +383,9 @@ func automationsNode(a Automations) *yaml.Node {
 		strNode("ramp_pickup"), boolNode(a.RampPickup),
 		strNode("volume_overlay"), boolNode(a.VolumeOverlay),
 		strNode("volume_overlay_position"), strNode(overlayPositionOrDefault(a.OverlayPosition)),
+		strNode("volume_overlay_show"), strNode(overlayShowOrDefault(a.OverlayShow)),
+		strNode("volume_overlay_direction"), strNode(overlayDirectionOrDefault(a.OverlayDirection)),
+		strNode("volume_overlay_spacing"), intNode(clampOverlaySpacing(a.OverlaySpacing)),
 		strNode("follow_default_device"), boolNode(a.FollowDeviceChange))
 
 	return node
@@ -404,6 +407,12 @@ func sliderOptionsNode(options map[string]SliderOption) *yaml.Node {
 		fields := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
 		if name := cleanSliderName(opt.Name); name != "" {
 			fields.Content = append(fields.Content, strNode("name"), strNode(name))
+		}
+		if short := cleanShortName(opt.ShortName); short != "" {
+			fields.Content = append(fields.Content, strNode("short_name"), strNode(short))
+		}
+		if opt.HideInPopup {
+			fields.Content = append(fields.Content, strNode("hide_in_popup"), boolNode(true))
 		}
 		if len(fields.Content) == 0 {
 			continue

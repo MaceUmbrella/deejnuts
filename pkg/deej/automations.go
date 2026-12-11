@@ -29,7 +29,10 @@ type Automations struct {
 	RampPickup    bool    `json:"rampPickup"`    // a louder slider waits for a wiggle (popup)
 	VolumeOverlay bool    `json:"volumeOverlay"` // show an on-screen volume popup when a slider moves
 
-	OverlayPosition string `json:"overlayPosition"` // e.g. bottom-center, top-right
+	OverlayPosition  string `json:"overlayPosition"`  // e.g. bottom-center, top-right
+	OverlayShow      string `json:"overlayShow"`      // "moved" (only the moved slider) or "all"
+	OverlayDirection string `json:"overlayDirection"` // "horizontal" (stacked rows) or "vertical" (columns)
+	OverlaySpacing   int    `json:"overlaySpacing"`   // extra gap between rows or columns, 0-24 px
 
 	// when Windows switches the default output (headset plugged in, etc.), set it to the slider's position
 	FollowDeviceChange bool `json:"followDeviceChange"`
@@ -46,7 +49,9 @@ func defaultAutomations() Automations {
 		RampSeconds:    defaultRampSeconds,
 		VolumeOverlay:  true,
 
-		OverlayPosition: defaultOverlayPosition,
+		OverlayPosition:  defaultOverlayPosition,
+		OverlayShow:      overlayShowMoved,
+		OverlayDirection: overlayDirectionHorizontal,
 	}
 	for _, c := range allCategories {
 		a.Modes[c.ID] = automationAuto
@@ -93,8 +98,45 @@ func automationsFromMap(raw map[string]string) Automations {
 	if v := strings.ToLower(strings.TrimSpace(raw["volume_overlay_position"])); overlayPositions[v] {
 		a.OverlayPosition = v
 	}
+	a.OverlayShow = overlayShowOrDefault(raw["volume_overlay_show"])
+	a.OverlayDirection = overlayDirectionOrDefault(raw["volume_overlay_direction"])
+	if v, err := strconv.Atoi(strings.TrimSpace(raw["volume_overlay_spacing"])); err == nil {
+		a.OverlaySpacing = clampOverlaySpacing(v)
+	}
 
 	return a
+}
+
+const (
+	overlayShowMoved           = "moved"
+	overlayShowAll             = "all"
+	overlayDirectionHorizontal = "horizontal"
+	overlayDirectionVertical   = "vertical"
+	maxOverlaySpacing          = 24
+)
+
+func overlayShowOrDefault(v string) string {
+	if strings.ToLower(strings.TrimSpace(v)) == overlayShowAll {
+		return overlayShowAll
+	}
+	return overlayShowMoved
+}
+
+func overlayDirectionOrDefault(v string) string {
+	if strings.ToLower(strings.TrimSpace(v)) == overlayDirectionVertical {
+		return overlayDirectionVertical
+	}
+	return overlayDirectionHorizontal
+}
+
+func clampOverlaySpacing(v int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > maxOverlaySpacing {
+		return maxOverlaySpacing
+	}
+	return v
 }
 
 func (a Automations) mode(category string) string {

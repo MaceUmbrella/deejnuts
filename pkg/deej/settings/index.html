@@ -134,10 +134,27 @@
           <label class="setting"><div class="text"><strong>Show the volume popup</strong></div>
             <input type="checkbox" class="switch-input" id="volumeOverlay"><span class="switch"></span></label>
           <div class="setting">
+            <div class="text"><strong>What to show</strong><span class="muted small block">Show only the slider that you move, or all sliders.</span></div>
+            <div class="segmented" id="overlayShow" role="radiogroup" aria-label="What the popup shows"></div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Direction</strong><span class="muted small block">Rows have a level bar from left to right. Columns have a level bar from bottom to top.</span></div>
+            <div class="segmented" id="overlayDirection" role="radiogroup" aria-label="Popup direction"></div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Space between sliders</strong><span class="muted small block">Space between the rows or columns.</span></div>
+            <div class="popup-spacing"><input type="range" id="overlaySpacing" min="0" max="24" step="1" aria-label="Space between sliders"><span class="popup-spacing-value" id="overlaySpacingValue">0</span></div>
+          </div>
+          <div class="setting">
             <div class="text"><strong>Position</strong><span class="muted small block">The popup shows on the monitor that has your mouse pointer.</span>
               <div class="row" style="margin-top:.7rem"><button class="btn small" id="previewOverlay">Show a preview</button></div>
             </div>
             <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>
+          </div>
+          <div class="setting popup-sliders-setting">
+            <div class="text"><strong>Sliders in the popup</strong><span class="muted small block">Clear a box to hide that slider. A short name replaces the full name, for example G for Games.</span>
+              <div class="popup-sliders" id="popupSliders"></div>
+            </div>
           </div>
         </div>
         <div class="card">

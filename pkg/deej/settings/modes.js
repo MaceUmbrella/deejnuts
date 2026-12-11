@@ -278,6 +278,17 @@ function renderModes() {
   paintModeActive();
 }
 
+// Share of the fader (top to bottom, sum 1) that selects each step. Same math as the app:
+// the top and bottom steps are shorter by the "ends" setting.
+function modeZoneShares(zones, endsPercent) {
+  if (zones <= 1) return [1];
+  const edge = Math.min(Math.max(endsPercent, 0), 35) / 100;
+  const e = Math.min(edge, 0.8 / zones);
+  const mid = (1 / zones) / (1 - 2 * e);
+  const end = (1 / zones - e) / (1 - 2 * e);
+  return Array.from({ length: zones }, (_, i) => (i === 0 || i === zones - 1 ? end : mid));
+}
+
 // marks the active mode on the cards and in the zone lists of the mode selector slider
 function paintModeActive() {
   if (!draft) return;
@@ -286,8 +297,26 @@ function paintModeActive() {
   // the fader runs from the top (Default) down in a vertical layout; in a horizontal one the left
   // end is the last mode, so the names are reversed
   if (document.documentElement.dataset.layout === "horizontal") names.reverse();
+  const horizontal = document.documentElement.dataset.layout === "horizontal";
+  const shares = modeZoneShares(names.length, draft.config.modeSliderEnds ?? 15);
+  if (horizontal) shares.reverse();
   for (const box of document.querySelectorAll(".mode-zones")) {
-    box.replaceChildren(...names.map((name) => el("span", { class: "mode-zone" + (name.toLowerCase() === active ? " active" : "") }, name)));
+    box.replaceChildren(...names.map((name, i) => el("span", {
+      class: "mode-zone" + (name.toLowerCase() === active ? " active" : ""),
+      style: `flex-grow: ${shares[i]}`,
+    }, name)));
+    // thin lines on the fader at the step borders
+    const fd = box.closest(".slider") && box.closest(".slider").querySelector(".fader");
+    if (!fd) continue;
+    for (const t of fd.querySelectorAll(".fader-tick")) t.remove();
+    const knob = fd.querySelector(".fader-knob");
+    let sum = 0;
+    for (let i = 0; i < shares.length - 1; i++) {
+      sum += shares[i];
+      // from the top (vertical) or from the left (horizontal)
+      const t = el("span", { class: "fader-tick", style: `--f: ${sum}` });
+      fd.insertBefore(t, knob);
+    }
   }
   for (const card of document.querySelectorAll("#modesList .mode-card")) {
     const on = (card.dataset.mode || "").toLowerCase() === active;

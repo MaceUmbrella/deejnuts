@@ -10,6 +10,9 @@ type overlayStyle struct {
 	Position string
 	Theme    string
 	Accent   [3]byte
+
+	Direction string // overlayDirectionHorizontal (rows) or overlayDirectionVertical (columns)
+	Spacing   int    // extra logical px between rows or columns
 }
 
 // startVolumeOverlay shows the on-screen overlay whenever a slider moves (volume_overlay)
@@ -39,9 +42,40 @@ func (d *Deej) startVolumeOverlay() {
 			if d.modes.isModeSlider(event.SliderID) {
 				continue
 			}
-			overlay.Show(event.SliderID, d.sliderTitle(event.SliderID), event.PercentValue, d.overlayStyle(d.config.Automations.OverlayPosition))
+			if d.popupHidden(event.SliderID) {
+				continue
+			}
+			style := d.overlayStyle(d.config.Automations.OverlayPosition)
+			if d.config.Automations.OverlayShow == overlayShowAll {
+				// every slider shows with its level. the moved slider uses the event value
+				values := d.serial.CurrentValues()
+				for idx, v := range values {
+					if idx == event.SliderID || v < 0 || d.modes.isModeSlider(idx) || d.popupHidden(idx) {
+						continue
+					}
+					overlay.Show(idx, d.popupTitle(idx), v, style)
+				}
+			}
+			overlay.Show(event.SliderID, d.popupTitle(event.SliderID), event.PercentValue, style)
 		}
 	}()
+}
+
+// popupHidden tells if a slider is set to never show in the volume popup
+func (d *Deej) popupHidden(idx int) bool {
+	return d.config.SliderOptions[idx].HideInPopup
+}
+
+// popupTitle is the text in the volume popup: the short name if the slider has one
+func (d *Deej) popupTitle(idx int) string {
+	return choosePopupTitle(d.config.SliderOptions[idx], d.sliderTitle(idx))
+}
+
+func choosePopupTitle(opt SliderOption, full string) string {
+	if opt.ShortName != "" {
+		return opt.ShortName
+	}
+	return full
 }
 
 // sliderTitle describes a slider for the overlay, e.g. "Slider 2 · Music" or "Slider 1 · Spotify"
@@ -107,13 +141,53 @@ func friendlyTargetName(target string) string {
 
 func (d *Deej) overlayStyle(position string) overlayStyle {
 	r, g, b := d.config.Appearance.accentRGB()
-	return overlayStyle{Position: position, Theme: d.config.Appearance.Theme, Accent: [3]byte{r, g, b}}
+	a := d.config.Automations
+	return overlayStyle{
+		Position: position, Theme: d.config.Appearance.Theme, Accent: [3]byte{r, g, b},
+		Direction: overlayDirectionOrDefault(a.OverlayDirection), Spacing: clampOverlaySpacing(a.OverlaySpacing),
+	}
 }
 
-// PreviewOverlay shows the volume popup at a position, for the settings window's position picker
-func (d *Deej) PreviewOverlay(position string) {
+// OverlayPreviewOptions are optional draft settings for one preview (empty = saved setting)
+type OverlayPreviewOptions struct {
+	Position  string
+	Show      string
+	Direction string
+	Spacing   *int
+}
+
+// PreviewOverlay shows the volume popup, for the settings window's preview button. the options
+// replace the saved settings for this preview only
+func (d *Deej) PreviewOverlay(opts OverlayPreviewOptions) {
 	if d.overlay == nil {
 		return
 	}
-	d.overlay.Show(-1, "Slider 1 · Preview", 0.65, d.overlayStyle(overlayPositionOrDefault(position)))
+	a := d.config.Automations
+	style := d.overlayStyle(overlayPositionOrDefault(opts.Position))
+	if opts.Direction != "" {
+		style.Direction = overlayDirectionOrDefault(opts.Direction)
+	}
+	if opts.Spacing != nil {
+		style.Spacing = clampOverlaySpacing(*opts.Spacing)
+	}
+	show := a.OverlayShow
+	if opts.Show != "" {
+		show = overlayShowOrDefault(opts.Show)
+	}
+
+	if show == overlayShowAll {
+		samples := []float32{0.65, 0.4, 0.85}
+		shown := 0
+		for idx := 0; idx < len(samples)+3 && shown < len(samples); idx++ {
+			if _, ok := d.config.SliderMapping.get(idx); !ok || d.modes.isModeSlider(idx) || d.popupHidden(idx) {
+				continue
+			}
+			d.overlay.Show(idx, d.popupTitle(idx), samples[shown], style)
+			shown++
+		}
+		if shown > 0 {
+			return
+		}
+	}
+	d.overlay.Show(-1, "Slider 1 · Preview", 0.65, style)
 }

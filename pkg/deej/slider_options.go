@@ -28,7 +28,12 @@ const (
 // invert are global (older per-slider values in the config are ignored and dropped on save)
 type SliderOption struct {
 	Name string `json:"name,omitempty"` // shown in the volume popup and the settings, e.g. "Games"
+
+	ShortName   string `json:"shortName,omitempty"`   // shorthand for the volume popup, e.g. "G"
+	HideInPopup bool   `json:"hideInPopup,omitempty"` // this slider never shows in the volume popup
 }
+
+const maxShortNameRunes = 12
 
 func validCurve(c string) bool {
 	return c == curveLinear || c == curveLog || c == curveExp
@@ -53,8 +58,14 @@ func parseSliderOptions(raw map[string]interface{}) map[int]SliderOption {
 			if strings.EqualFold(k, "name") {
 				opt.Name = cleanSliderName(toString(v))
 			}
+			if strings.EqualFold(k, "short_name") {
+				opt.ShortName = cleanShortName(toString(v))
+			}
+			if strings.EqualFold(k, "hide_in_popup") {
+				opt.HideInPopup, _ = strconv.ParseBool(toString(v))
+			}
 		}
-		if opt.Name != "" {
+		if opt.Name != "" || opt.ShortName != "" || opt.HideInPopup {
 			result[idx] = opt
 		}
 	}
@@ -67,6 +78,15 @@ func cleanSliderName(name string) string {
 	name = strings.Join(strings.Fields(name), " ")
 	if r := []rune(name); len(r) > 32 {
 		name = string(r[:32])
+	}
+	return name
+}
+
+// cleanShortName trims a popup shorthand to one short line (12 characters)
+func cleanShortName(name string) string {
+	name = strings.Join(strings.Fields(name), " ")
+	if r := []rune(name); len(r) > maxShortNameRunes {
+		name = strings.TrimSpace(string(r[:maxShortNameRunes]))
 	}
 	return name
 }

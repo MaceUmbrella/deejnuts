@@ -53,6 +53,13 @@ const (
 	overlayMaxWidth = 520
 	overlayPadY     = 8
 	overlayRowH     = 60
+
+	// vertical layout (columns, like a mixer)
+	overlayColMinW = 84
+	overlayColMaxW = 168
+	overlayColGap  = 6
+	overlayColPadX = 14
+	overlayColH    = 156
 )
 
 var (
@@ -75,6 +82,8 @@ const (
 	dtSingleLine = 0x20
 	dtCalcRect   = 0x400
 	dtNoPrefix   = 0x800
+	dtCenter     = 0x1
+	dtWordBreak  = 0x10
 )
 
 var theOverlay *volumeOverlay
@@ -241,11 +250,75 @@ func (o *volumeOverlay) neededWidth(rows []overlayRow) int32 {
 	return w
 }
 
+// isVertical tells if the rows draw as columns. a prompt (pinned row) always uses the horizontal
+// layout, so while one shows, the whole popup is horizontal
+func isVertical(rows []overlayRow, style overlayStyle) bool {
+	if style.Direction != overlayDirectionVertical || len(rows) == 0 {
+		return false
+	}
+	for _, r := range rows {
+		if r.pinned {
+			return false
+		}
+	}
+	return true
+}
+
+// columnWidth finds one width for all columns: wide enough that no title needs more than two
+// lines, but never more than maxW (the screen limit) allows
+func (o *volumeOverlay) columnWidth(rows []overlayRow, maxCol int32) int32 {
+	dc := win.GetDC(o.hwnd)
+	defer win.ReleaseDC(o.hwnd, dc)
+	font := o.font(12, win.FW_SEMIBOLD)
+	old := win.SelectObject(dc, win.HGDIOBJ(font))
+	defer func() { win.SelectObject(dc, old); win.DeleteObject(win.HGDIOBJ(font)) }()
+
+	line := win.RECT{Right: 4000, Bottom: 100}
+	drawText(dc, "Ag", &line, dtSingleLine|dtNoPrefix|dtCalcRect)
+	lineH := line.Bottom - line.Top
+
+	colW := o.scale(overlayColMinW)
+	for ; colW < o.scale(overlayColMaxW); colW += o.scale(6) {
+		fits := true
+		for _, r := range rows {
+			rect := win.RECT{Right: colW, Bottom: 1000}
+			drawText(dc, r.title, &rect, dtCenter|dtWordBreak|dtNoPrefix|dtCalcRect)
+			if rect.Bottom-rect.Top > lineH*2 {
+				fits = false
+				break
+			}
+		}
+		if fits {
+			break
+		}
+	}
+	if colW > maxCol {
+		colW = maxCol
+	}
+	return colW
+}
+
+// verticalSize returns the column width, the window width and the window height
+func (o *volumeOverlay) verticalSize(rows []overlayRow, style overlayStyle, availW int32) (colW, w, h int32) {
+	n := int32(len(rows))
+	gap := o.scale(overlayColGap + int32(style.Spacing))
+	padX := o.scale(overlayColPadX)
+
+	maxCol := (availW - 2*padX - gap*(n-1)) / n
+	if min := o.scale(40); maxCol < min {
+		maxCol = min
+	}
+	colW = o.columnWidth(rows, maxCol)
+	w = n*colW + gap*(n-1) + 2*padX
+	return colW, w, o.scale(overlayColH)
+}
+
 // position the overlay on the screen the user is looking at, where they chose, sized for its rows
 func (o *volumeOverlay) place() {
 	rows := o.sortedRows()
 	o.lock.Lock()
 	position := o.style.Position
+	style := o.style
 	o.shown = len(rows)
 	o.lock.Unlock()
 	if len(rows) == 0 {
@@ -260,9 +333,16 @@ func (o *volumeOverlay) place() {
 		return
 	}
 
-	w, h := o.neededWidth(rows), o.scale(overlayPadY*2+overlayRowH*int32(len(rows)))
 	work := info.RcWork
 	margin := o.scale(32)
+
+	var w, h int32
+	if isVertical(rows, style) {
+		_, w, h = o.verticalSize(rows, style, work.Right-work.Left-2*margin)
+	} else {
+		w = o.neededWidth(rows)
+		h = o.scale(overlayPadY*2+overlayRowH*int32(len(rows))) + o.scale(int32(style.Spacing)*int32(len(rows)-1))
+	}
 
 	x := work.Left + (work.Right-work.Left-w)/2
 	y := work.Top + (work.Bottom-work.Top-h)/2
@@ -326,6 +406,11 @@ func (o *volumeOverlay) paint() {
 
 	fillRect(hdc, &client, colors.background)
 
+	if isVertical(rows, style) {
+		o.paintColumns(hdc, rows, client, colors, style)
+		return
+	}
+
 	pad := o.scale(18)
 	win.SetBkMode(hdc, win.TRANSPARENT)
 	titleFont := o.font(14, win.FW_SEMIBOLD)
@@ -334,7 +419,7 @@ func (o *volumeOverlay) paint() {
 	win.SetTextColor(hdc, win.COLORREF(colors.text))
 
 	for i, r := range rows {
-		top := o.scale(overlayPadY + overlayRowH*int32(i))
+		top := o.scale(overlayPadY+overlayRowH*int32(i)) + o.scale(int32(style.Spacing)*int32(i))
 
 		if r.pinned {
 			win.SelectObject(hdc, win.HGDIOBJ(titleFont))
@@ -363,6 +448,45 @@ func (o *volumeOverlay) paint() {
 		if fill.Right > fill.Left {
 			fillRect(hdc, &fill, colors.accent)
 		}
+	}
+
+	win.SelectObject(hdc, old)
+	win.DeleteObject(win.HGDIOBJ(titleFont))
+	win.DeleteObject(win.HGDIOBJ(pctFont))
+}
+
+// paintColumns draws the rows side by side: percent on top, a vertical level bar, the title under it
+func (o *volumeOverlay) paintColumns(hdc win.HDC, rows []overlayRow, client win.RECT, colors overlayColors, style overlayStyle) {
+	win.SetBkMode(hdc, win.TRANSPARENT)
+	titleFont := o.font(12, win.FW_SEMIBOLD)
+	pctFont := o.font(18, win.FW_BOLD)
+	old := win.SelectObject(hdc, win.HGDIOBJ(titleFont))
+	win.SetTextColor(hdc, win.COLORREF(colors.text))
+
+	gap := o.scale(overlayColGap + int32(style.Spacing))
+	padX := o.scale(overlayColPadX)
+	n := int32(len(rows))
+	colW := (client.Right - 2*padX - gap*(n-1)) / n
+
+	for i, r := range rows {
+		left := padX + int32(i)*(colW+gap)
+
+		win.SelectObject(hdc, win.HGDIOBJ(pctFont))
+		pctRect := win.RECT{Left: left, Top: o.scale(10), Right: left + colW, Bottom: o.scale(34)}
+		drawText(hdc, fmt.Sprintf("%d%%", int(r.value*100+0.5)), &pctRect, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
+
+		barW := o.scale(10)
+		track := win.RECT{Left: left + (colW-barW)/2, Top: o.scale(40), Right: left + (colW+barW)/2, Bottom: o.scale(104)}
+		fillRect(hdc, &track, colors.track)
+		fill := track
+		fill.Top = track.Bottom - int32(float32(track.Bottom-track.Top)*r.value)
+		if fill.Top < fill.Bottom {
+			fillRect(hdc, &fill, colors.accent)
+		}
+
+		win.SelectObject(hdc, win.HGDIOBJ(titleFont))
+		titleRect := win.RECT{Left: left, Top: o.scale(110), Right: left + colW, Bottom: o.scale(overlayColH - 6)}
+		drawText(hdc, r.title, &titleRect, dtCenter|dtWordBreak|dtNoPrefix)
 	}
 
 	win.SelectObject(hdc, old)
