@@ -56,6 +56,9 @@ type CanonicalConfig struct {
 	// sound output switching
 	AudioOutput AudioOutput
 
+	// modes: named sets of changes on top of the normal setup (1.6.0)
+	Modes []Mode
+
 	// check GitHub for new versions daily
 	UpdateCheck bool
 
@@ -336,6 +339,8 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.SliderOptions = parseSliderOptions(cc.userConfig.GetStringMap(configKeySliderOptions))
 	cc.Hotkeys = hotkeysFromMap(cc.userConfig.GetStringMapString(configKeyHotkeys))
 	cc.AudioOutput = AudioOutput{Devices: cleanDeviceNames(cc.userConfig.GetStringSlice(configKeyAudioOutput + ".devices"))}
+
+	cc.Modes = parseModes(cc.userConfig.Get(configKeyModes))
 
 	cc.UpdateCheck = true
 	if v, ok := cc.userConfig.GetStringMapString(configKeyUpdates)["check"]; ok {

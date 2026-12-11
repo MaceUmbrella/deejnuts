@@ -36,6 +36,7 @@ type EditableConfig struct {
 
 	Hotkeys     Hotkeys     `json:"hotkeys"`
 	AudioOutput AudioOutput `json:"audioOutput"`
+	Modes       []Mode      `json:"modes"`
 	UpdateCheck bool        `json:"updateCheck"`
 
 	Notifications bool `json:"notifications"`
@@ -53,6 +54,7 @@ var newKeyComments = map[string]string{
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
 	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut",
+	configKeyModes:          "modes: named sets of changes on top of your normal setup. each mode can limit the volume of apps (limits), switch on when an app is in focus (apps), change the sound output, have a shortcut (hotkey) and change what sliders control (sliders)",
 	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly. splash_delay: seconds to wait before it shows (0-10)",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
@@ -71,6 +73,7 @@ func defaultEditableConfig() EditableConfig {
 		SliderCurve:    curveLinear,
 		Hotkeys:        defaultHotkeys(),
 		AudioOutput:    AudioOutput{Devices: []string{}},
+		Modes:          []Mode{},
 		UpdateCheck:    true,
 		Notifications:  true,
 	}
@@ -93,6 +96,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		SliderOptions:          map[string]SliderOption{},
 		Hotkeys:                cc.Hotkeys,
 		AudioOutput:            AudioOutput{Devices: append([]string{}, cc.AudioOutput.Devices...)},
+		Modes:                  cleanModes(cc.Modes),
 		UpdateCheck:            cc.UpdateCheck,
 		Notifications:          cc.Notifications,
 	}
@@ -221,6 +225,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 		strNode("slider_step"), intNode(ec.Hotkeys.normalized().SliderStep),
 	}})
 	setMappingValue(root, configKeyAudioOutput, audioOutputNode(ec.AudioOutput))
+	setMappingValue(root, configKeyModes, modesNode(ec.Modes))
 	setMappingValue(root, configKeyNotifications, boolNode(ec.Notifications))
 	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("check"), boolNode(ec.UpdateCheck),
@@ -436,6 +441,62 @@ func floatNode(v float64) *yaml.Node {
 		text += ".0"
 	}
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: text}
+}
+
+// flowSeq makes a flow-style list of strings, e.g. [a, b]
+func flowSeq(items []string) *yaml.Node {
+	seq := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+	for _, s := range items {
+		seq.Content = append(seq.Content, strNode(s))
+	}
+	return seq
+}
+
+// modesNode writes the modes list
+func modesNode(modes []Mode) *yaml.Node {
+	seq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, m := range cleanModes(modes) {
+		limits := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+		for _, l := range m.Limits {
+			limits.Content = append(limits.Content, &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle, Content: []*yaml.Node{
+				strNode("target"), strNode(l.Target), strNode("max"), intNode(l.Max),
+			}})
+		}
+		node := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+			strNode("name"), strNode(m.Name),
+			strNode("hotkey"), strNode(m.Hotkey),
+			strNode("apps"), flowSeq(m.Apps),
+			strNode("output"), strNode(m.Output),
+			strNode("limits"), limits,
+		}}
+		if len(m.Sliders) > 0 {
+			indexes := []int{}
+			for key := range m.Sliders {
+				if idx, err := strconv.Atoi(key); err == nil {
+					indexes = append(indexes, idx)
+				}
+			}
+			sort.Ints(indexes)
+			sliders := &yaml.Node{Kind: yaml.MappingNode}
+			for _, idx := range indexes {
+				s := m.Sliders[strconv.Itoa(idx)]
+				fields := &yaml.Node{Kind: yaml.MappingNode, Style: yaml.FlowStyle}
+				if len(s.Targets) > 0 {
+					fields.Content = append(fields.Content, strNode("targets"), flowSeq(s.Targets))
+				}
+				if s.Name != "" {
+					fields.Content = append(fields.Content, strNode("name"), strNode(s.Name))
+				}
+				sliders.Content = append(sliders.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: strconv.Itoa(idx)}, fields)
+			}
+			node.Content = append(node.Content, strNode("sliders"), sliders)
+		}
+		seq.Content = append(seq.Content, node)
+	}
+	if len(seq.Content) == 0 {
+		seq.Style = yaml.FlowStyle
+	}
+	return seq
 }
 
 // audioOutputNode writes the audio_output section

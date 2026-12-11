@@ -179,6 +179,9 @@ func (m *sessionMap) getAndAddSessions() error {
 	}
 	m.knownKeys = current
 
+	// apps that just opened get the limits of the active mode
+	m.deej.modes.onNewSessions(newKeys)
+
 	if len(newKeys) > 0 && m.deej.config.Automations.MatchNewApps {
 		go func() {
 			defer recoverCrash()
@@ -257,7 +260,7 @@ func (m *sessionMap) sessionMapped(session Session) bool {
 	category := m.categoryOf(session.Key())
 
 	// look through the actual mappings
-	m.deej.config.SliderMapping.iterate(func(sliderIdx int, targets []string) {
+	m.iterateMapping(func(sliderIdx int, targets []string) {
 		for _, target := range targets {
 
 			// a slider following this session's category counts as a mapping
@@ -296,10 +299,18 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 	}
 
 	// get the targets mapped to this slider from the config
-	targets, ok := m.deej.config.SliderMapping.get(event.SliderID)
+	targets, ok := m.targetsFor(event.SliderID)
 
 	// if slider not found in config, silently ignore
 	if !ok {
+		return
+	}
+
+	// the mode selector slider changes no volume: its position picks the mode
+	if hasModeTarget(targets) {
+		if m.deej.modes != nil {
+			m.deej.modes.HandleSliderPosition(event.Position, m.deej.serial.Settling())
+		}
 		return
 	}
 
@@ -336,7 +347,7 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 			for _, session := range sessions {
 
 				// after a lock timed out, this slider may only follow the volume downwards
-				if decision.capped && event.PercentValue-session.GetVolume() >= rampThreshold {
+				if decision.capped && m.limited(session, event.PercentValue)-session.GetVolume() >= rampThreshold {
 					continue
 				}
 				if err := m.setVolume(session, event.PercentValue, decision.smooth); err != nil {
@@ -563,7 +574,7 @@ func (m *sessionMap) categoryOf(key string) string {
 // explicitlyMappedTargets returns the lowercase names of apps that are put on a slider by name
 func (m *sessionMap) explicitlyMappedTargets() map[string]bool {
 	explicit := map[string]bool{}
-	m.deej.config.SliderMapping.iterate(func(_ int, targets []string) {
+	m.iterateMapping(func(_ int, targets []string) {
 		for _, t := range targets {
 			if !m.targetHasSpecialTransform(t) {
 				explicit[strings.ToLower(t)] = true
@@ -644,7 +655,7 @@ func (m *sessionMap) CategoryMatches() map[string][]string {
 // categorySliders maps each category that's on a slider to that slider's index
 func (m *sessionMap) categorySliders() map[string]int {
 	result := map[string]int{}
-	m.deej.config.SliderMapping.iterate(func(idx int, targets []string) {
+	m.iterateMapping(func(idx int, targets []string) {
 		for _, t := range targets {
 			name := strings.TrimPrefix(strings.ToLower(t), specialTargetTransformPrefix)
 			if m.targetHasSpecialTransform(strings.ToLower(t)) && isCategory(name) {
@@ -742,6 +753,9 @@ func (m *sessionMap) effectiveRefreshInterval() int {
 // setVolume sets a session's volume. with smooth on, an increase is ramped over ramp_seconds
 // instead of jumping, which protects ears when a reconnecting board reports a slider at 100%
 func (m *sessionMap) setVolume(session Session, target float32, smooth bool) error {
+	// the limits of the active mode
+	target = m.limited(session, target)
+
 	m.rampLock.Lock()
 	m.rampGen[session]++
 	gen := m.rampGen[session]
@@ -796,8 +810,8 @@ func (m *sessionMap) matchSessionsToSliders(keys map[string]bool) {
 	}
 
 	for sliderIdx, value := range values {
-		targets, ok := m.deej.config.SliderMapping.get(sliderIdx)
-		if !ok {
+		targets, ok := m.targetsFor(sliderIdx)
+		if !ok || hasModeTarget(targets) {
 			continue
 		}
 

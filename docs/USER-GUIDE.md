@@ -142,6 +142,7 @@ Each slider card has a name box and a target. Select the target and pick apps. O
 - **Current app**: the app in the active window.
 - **Everything else**: all apps that are not on a slider.
 - **All games**, **All music players**, **All voice chat apps**, **All browsers**: the slider follows every app of that kind, also new ones.
+- **Mode selector**: the slider picks a mode (see Modes).
 
 The picker can also find an app that does not run now. Click **Find an .exe file…** or type the name of the app and push Enter.
 
@@ -164,6 +165,33 @@ It sets the ends of the slider to exactly 0% and 100%. A worn slider then still 
 
 **Q: What does Invert all sliders do?**
 It flips all sliders. Use it if your board is wired upside down.
+
+### Modes
+
+**Q: What is a mode?**
+A mode is a named set of changes on top of your normal setup. **Default** is your normal slider setup. Other modes change it. For example, a Gaming mode can keep music and system sounds quiet. Make modes on the **Modes** page. Click **Add mode** and select a template, or start with a blank mode.
+
+**Q: How do I switch modes?**
+- Click a mode in the row of chips. The row is at the top of the tray menu and at the top of the quick popup. It shows only when you have at least one mode.
+- Push the shortcut of the mode.
+- Move the mode slider (see below).
+- Let deej nuts switch for you (see Auto-switch below).
+deej nuts shows "Mode: name" in the volume popup when the mode changes. Switching a mode does not change your saved settings.
+
+**Q: What is a volume limit?**
+A limit is the highest volume that an app can have in this mode. You can set a limit for one app, for a group (all games, all music players, all voice chat apps, all browsers), for **System sounds** or for **Master volume**. The slider can still move, but the volume stops at the limit. A limit also works for apps that are not on a slider. When the mode starts, deej nuts lowers such an app to the limit. When the mode ends, deej nuts puts the volume back, unless you changed it in the meantime. When a mode ends, a louder volume comes back slowly (see **Ramp time**). A quieter volume applies at once.
+
+**Q: What is auto-switch?**
+In a mode, add the apps that must switch it on. When one of these apps is in focus, the mode turns on. It stays on when you go to other apps. It ends when none of these apps run. Auto-switch works only on Windows.
+
+**Q: What does the lock do?**
+When you pick a mode yourself (chip, shortcut or mode slider), the mode is locked. A lock icon shows on its chip. Auto-switch does not change a locked mode. To unlock, click the locked chip, or select **Default**. Selecting **Default** also turns auto-switch on again.
+
+**Q: What is the mode slider?**
+Select **Mode selector** in the "What it controls" list of a slider. This slider does not change a volume. It picks the mode. The travel of the slider has one zone for each mode: **Default** first, then your modes in the order of the list. You can change the order with the arrow buttons. Move the slider to a new zone to switch to that mode. When the board connects again, the slider does not change the mode. Only one slider can be the mode selector.
+
+**Q: Can a mode change the sound output or a slider?**
+Yes. Select a **Sound output** (only on Windows) and Windows plays sound on that device while the mode is on. When the mode ends, deej nuts goes back to the device from before. Under **Slider changes**, you can select other apps for a slider, and another name, while the mode is on.
 
 ### Apps
 

@@ -29,6 +29,7 @@ type Deej struct {
 	serial   *SerialIO
 	sessions *sessionMap
 	settings *settingsServer
+	modes    *modeManager
 
 	stopChannel chan bool
 	version     string
@@ -74,6 +75,7 @@ func NewDeej(logger *zap.SugaredLogger, verbose bool) (*Deej, error) {
 		verbose:     verbose,
 	}
 	crashDeej = d
+	d.modes = newModeManager(d)
 
 	serial, err := NewSerialIO(d, logger)
 	if err != nil {
@@ -209,6 +211,7 @@ func (d *Deej) run() {
 	d.applyInstallerAutostart()
 	d.startVolumeOverlay()
 	d.startHotkeys()
+	d.startModes()
 	d.startUpdateChecks()
 	d.watchDefaultDevice()
 	d.watchPowerResume()

@@ -16,6 +16,7 @@ const index = [
   item("Board", "Program a board", "Program a board", "", "flash firmware arduino upload"),
   item("Keyboard", "Pause shortcut", "Pause or resume deej nuts", "", "hotkey shortcut keys keyboard"),
   item("Keyboard", "Keyboard sliders", "Use keyboard sliders", "For laptops", "hotkey shortcut keys laptop keyboard"),
+  item("Modes", "How modes work", "How modes work", "", "mode modes profile scene preset focus gaming limit max volume", "modesIntro"),
   item("Appearance", "Theme", "Theme", "", "dark light color colour mode brightness"),
   item("Appearance", "Accent color", "Accent color", "", "color colour dark light theme"),
   item("General", "Startup", "Start deej nuts with Windows", "", "startup start boot login windows", "autostart"),
@@ -46,6 +47,12 @@ check("port -> COM port first", top("port", 1)[0] === "COM port", JSON.stringify
 check("notifcations -> Notifications first", top("notifcations", 1)[0] === "Notifications", JSON.stringify(top("notifcations", 3)));
 check("subsequence only as last try", S.search(index, "hrng").length > 0 && !S.search(index, "logs").some((r) => r.item.label === "Volume curve" && false));
 check("xyzzy empty", S.search(index, "xyzzy").length === 0);
+
+// modes
+expectTop("profile", "How modes work", 1);
+expectTop("gaming", "How modes work", 2);
+expectTop("max volume", "How modes work", 3);
+expectTop("preset", "How modes work", 1);
 
 // distance
 check("DL equal", S.damerauLevenshtein("abc", "abc") === 0);

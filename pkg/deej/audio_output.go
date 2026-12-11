@@ -68,6 +68,11 @@ func (d *Deej) SwitchOutput() error {
 
 // setOutput sets the playback device with this name, or the next one when name is empty
 func (d *Deej) setOutput(name string) error {
+	return d.setOutputOpts(name, true)
+}
+
+// setOutputOpts is setOutput, with a choice to show the toast (modes switch without one)
+func (d *Deej) setOutputOpts(name string, notify bool) error {
 	switchOutputLock.Lock()
 	defer switchOutputLock.Unlock()
 
@@ -97,7 +102,9 @@ func (d *Deej) setOutput(name string) error {
 		return fmt.Errorf("Windows did not accept the change.")
 	}
 	d.logger.Infow("Sound output changed", "device", target.Name)
-	d.notifier.Notify("Sound output: "+target.Name, "Windows plays sound on this device now.")
+	if notify {
+		d.notifier.Notify("Sound output: "+target.Name, "Windows plays sound on this device now.")
+	}
 
 	go func() {
 		defer recoverCrash()

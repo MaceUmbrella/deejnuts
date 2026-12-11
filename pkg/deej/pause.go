@@ -18,6 +18,7 @@ func (d *Deej) SetTesting(on bool) {
 	d.logger.Infow("Testing mode changed", "on", on)
 	if !on && !d.paused.Load() {
 		d.serial.ReapplyAll()
+		d.modes.EnforceAsync()
 	}
 }
 
@@ -31,6 +32,7 @@ func (d *Deej) SetPaused(paused bool) {
 	d.logger.Infow("Volume control paused state changed", "paused", paused)
 	if !paused && !d.testing.Load() {
 		d.serial.ReapplyAll()
+		d.modes.EnforceAsync()
 	}
 
 	if d.onPauseChanged != nil {

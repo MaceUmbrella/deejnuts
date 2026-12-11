@@ -35,6 +35,10 @@ func (d *Deej) startVolumeOverlay() {
 			if !d.config.Automations.VolumeOverlay || d.serial.Settling() || d.Paused() {
 				continue
 			}
+			// the mode selector shows "Mode: name" when the mode changes, not a volume bar
+			if d.modes.isModeSlider(event.SliderID) {
+				continue
+			}
 			overlay.Show(event.SliderID, d.sliderTitle(event.SliderID), event.PercentValue, d.overlayStyle(d.config.Automations.OverlayPosition))
 		}
 	}()
@@ -42,7 +46,10 @@ func (d *Deej) startVolumeOverlay() {
 
 // sliderTitle describes a slider for the overlay, e.g. "Slider 2 · Music" or "Slider 1 · Spotify"
 func (d *Deej) sliderTitle(idx int) string {
-	targets, _ := d.config.SliderMapping.get(idx)
+	targets := d.sliderTargets(idx)
+	if hasModeTarget(targets) {
+		return "Mode selector"
+	}
 
 	names := []string{}
 	for _, t := range targets {
@@ -50,6 +57,9 @@ func (d *Deej) sliderTitle(idx int) string {
 	}
 
 	title := fmt.Sprintf("Slider %d", idx+1)
+	if name := d.modes.nameFor(idx); name != "" {
+		return name
+	}
 	if opt, ok := d.config.SliderOptions[idx]; ok && opt.Name != "" {
 		// a custom name stands on its own: "Games", "Music"
 		return opt.Name

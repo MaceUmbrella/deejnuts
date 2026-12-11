@@ -27,6 +27,7 @@
         <div class="search-list" id="searchList" role="listbox" aria-label="Search results" hidden></div>
       </div>
       <button class="nav" data-page="sliders"><i data-icon="sliders" class="ico"></i><span class="nav-label">Sliders</span><span class="count" id="pendingCount" hidden></span></button>
+      <button class="nav" data-page="modes"><i data-icon="modes" class="ico"></i><span class="nav-label">Modes</span></button>
       <button class="nav" data-page="apps"><i data-icon="sparkles" class="ico"></i><span class="nav-label">Apps</span></button>
       <button class="nav" data-page="popup"><i data-icon="popup" class="ico"></i><span class="nav-label">Popup and safety</span></button>
       <button class="nav" data-page="connection"><i data-icon="plug" class="ico"></i><span class="nav-label">Board</span></button>
@@ -66,6 +67,23 @@
             <div class="text"><strong>Invert all sliders</strong><span class="muted small block">Use this if your board is wired upside down.</span></div>
             <input type="checkbox" class="switch-input" id="invertSliders"><span class="switch"></span>
           </label>
+        </div>
+      </section>
+
+      <!-- modes -->
+      <section class="page" data-page="modes" hidden>
+        <div class="page-head">
+          <h2>Modes</h2>
+          <p class="muted">A mode changes your normal setup, for example it keeps music quiet while you play. Switch modes in the tray menu, with a shortcut, with a slider or when an app is in focus.</p>
+        </div>
+        <div class="card" id="modesIntro">
+          <h3>How modes work</h3>
+          <p class="muted small">Default is your normal slider setup. Other modes change it. When you pick a mode yourself, it stays on until you pick another one. Select Default to let deej nuts switch modes by app again.</p>
+        </div>
+        <div class="modes-list" id="modesList"></div>
+        <div class="card" id="modesAdd">
+          <div class="card-head"><h3>Add a mode</h3><button class="btn primary" id="addMode"><i data-icon="plus"></i>Add mode</button></div>
+          <div class="mode-templates" id="modeTemplates" hidden></div>
         </div>
       </section>
 
@@ -392,5 +410,6 @@
 <script src="app.js"></script>
 <script src="search.js"></script>
 <script src="flash.js"></script>
+<script src="modes.js"></script>
 </body>
 </html>

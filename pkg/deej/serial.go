@@ -94,6 +94,9 @@ type SerialIO struct {
 type SliderMoveEvent struct {
 	SliderID     int
 	PercentValue float32
+
+	// Position is the reading after dead zone and invert, before the curve (0..1). The mode slider uses it
+	Position float32
 }
 
 var expectedLinePattern = regexp.MustCompile(`^\d{1,4}(\|\d{1,4})*\r\n$`)
@@ -703,6 +706,7 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 			moveEvents = append(moveEvents, SliderMoveEvent{
 				SliderID:     sliderIdx,
 				PercentValue: normalizedScalar,
+				Position:     sio.deej.config.sliderPosition(dirtyFloat),
 			})
 
 			if sio.deej.Verbose() {
@@ -814,7 +818,7 @@ func (sio *SerialIO) StepVolume(slider int, stepPercent int, up bool) {
 	sio.virtualValues[slider] = next
 	sio.stateLock.Unlock()
 
-	event := SliderMoveEvent{SliderID: slider, PercentValue: next}
+	event := SliderMoveEvent{SliderID: slider, PercentValue: next, Position: next}
 	for _, consumer := range sio.sliderMoveConsumers {
 		consumer <- event
 	}
@@ -837,7 +841,7 @@ func (sio *SerialIO) injectPosition(slider int, position float32) {
 	sio.virtualTouched[slider] = true
 	sio.stateLock.Unlock()
 
-	event := SliderMoveEvent{SliderID: slider, PercentValue: sio.deej.config.sliderVolume(slider, position)}
+	event := SliderMoveEvent{SliderID: slider, PercentValue: sio.deej.config.sliderVolume(slider, position), Position: sio.deej.config.sliderPosition(position)}
 	for _, consumer := range sio.sliderMoveConsumers {
 		consumer <- event
 	}

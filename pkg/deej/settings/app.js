@@ -10,6 +10,7 @@ let classified = {};   // app name (lowercase) -> category, from the server
 let processes = [];
 let ports = [];
 let pickerSlider = -1;
+let pickerCtx = null;   // the picker for something other than a slider: { title, list(), pick?(name), groups }
 let pickerTimer = null;
 let lastValues = [];
 let classifyPending = false;
@@ -142,7 +143,22 @@ function showPage(name) {
 
 // ---------- sliders ----------
 
+function isModeSliderTarget(t) { return t.toLowerCase() === "deej.mode"; }
+
 function setSliderCategory(idx, category) {
+  // the mode selector: only one slider can be it, and it controls no apps
+  draft.config.sliders.forEach((list, i) => {
+    for (let k = list.length - 1; k >= 0; k--) {
+      if (isModeSliderTarget(list[k]) && (i === idx || category === "mode")) list.splice(k, 1);
+    }
+  });
+  if (category === "mode") {
+    draft.config.sliders[idx] = ["deej.mode"];
+    renderSliders();
+    renderModes();
+    changed();
+    return;
+  }
   // a category belongs to one slider, and a slider follows one category
   draft.config.sliders.forEach((list, i) => {
     for (let k = list.length - 1; k >= 0; k--) {
@@ -151,6 +167,7 @@ function setSliderCategory(idx, category) {
     }
   });
   if (category) draft.config.sliders[idx].unshift("deej." + category);
+  renderModes();
   renderSliders();
   renderAutomations();
   changed();
@@ -205,19 +222,21 @@ function renderSliders() {
   const last = draft.config.sliders.length - 1;
 
   draft.config.sliders.forEach((targets, idx) => {
-    const shown = targets.filter((t) => !categoryOfTarget(t));
-    const category = sliderCategory(idx);
+    const isMode = targets.some(isModeSliderTarget);
+    const shown = targets.filter((t) => !categoryOfTarget(t) && !isModeSliderTarget(t));
+    const category = isMode ? "mode" : sliderCategory(idx);
     const chips = shown.length
       ? shown.map((t) => appTile(t, () => { targets.splice(targets.indexOf(t), 1); renderSliders(); changed(); }))
       : [];
     // the last tile adds an app (a "+" tile, so it fits narrow cards)
-    chips.push(el("button", { class: "app-tile add-tile", title: "Add an app", "aria-label": "Add an app", onclick: () => openPicker(idx) }, icon("plus")));
+    if (!isMode) chips.push(el("button", { class: "app-tile add-tile", title: "Add an app", "aria-label": "Add an app", onclick: () => openPicker(idx) }, icon("plus")));
 
     const mode = dropdown({
       label: `What ${sliderName(idx)} controls`, value: category, className: "mode",
       onchange: (v) => setSliderCategory(idx, v),
       options: [
         { value: "", label: "Apps I pick", icon: "tune" },
+        { value: "mode", label: "Mode selector", icon: "modes", hint: "picks the mode" },
         ...Object.entries(CATEGORY_TEXT).map(([id, t]) => {
           const other = categorySlider(id);
           return { value: id, label: t.all, icon: t.icon, hint: other >= 0 && other !== idx ? `now on ${sliderName(other)}` : "" };
@@ -244,11 +263,11 @@ function renderSliders() {
       el("div", { class: "slider-main" },
         el("div", { class: "meter" },
           fader(`level-${idx}`),
-          el("span", { class: "pct", id: `pct-${idx}` }, "–")),
+          el("span", { class: "pct", id: `pct-${idx}`, hidden: isMode }, "–")),
         el("div", { class: "slider-body" },
           !shown.length && !category ? el("span", { class: "empty" }, "Nothing assigned") : null,
-          el("div", { class: "chips" }, chips),
-          category ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
+          isMode ? el("div", { class: "mode-zones", id: `zones-${idx}` }) : el("div", { class: "chips" }, chips),
+          category && !isMode ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
           el("div", { class: "spacer" }),
           suggestion ? el("div", { class: "suggest" },
             el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Add the other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} to this slider too?`),
@@ -265,6 +284,7 @@ function renderSliders() {
   paintMatches();
   classifyTargets();
   paintLevels(lastValues);
+  paintModeActive();
 }
 
 function removeSlider() {
@@ -826,6 +846,7 @@ async function loadOutputs() {
   try { outputs = await api("/api/outputs"); } catch (e) { outputs = { supported: false, current: "", devices: [] }; }
   $("outputCard").hidden = !outputs.supported;
   renderOutputs();
+  renderModes();
 }
 
 function renderOutputs() {
@@ -1068,6 +1089,7 @@ function renderStatus() {
 // ---------- render all ----------
 
 function renderAll() {
+  renderModes();
   renderSliders();
   renderGlobalResponse();
   renderAutomations();
@@ -1083,7 +1105,24 @@ function renderAll() {
 
 // ---------- picker ----------
 
+// the list of targets the picker changes
+function pickerList() { return pickerCtx ? pickerCtx.list() : draft.config.sliders[pickerSlider]; }
+
+// opens the picker for a list that is not a slider (modes.js): ctx = { title, list(), pick?(name), groups }
+function openPickerFor(ctx) {
+  pickerCtx = ctx;
+  pickerSlider = -1;
+  $("pickerTitle").textContent = ctx.title;
+  $("pickerSearch").value = "";
+  showLayer($("picker"));
+  renderPicker();
+  loadProcesses(true);
+  $("pickerSearch").focus();
+  schedulePickerRefresh();
+}
+
 function openPicker(idx) {
+  pickerCtx = null;
   pickerSlider = idx;
   $("pickerTitle").textContent = `Add to ${sliderName(idx)}`;
   $("pickerSearch").value = "";
@@ -1097,8 +1136,10 @@ function openPicker(idx) {
 function closePicker() {
   hideLayer($("picker"));
   pickerSlider = -1;
+  pickerCtx = null;
   clearInterval(pickerTimer);
   renderSliders();
+  renderModes();
   changed();
 }
 
@@ -1115,6 +1156,17 @@ async function loadProcesses(rescan) {
 }
 
 function toggleTarget(name) {
+  if (pickerCtx) {
+    // one app for a limit: pick it and close. otherwise add it to or remove it from the list
+    if (pickerCtx.pick) { pickerCtx.pick(name); closePicker(); return; }
+    const list = pickerCtx.list();
+    const at = list.findIndex((t) => sameTarget(t, name));
+    if (at >= 0) list.splice(at, 1);
+    else list.push(pickerCtx.groups ? name : name.toLowerCase());
+    renderPicker();
+    changed();
+    return;
+  }
   const cat = categoryOfTarget(name);
   if (cat) {
     setSliderCategory(pickerSlider, sliderCategory(pickerSlider) === cat ? "" : cat);
@@ -1138,8 +1190,8 @@ function toggleTarget(name) {
 }
 
 function option(name, label, hint, badge) {
-  const on = draft.config.sliders[pickerSlider].some((t) => sameTarget(t, name));
-  const other = sliderOf(name);
+  const on = pickerList().some((t) => sameTarget(t, name));
+  const other = pickerCtx ? -1 : sliderOf(name);
   const where = !on && other >= 0 ? `on ${sliderName(other)}` : hint;
   return el("button", { class: "opt", "aria-pressed": String(on), onclick: () => toggleTarget(name), title: name },
     el("span", { class: "box" }, on ? icon("check") : ""),
@@ -1161,7 +1213,7 @@ function normalizeExe(name) {
 }
 
 function renderPicker() {
-  if (pickerSlider < 0) return;
+  if (pickerSlider < 0 && !pickerCtx) return;
   const q = $("pickerSearch").value.trim().toLowerCase();
   const match = (s) => !q || s.toLowerCase().includes(q);
   const body = $("pickerBody");
@@ -1173,15 +1225,17 @@ function renderPicker() {
     ...Object.keys(CATEGORY_TEXT).map((id) => "deej." + id),
     ...(state.audioDevices || []).map((d) => d.toLowerCase()),
   ]);
-  const notRunning = draft.config.sliders[pickerSlider].filter((t) => !known.has(t.toLowerCase()) && match(t));
+  // apps only (mode apps and limits), or also groups and special targets (slider changes of a mode)
+  const withGroups = !pickerCtx || pickerCtx.groups;
+  const notRunning = pickerList().filter((t) => !known.has(t.toLowerCase()) && match(t));
   const playing = processes.filter((p) => p.hasAudio && match(p.name));
   const running = processes.filter((p) => !p.hasAudio && match(p.name));
-  const specials = SPECIALS.filter((s) => match(s.label) || match(s.value));
-  const devices = (state.audioDevices || []).filter(match);
-  const cats = Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id));
+  const specials = withGroups ? SPECIALS.filter((s) => match(s.label) || match(s.value)) : [];
+  const devices = withGroups ? (state.audioDevices || []).filter(match) : [];
+  const cats = withGroups ? Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id)) : [];
   const group = (title) => body.append(el("div", { class: "group-title" }, title));
 
-  if (notRunning.length) { group("On this slider"); notRunning.forEach((t) => body.append(option(t, t, "not open"))); }
+  if (notRunning.length) { group(pickerCtx ? "In the list" : "On this slider"); notRunning.forEach((t) => body.append(option(t, t, "not open"))); }
   if (playing.length) { group("Playing audio"); playing.forEach((p) => body.append(option(p.name, p.name, categoryHint(p), "audio"))); }
   if (cats.length) { group("Categories (new apps join automatically)"); cats.forEach(([id, t]) => body.append(option("deej." + id, t.all, ""))); }
   if (specials.length) { group("Special"); specials.forEach((s) => body.append(option(s.value, s.label, s.hint))); }
@@ -1208,6 +1262,8 @@ async function loadState() {
   c.hotkeys.switchOutput = c.hotkeys.switchOutput || "";
   c.audioOutput = c.audioOutput || { devices: [] };
   c.audioOutput.devices = c.audioOutput.devices || [];
+  c.modes = c.modes || [];
+  for (const m of c.modes) { m.apps = m.apps || []; m.limits = m.limits || []; m.sliders = m.sliders || {}; }
   saved = { config: clone(c), autostart: state.autostart };
   draft = clone(saved);
   lastValues = state.serial.values || [];
@@ -1266,13 +1322,15 @@ async function pollLive() {
     const before = JSON.stringify([live.pending, live.approved, live.ignored]);
     const failuresBefore = JSON.stringify(live.hotkeyFailures || []);
     const matchesBefore = JSON.stringify(live.categoryMatches);
+    const modeBefore = JSON.stringify(live.mode || null);
     const wasVirtual = state.serial.connected && state.serial.receiving && !state.serial.virtual;
     live = { ...l, approved: l.approved || {}, ignored: l.ignored || {}, pending: l.pending || [], categoryMatches: l.categoryMatches || {} };
     state.serial = l;
 
     if (JSON.stringify([live.pending, live.approved, live.ignored]) !== before) { renderPending(); renderRemembered(); }
     if (JSON.stringify(live.categoryMatches) !== matchesBefore) paintMatches();
-    if (JSON.stringify(live.hotkeyFailures || []) !== failuresBefore) renderKeyWarnings();
+    if (JSON.stringify(live.mode || null) !== modeBefore) paintModeActive();
+    if (JSON.stringify(live.hotkeyFailures || []) !== failuresBefore) { renderKeyWarnings(); renderModes(); }
     renderStatus();
 
     const values = l.values || [];
@@ -1477,7 +1535,7 @@ function wire() {
     if (top) top.click();
     else {
       const name = normalizeExe(raw);
-      if (!draft.config.sliders[pickerSlider].some((t) => sameTarget(t, name))) toggleTarget(name);
+      if (!pickerList().some((t) => sameTarget(t, name))) toggleTarget(name);
     }
     e.target.value = "";
     renderPicker();
@@ -1486,7 +1544,7 @@ function wire() {
   $("pickerRefresh").onclick = () => loadProcesses(true);
   $("pickerBrowse").onchange = (e) => {
     const file = e.target.files && e.target.files[0];
-    if (file && !draft.config.sliders[pickerSlider].some((t) => sameTarget(t, file.name))) toggleTarget(file.name);
+    if (file && !pickerList().some((t) => sameTarget(t, file.name))) toggleTarget(file.name);
     e.target.value = "";
   };
 

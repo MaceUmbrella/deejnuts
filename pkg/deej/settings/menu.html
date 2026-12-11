@@ -8,6 +8,11 @@
 </head>
 <body class="quick">
 <div class="menu" id="menu" role="menu" aria-label="deej">
+  <div class="menu-modes" id="modeBox" hidden>
+    <div class="menu-label">Mode</div>
+    <div class="mode-chips" id="modeChips" role="group" aria-label="Mode"></div>
+  </div>
+  <div class="menu-sep" id="modeSep" hidden></div>
   <label class="menu-item menu-switch" role="menuitemcheckbox" aria-checked="true" id="powerItem">
     <i data-icon="power"></i><span class="grow" id="powerLabel">Volume control</span>
     <input type="checkbox" class="switch-input" id="power" checked><span class="switch"></span>

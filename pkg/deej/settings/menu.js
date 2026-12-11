@@ -40,6 +40,27 @@ function showOutput(out) {
   if (usable) $("outputLabel").textContent = "Sound output: " + out.current;
 }
 
+// mode chips above the switches. hidden when there are no modes besides Default
+let menuModes = { names: ["Default"], mode: { active: "Default", locked: false } };
+
+function paintModeChips() {
+  const { names, mode } = menuModes;
+  $("modeBox").hidden = $("modeSep").hidden = names.length < 2;
+  renderModeChips($("modeChips"), names, mode, async (name) => {
+    try {
+      await api("/api/modes/activate", { method: "POST", body: JSON.stringify({ name }) });
+      menuModes.mode = { active: name, locked: name !== "Default" };
+      paintModeChips();
+    } catch (err) { toast(err.message, true); }
+  }, async () => {
+    try {
+      await api("/api/modes/unlock", { method: "POST", body: "{}" });
+      menuModes.mode = { active: menuModes.mode.active, locked: false };
+      paintModeChips();
+    } catch (err) { toast(err.message, true); }
+  });
+}
+
 async function loadOutput() {
   try { showOutput(await api("/api/outputs")); } catch (e) { $("outputItem").hidden = true; }
 }
@@ -93,6 +114,8 @@ async function loadOutput() {
     const [state, live] = await Promise.all([api("/api/state"), api("/api/live")]);
     applyAppearance(state.config.appearance);
     syncBackground();
+    menuModes = { names: ["Default", ...(state.config.modes || []).map((m) => m.name)], mode: live.mode || menuModes.mode };
+    paintModeChips();
     $("power").checked = !live.paused;
     $("volumeOverlay").checked = !!state.config.automations.volumeOverlay;
     $("keyboardSliders").checked = !!(state.config.hotkeys && state.config.hotkeys.keyboardSliders);

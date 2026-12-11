@@ -243,7 +243,26 @@ const CATEGORY_TEXT = {
 };
 for (const [id, t] of Object.entries(CATEGORY_TEXT)) SPECIAL_LABELS["deej." + id] = t.all;
 
-const SPECIAL_ICONS = { master: "speaker", mic: "mic", system: "bell", "deej.current": "cursor", "deej.unmapped": "layers" };
+// the mode selector (a slider that picks the mode) is not in SPECIALS, so the picker does not offer it
+SPECIAL_LABELS["deej.mode"] = "Mode selector";
+
+const SPECIAL_ICONS = { master: "speaker", mic: "mic", system: "bell", "deej.current": "cursor", "deej.unmapped": "layers", "deej.mode": "modes" };
+
+// the row of mode chips (quick popup and tray menu). modes: names with Default first.
+// mode: { active, locked }. onPick(name): the user picks a mode. onUnlock(): click on the locked one
+function renderModeChips(box, modes, mode, onPick, onUnlock) {
+  box.hidden = modes.length < 2;
+  if (box.hidden) { box.replaceChildren(); return; }
+  box.replaceChildren(...modes.map((name) => {
+    const active = name.toLowerCase() === String(mode.active || "Default").toLowerCase();
+    const locked = active && mode.locked;
+    return el("button", {
+      type: "button", class: "mode-chip" + (active ? " active" : ""), "aria-pressed": String(active),
+      title: locked ? "Locked. Select to unlock." : active ? "Active mode" : "Switch to " + name,
+      onclick: () => (locked ? onUnlock() : active ? null : onPick(name)),
+    }, locked ? icon("lock") : null, el("span", {}, name));
+  }));
+}
 
 // the icon for a slider target, or "" for a plain app
 function targetIcon(t) {
@@ -361,6 +380,10 @@ const ICONS = {
   trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
   external: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17.5 14v4.5a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18.5V8.5A1.5 1.5 0 0 1 6 7h4.5"/>',
   tune: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  modes: '<path d="M12 3.5l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5M3 16l9 4.5 9-4.5"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  up: '<path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/>',
+  down: '<path d="M12 5v13M6.5 12.5L12 18l5.5-5.5"/>',
 };
 
 function icon(name, cls = "") {

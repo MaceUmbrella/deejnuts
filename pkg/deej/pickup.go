@@ -77,6 +77,9 @@ func percentOf(v float32) int {
 }
 
 func (m *sessionMap) lockTitle(slider int) string {
+	if name := m.deej.modes.nameFor(slider); name != "" {
+		return name
+	}
 	if opt, ok := m.deej.config.SliderOptions[slider]; ok && opt.Name != "" {
 		return opt.Name
 	}
@@ -90,7 +93,7 @@ func (m *sessionMap) gateSlider(slider int, value float32, sessions []Session, s
 
 	louder := false
 	for _, session := range sessions {
-		if value-session.GetVolume() >= rampThreshold {
+		if m.limited(session, value)-session.GetVolume() >= rampThreshold {
 			louder = true
 			break
 		}
@@ -244,7 +247,7 @@ func (m *sessionMap) rampNotice() {
 
 // currentTargetVolume gives the volume of the first session of a slider's targets, as it is now
 func (m *sessionMap) currentTargetVolume(slider int) (float32, bool) {
-	targets, ok := m.deej.config.SliderMapping.get(slider)
+	targets, ok := m.targetsFor(slider)
 	if !ok {
 		return 0, false
 	}

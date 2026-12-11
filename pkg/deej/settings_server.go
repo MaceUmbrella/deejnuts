@@ -114,6 +114,9 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/diagnostics", s.api(s.handleDiagnostics))
 	mux.HandleFunc("/api/outputs", s.api(s.handleOutputs))
 	mux.HandleFunc("/api/outputs/switch", s.api(s.handleOutputSwitch))
+	mux.HandleFunc("/api/modes", s.api(s.handleModes))
+	mux.HandleFunc("/api/modes/activate", s.api(s.handleModeActivate))
+	mux.HandleFunc("/api/modes/unlock", s.api(s.handleModeUnlock))
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	s.registerFlashRoutes(mux)
 
@@ -164,6 +167,9 @@ var apiMethods = map[string][]string{
 	"/api/diagnostics":     {http.MethodGet},
 	"/api/outputs":         {http.MethodGet},
 	"/api/outputs/switch":  {http.MethodPost},
+	"/api/modes":           {http.MethodGet},
+	"/api/modes/activate":  {http.MethodPost},
+	"/api/modes/unlock":    {http.MethodPost},
 	"/api/flash/boards":    {http.MethodGet},
 	"/api/flash/start":     {http.MethodPost},
 	"/api/flash/status":    {http.MethodGet},
@@ -260,6 +266,7 @@ type liveState struct {
 	Paused          bool                `json:"paused"`
 	Testing         bool                `json:"testing"`
 	HotkeyFailures  []string            `json:"hotkeyFailures"`
+	Mode            modeLive            `json:"mode"`
 }
 
 func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
@@ -293,8 +300,10 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 
 func (s *settingsServer) handleLive(r *http.Request) (interface{}, error) {
 	approved, ignored := s.deej.sessions.choices.snapshot()
+	activeMode, modeLocked := s.deej.modes.State()
 
 	return liveState{
+		Mode:            modeLive{Active: activeMode, Locked: modeLocked},
 		SerialStatus:    s.deej.serial.Status(),
 		CategoryMatches: s.deej.sessions.CategoryMatches(),
 		Pending:         s.deej.sessions.PendingApps(),
@@ -615,5 +624,8 @@ func validateEditableConfig(ec *EditableConfig) error {
 	}
 	ec.AudioOutput.Devices = cleanDeviceNames(ec.AudioOutput.Devices)
 	ec.SessionRefreshInterval = clampInt(ec.SessionRefreshInterval, 0, 3600)
+	if err := validateModes(ec); err != nil {
+		return err
+	}
 	return nil
 }

@@ -219,6 +219,8 @@
     noiseReduction: "noise jitter jumpy flicker filter noisy shaking smooth",
     testing: "test debug diagnose monitor virtual",
     healthStats: "health quality errors diagnostics status noise",
+    modesIntro: "mode modes profile profiles scene scenes preset presets focus gaming game movie night call stream limit limits max maximum volume auto switch lock",
+    modesAdd: "mode modes profile scene preset template focus gaming movie night call stream add new create limit max volume",
     outputHotkey: "sound output audio device speakers headphones switch change hotkey shortcut keys",
     copyDiagnostics: "diagnostics copy report bug problem support log debug",
     pauseHotkey: "hotkey shortcut keys keyboard pause resume combo key",
@@ -289,7 +291,7 @@
         });
       };
       for (const row of sec.querySelectorAll(".setting, label.field, .card")) {
-        if (row.closest("#sliders, #pending")) continue;
+        if (row.closest("#sliders, #pending, #modesList")) continue;
         const hiddenAt = row.closest("[hidden]");
         if (hiddenAt && hiddenAt !== sec && !KEEP_HIDDEN.has(row.id)) continue;
         if (row.classList.contains("card")) {

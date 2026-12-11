@@ -94,6 +94,30 @@ function renderModes() {
       }, label))))));
 }
 
+// ---------- mode chips ----------
+
+function paintModeChips() {
+  const box = $("modeChips");
+  const names = ["Default", ...((state && state.config.modes) || []).map((m) => m.name)];
+  const mode = (live && live.mode) || { active: "Default", locked: false };
+  const sig = JSON.stringify([names, mode]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  renderModeChips(box, names, mode, async (name) => {
+    try {
+      await api("/api/modes/activate", { method: "POST", body: JSON.stringify({ name }) });
+      live.mode = { active: name, locked: name !== "Default" };
+      paintModeChips();
+    } catch (e) { toast(e.message, true); }
+  }, async () => {
+    try {
+      await api("/api/modes/unlock", { method: "POST", body: "{}" });
+      live.mode = { active: live.mode.active, locked: false };
+      paintModeChips();
+    } catch (e) { toast(e.message, true); }
+  });
+}
+
 // ---------- new app prompt ----------
 
 let shownPending = new Set();
@@ -213,6 +237,7 @@ async function poll() {
     live = next;
     renderPower();
     renderSliders();
+    paintModeChips();
     if (pendingChanged) renderPending();
   } catch (e) {
     $("status").className = "status bad";
@@ -236,7 +261,7 @@ async function refreshState() {
   if (state.platform !== "windows") $("autostartLabel").textContent = "Start when you log in";
   renderModes();
   renderTheme();
-  if (live) renderSliders();
+  if (live) { renderSliders(); paintModeChips(); }
 }
 
 (async function start() {
@@ -269,6 +294,7 @@ async function refreshState() {
     live = await api("/api/live");
     renderPower();
     renderSliders();
+    paintModeChips();
     renderPending();
     requestAnimationFrame(() => document.documentElement.style.removeProperty("--t3"));
 

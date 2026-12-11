@@ -84,6 +84,20 @@ hotkeys:
 #   devices: ["Speakers (Realtek Audio)", "Headphones (USB Audio)"]
 audio_output:
   devices: []
+
+# modes: named sets of changes on top of your normal setup. A mode can limit the volume of apps
+# (limits: an app, deej.games, deej.music, deej.voice, deej.browsers, system or master, max 0-100),
+# switch on when an app is in focus (apps), set the sound output (output), have a shortcut (hotkey)
+# and change what sliders control (sliders). To use a slider as the mode selector, set its target to deej.mode
+# modes:
+#   - name: Gaming
+#     hotkey: ""
+#     apps: [eldenring.exe]
+#     output: ""
+#     limits: [{target: deej.music, max: 30}, {target: system, max: 20}]
+#     sliders: {2: {targets: [obs64.exe], name: Stream}}
+modes: []
+
 # show pop-up messages from deej nuts in the Windows notification area. crash messages always show
 notifications: true
 
