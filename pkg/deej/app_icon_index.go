@@ -138,7 +138,8 @@ func fuzzyExeMatch(name string, paths map[string]string) string {
 // inFuzzyRoot reports whether a path is in a game library or a per-user programs folder. only
 // there a similar exe name almost always means the same product (elsewhere it can be unrelated)
 func inFuzzyRoot(p string) bool {
-	l := strings.ToLower(filepath.ToSlash(p))
+	// both separators: index paths are Windows paths, also when tests run on other systems
+	l := strings.ToLower(strings.ReplaceAll(filepath.ToSlash(p), `\`, "/"))
 	for _, root := range []string{"/steamapps/common/", "/epic games/", "/xboxgames/", "/gog galaxy/games/", "/gog games/", "/appdata/local/programs/"} {
 		if strings.Contains(l, root) {
 			return true

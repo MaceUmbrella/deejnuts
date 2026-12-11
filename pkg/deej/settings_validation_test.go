@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -82,6 +83,10 @@ func TestValidateEditableConfig(t *testing.T) {
 		{"hotkey ok", mk(func(ec *EditableConfig) { ec.Hotkeys.Pause = "ctrl+alt+p" }), true},
 	}
 	for _, c := range cases {
+		// shortcuts exist only on Windows: elsewhere any pause text is accepted
+		if c.name == "bad hotkey" && runtime.GOOS != "windows" {
+			continue
+		}
 		ec := c.ec
 		if err := validateEditableConfig(&ec); (err == nil) != c.ok {
 			t.Errorf("%s: err %v, want ok=%v", c.name, err, c.ok)
