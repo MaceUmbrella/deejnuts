@@ -167,7 +167,11 @@ func (d *Deej) buildDiagnostics() string {
 	line("Volume popup: %s", yesNo(d.config.Automations.VolumeOverlay))
 	line("Follow device changes: %s", yesNo(d.config.Automations.FollowDeviceChange))
 	line("Pause shortcut: %q, switch output shortcut: %q", d.config.Hotkeys.Pause, d.config.Hotkeys.SwitchOutput)
-	line("Hotkey failures: %s", strings.Join(HotkeyFailures(), ", "))
+	failures := strings.Join(HotkeyFailures(), ", ")
+	if failures == "" {
+		failures = "none"
+	}
+	line("Hotkey failures: %s", failures)
 
 	head("Slider mapping")
 	type row struct {

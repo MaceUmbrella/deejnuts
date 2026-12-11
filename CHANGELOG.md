@@ -9,7 +9,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - A mode can set a maximum volume for apps and app groups. For example, Gaming keeps music at 30% or less, and Focus keeps chat and system sounds low. The limits also work for apps that are not on a slider. When the mode stops, these apps get their old volume back.
 - A mode can put other apps on a slider, change slider names and select a sound output.
 - Ready-made modes to start from: Focus, Gaming, Call, Night, Movie and Stream.
-- Mode slider: set a slider to "Mode selector". Each part of its travel selects one mode.
+- Mode slider: set a slider to "Mode selector". Each part of its travel selects one mode. The top is Default. The quick popup shows the active mode next to this slider.
 - Change the mode from the tray menu, the quick popup or a shortcut per mode.
 - A mode can start when one of its apps is in focus, for example a game. When all its apps close, deej goes back to Default. When you select a mode yourself, it stays locked until you select Default.
 - When a mode makes an app louder, the volume goes up slowly. A lower volume applies at once.

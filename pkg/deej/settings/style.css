@@ -672,6 +672,7 @@ html.quick-page, html.quick-page body { min-height: 0; height: auto; }
 }
 :root[data-layout="vertical"] .q-slider .fader { height: 7rem; flex: none; }
 :root[data-layout="vertical"] .q-slider .pct { width: auto; text-align: center; order: -1; }
+.q-slider .pct.mode-name { width: auto; min-width: 2.6rem; overflow-wrap: anywhere; }
 :root[data-layout="vertical"] .q-slider .name { order: 2; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; max-width: 100%; text-align: center; }
 :root[data-layout="vertical"] .q-slider .name > span:last-child { max-width: 100%; line-height: 1.2; }
 

@@ -2,6 +2,7 @@ package deej
 
 import (
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -140,7 +141,7 @@ func (sio *SerialIO) Health() HealthReport {
 		report.Raw = append(report.Raw, int(v*1023+0.5))
 	}
 	for _, n := range h.noise {
-		report.Noise = append(report.Noise, n*100)
+		report.Noise = append(report.Noise, math.Round(n*10000)/100) // 2 decimals; the average decays to tiny floats
 	}
 
 	// plain-language warnings

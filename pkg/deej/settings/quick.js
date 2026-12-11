@@ -20,9 +20,14 @@ async function quick(key, value) {
   }
 }
 
+function isModeSlider(idx) {
+  return (state.config.sliders[idx] || []).some((t) => t.toLowerCase() === "deej.mode");
+}
+
 function sliderName(idx) {
   const o = (state.config.sliderOptions || {})[String(idx)] || {};
   if (o.name) return o.name;
+  if (isModeSlider(idx)) return "Mode";
   const targets = state.config.sliders[idx] || [];
   return targets.length ? sliderSummary(targets) : `Slider ${idx + 1}`;
 }
@@ -42,13 +47,13 @@ function renderSliders() {
   const box = $("sliders");
 
   // rebuild only when what's shown changes: a rebuild resets the faders and the window height
-  const sig = JSON.stringify([n, Array.from({ length: n }, (_, i) => [sliderName(i), sliderIcon(i)])]);
+  const sig = JSON.stringify([n, Array.from({ length: n }, (_, i) => [sliderName(i), sliderIcon(i), isModeSlider(i)])]);
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
     box.replaceChildren(...Array.from({ length: n }, (_, idx) => el("div", { class: "q-slider" },
       el("span", { class: "name", title: sliderName(idx) }, icon(sliderIcon(idx)), el("span", {}, sliderName(idx))),
       fader(`level-${idx}`),
-      el("span", { class: "pct", id: `pct-${idx}` }, "–"))));
+      el("span", { class: isModeSlider(idx) ? "pct mode-name" : "pct", id: `pct-${idx}` }, "–"))));
   }
 
   const values = (live && live.values) || [];
@@ -56,7 +61,10 @@ function renderSliders() {
     const v = values[idx];
     setFader($(`level-${idx}`), v);
     const pct = $(`pct-${idx}`);
-    if (pct) pct.textContent = v == null ? "–" : Math.round(v * 100) + "%";
+    // the mode selector shows the active mode, not a volume
+    const text = isModeSlider(idx) ? ((live && live.mode && live.mode.active) || "Default")
+      : v == null ? "–" : Math.round(v * 100) + "%";
+    if (pct) pct.textContent = text;
   }
 }
 
