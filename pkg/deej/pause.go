@@ -20,6 +20,7 @@ func (d *Deej) SetTesting(on bool) {
 		d.serial.ReapplyAll()
 		d.modes.EnforceAsync()
 	}
+	d.sendBoardPause()
 }
 
 // SetPaused turns volume control off or back on. turning it back on brings every app to its
@@ -34,6 +35,8 @@ func (d *Deej) SetPaused(paused bool) {
 		d.serial.ReapplyAll()
 		d.modes.EnforceAsync()
 	}
+
+	d.sendBoardPause()
 
 	if d.onPauseChanged != nil {
 		d.onPauseChanged(paused)

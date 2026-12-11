@@ -84,7 +84,13 @@ type SerialIO struct {
 	// last raw lines for the diagnostics report
 	rawLines lineRing
 
-	lastKnownNumSliders        int
+	lastKnownNumSliders int
+
+	// board lights: the commands sent last (see boardlights.go), guarded by lightsLock
+	lightsLock sync.Mutex
+	writeLock  sync.Mutex
+	lightsSent string
+
 	currentSliderPercentValues []float32
 
 	sliderMoveConsumers []chan SliderMoveEvent
@@ -193,6 +199,9 @@ func (sio *SerialIO) Start() error {
 	// re-applied, through the smooth ramp if it's on
 	sio.lastKnownNumSliders = 0
 	sio.configuredPort = sio.deej.config.ConnectionInfo.COMPort
+
+	// tell the board what to do with its lights (after a delay: Uno and Nano reset when opened)
+	go sio.deej.sendBoardLightsAfter(boardLightsConnectDelay)
 
 	// read lines or await a stop
 	go func() {
@@ -534,6 +543,11 @@ func (sio *SerialIO) setupOnConfigReload() {
 				// this needs to happen after a small delay, because the session map will also re-acquire sessions
 				// whenever the config file is reloaded, and we don't want it to receive these move events while the map
 				// is still cleared. this is kind of ugly, but shouldn't cause any issues
+				go func() {
+					defer recoverCrash()
+					sio.deej.syncBoardLights()
+				}()
+
 				go func() {
 					<-time.After(stopDelay)
 					// the re-applied sliders get the same hearing protection as a reconnect

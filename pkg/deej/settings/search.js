@@ -217,6 +217,7 @@
     baudRate: "speed baud serial usb port com",
     autoReconnect: "reconnect port com usb serial connection retry cable",
     noiseReduction: "noise jitter jumpy flicker filter noisy shaking smooth",
+    boardLights: "led light lights blink lamp l tx rx board arduino dark off mode modes",
     testing: "test debug diagnose monitor virtual",
     healthStats: "health quality errors diagnostics status noise",
     modesIntro: "mode modes profile profiles scene scenes preset presets focus gaming game movie night call stream limit limits max maximum volume auto switch lock",

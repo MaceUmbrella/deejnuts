@@ -65,6 +65,9 @@ type CanonicalConfig struct {
 	// show toast notifications (crash messages always show)
 	Notifications bool
 
+	// board lights: normal, off or modes (the L light blinks the mode)
+	BoardLights string
+
 	// reload bookkeeping: hash of the file content loaded last, a trailing debounce timer, and the
 	// time until which a reload is expected to come from our own Save
 	reloadLock    sync.Mutex
@@ -103,6 +106,7 @@ const (
 	configKeySessionRefresh      = "session_refresh_interval"
 	configKeyAutomations         = "automations"
 	configKeyNotifications       = "notifications"
+	configKeyBoardLights         = "board_lights"
 
 	defaultBaudRate = 9600
 )
@@ -346,6 +350,8 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	if v, ok := cc.userConfig.GetStringMapString(configKeyUpdates)["check"]; ok {
 		cc.UpdateCheck = strings.EqualFold(strings.TrimSpace(v), "true")
 	}
+
+	cc.BoardLights = normalizeBoardLights(cc.userConfig.GetString(configKeyBoardLights))
 
 	cc.Notifications = cc.userConfig.GetBool(configKeyNotifications)
 	if tn, ok := cc.notifier.(interface{ SetEnabled(bool) }); ok {

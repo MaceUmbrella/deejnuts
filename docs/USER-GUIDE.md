@@ -259,6 +259,9 @@ It shows how well the board works. It lists statistics, warnings and the state o
 **Q: What is Testing mode?**
 deej nuts reads the board and shows the values, but it does not change the volume. The mode stops when deej nuts starts again. Without a board, move the test sliders on the screen.
 
+**Q: Can I turn off the lights on my board?**
+Yes. Set **Board lights** to **Off**, or to **Show modes**. With **Show modes**, the L light blinks one time for Default, two times for the first mode, and so on. It blinks slowly when deej is paused. First put the new board program on your board (**Program a board**). On Uno and Nano boards, only the L light changes. On Micro and Leonardo boards, the TX and RX lights also stay off.
+
 **Q: Can I put the program on a new board?**
 Yes. The **Program a board** card writes a deej sketch to a board. Select the **Port**, the **Board** and the **Number of sliders**. Then click **Write the program**.
 

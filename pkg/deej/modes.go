@@ -728,6 +728,10 @@ func (mm *modeManager) afterSwitch(name string, locked bool) {
 	mode, isMode := mm.findMode(name)
 	go func() {
 		defer recoverCrash()
+		d.sendBoardBlink(mm.zoneOf(name))
+	}()
+	go func() {
+		defer recoverCrash()
 		if isMode {
 			mm.applyOutput(&mode)
 		} else {

@@ -622,6 +622,10 @@ func validateEditableConfig(ec *EditableConfig) error {
 			return fmt.Errorf("The pause shortcut and the sound output shortcut must be different.")
 		}
 	}
+	if !validBoardLights(ec.BoardLights) {
+		return fmt.Errorf("The board lights setting is not valid. Use normal, off or modes.")
+	}
+	ec.BoardLights = normalizeBoardLights(ec.BoardLights)
 	ec.AudioOutput.Devices = cleanDeviceNames(ec.AudioOutput.Devices)
 	ec.SessionRefreshInterval = clampInt(ec.SessionRefreshInterval, 0, 3600)
 	if err := validateModes(ec); err != nil {

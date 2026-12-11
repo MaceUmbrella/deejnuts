@@ -505,6 +505,15 @@ function renderConnection() {
     onchange: (v) => { c.baudRate = parseInt(v, 10); renderConnection(); changed(); },
   });
   switchRow("autoReconnect", c.autoReconnect);
+  mountDropdown("boardLights", {
+    label: "Board lights", value: c.boardLights || "normal",
+    options: [
+      { value: "normal", label: "Normal" },
+      { value: "off", label: "Off" },
+      { value: "modes", label: "Show modes" },
+    ],
+    onchange: (v) => { c.boardLights = v; renderConnection(); changed(); },
+  });
   for (const b of $("noiseReduction").querySelectorAll("button")) {
     b.setAttribute("aria-checked", String(b.dataset.value === c.noiseReduction));
   }

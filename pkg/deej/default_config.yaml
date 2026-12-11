@@ -98,6 +98,10 @@ audio_output:
 #     sliders: {2: {targets: [obs64.exe], name: Stream}}
 modes: []
 
+# lights on the board (needs the new board program, see Board > Program a board).
+# normal: do nothing. off: the lights stay off. modes: the L light blinks the active mode (Default 1 time, first mode 2 times...)
+# board_lights: normal
+
 # show pop-up messages from deej nuts in the Windows notification area. crash messages always show
 notifications: true
 

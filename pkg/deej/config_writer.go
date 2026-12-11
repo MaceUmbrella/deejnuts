@@ -40,6 +40,8 @@ type EditableConfig struct {
 	UpdateCheck bool        `json:"updateCheck"`
 
 	Notifications bool `json:"notifications"`
+
+	BoardLights string `json:"boardLights"`
 }
 
 // comments written above keys that the original config.yaml doesn't have yet
@@ -52,6 +54,7 @@ var newKeyComments = map[string]string{
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
+	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
 	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut",
 	configKeyModes:          "modes: named sets of changes on top of your normal setup. each mode can limit the volume of apps (limits), switch on when an app is in focus (apps), change the sound output, have a shortcut (hotkey) and change what sliders control (sliders)",
@@ -76,6 +79,7 @@ func defaultEditableConfig() EditableConfig {
 		Modes:          []Mode{},
 		UpdateCheck:    true,
 		Notifications:  true,
+		BoardLights:    boardLightsNormal,
 	}
 }
 
@@ -99,6 +103,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		Modes:                  cleanModes(cc.Modes),
 		UpdateCheck:            cc.UpdateCheck,
 		Notifications:          cc.Notifications,
+		BoardLights:            normalizeBoardLights(cc.BoardLights),
 	}
 
 	for idx, opt := range cc.SliderOptions {
@@ -227,6 +232,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyAudioOutput, audioOutputNode(ec.AudioOutput))
 	setMappingValue(root, configKeyModes, modesNode(ec.Modes))
 	setMappingValue(root, configKeyNotifications, boolNode(ec.Notifications))
+	setMappingValue(root, configKeyBoardLights, strNode(normalizeBoardLights(ec.BoardLights)))
 	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("check"), boolNode(ec.UpdateCheck),
 	}})
