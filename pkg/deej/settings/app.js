@@ -78,13 +78,6 @@ function sliderName(idx) {
   return opts(idx).name || `Slider ${idx + 1}`;
 }
 
-// what the popup will say for this slider
-function popupTitle(idx) {
-  if (opts(idx).name) return opts(idx).name;
-  const targets = draft.config.sliders[idx] || [];
-  return targets.length ? `Slider ${idx + 1} · ${sliderSummary(targets)}` : `Slider ${idx + 1}`;
-}
-
 // how a slider maps a raw position to volume, same as the backend (the same for all sliders)
 function effective() {
   const c = draft.config;

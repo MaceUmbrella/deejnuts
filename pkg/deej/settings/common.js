@@ -376,7 +376,6 @@ function paintRange(input) {
   input.style.setProperty("--p", String(((+input.value - min) / (max - min)) * 100));
 }
 document.addEventListener("input", (e) => { if (e.target.type === "range") paintRange(e.target); });
-function paintRanges(root = document) { for (const i of root.querySelectorAll("input[type=range]")) paintRange(i); }
 
 // replaces <i data-icon="name"></i> placeholders in static markup
 function hydrateIcons(root = document) {
