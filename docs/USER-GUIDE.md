@@ -2,7 +2,7 @@
 
 > **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update. Hearing protection is on by default, but set a low volume before you connect the board.
 
-deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 1.4.5.
+deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 1.5.1.
 
 ## Contents
 
@@ -284,14 +284,35 @@ Switch on **Start deej nuts with Windows**.
 **Q: What is Start in the system tray?**
 When Windows starts deej nuts, no window opens. You only see the tray icon.
 
+**Q: Why does Start with Windows show as off?**
+You can turn off deej nuts in **Task Manager** > **Startup apps**. Then the settings window shows **Start deej nuts with Windows** as off. Switch it on again to start deej nuts with Windows. deej nuts also repairs its start entry by itself when you move or reinstall it.
+
+**Q: What does Show notifications do?**
+It is a switch, and it is on by default. When it is off, deej nuts hides all pop-up messages in the Windows notification area. Crash messages always show.
+
+**Q: What is the Help card?**
+It has three buttons:
+- **User guide**: opens this guide on GitHub in your browser.
+- **Report a problem**: opens a new issue on GitHub. Attach the log files.
+- **Open logs folder**: opens the folder with the log files.
+
+**Q: What happens when I close the settings window?**
+If you have changes that are not saved, deej nuts asks you. Click **Save**, **Do not save** or **Cancel**. The first time you close the settings window, a message tells you that deej nuts is still on in the system tray. This message shows only when notifications are on.
+
 **Q: How do I make a backup?**
 Click **Back up** in the **Backup** card. deej nuts saves your settings as a .zip file in Downloads.
 
 **Q: How do I restore a backup?**
-Click **Select file…** and pick a deej backup .zip or a `config.yaml` file. deej nuts first makes a backup of your current settings.
+Click **Select file…** and pick a deej backup .zip or a `config.yaml` file. deej nuts checks the file first. A file without a valid slider list, port or baud rate is not used, and your settings stay the same. If the file is good, deej nuts makes a backup of your current settings before it uses the file.
+
+**Q: How do I reset all settings?**
+In the **Files** card, click **Reset all settings**. All settings go back to their default values. Your slider apps, slider names, board port and baud rate stay the same. deej nuts makes a backup .zip in your Downloads folder first. A question asks you to confirm. Changes that you did not save are lost.
 
 **Q: How do updates work?**
 Switch on **Look for updates every day** to check each day. Click **Look now** to check at once. Click **Update** when a new version shows.
+
+**Q: What does Skip this version do?**
+When a new version shows, you can click **Skip this version**. deej nuts then shows no message for that version. The page says **You skipped vX**, with an **Install anyway** button. A newer version shows again. Each new version shows its message one time only.
 
 **Q: Where can I read what changed?**
 Open **What is new**. It lists the changes of each version.
@@ -326,8 +347,21 @@ Select a different combination in **Keyboard**. Windows or another program uses 
 **Q: The window is white or blank.**
 The WebView2 runtime is probably missing or broken. Install the Evergreen WebView2 Runtime from Microsoft. Then start deej nuts again.
 
+**Q: deej does not start with Windows.**
+1. Check **Startup** in **General**. Switch on **Start deej nuts with Windows**.
+2. Open **Task Manager** > **Startup apps**. Make sure that deej nuts is on.
+
+**Q: The tray icon is gone.**
+Since version 1.5.0, the icon comes back by itself after Windows Explorer restarts.
+
+**Q: The sliders do not work after the PC wakes up.**
+Since version 1.5.0, deej nuts connects again by itself after sleep. Wait a few seconds.
+
+**Q: Pop-up messages are gone.**
+Check **Show notifications** in **General** > **Notifications**. Switch it on if it is off.
+
 **Q: Where are the logs?**
-In the settings folder, in the `logs` folder. Open `deej-latest-run.log` for the current run. Open `deej-previous-run.log` for the run before.
+In the settings folder, in the `logs` folder. Open `deej-latest-run.log` for the current run. Open `deej-previous-run.log` for the run before. Crash logs are named `deej-crash-*.log`. deej nuts keeps only the 5 newest crash logs.
 
 ## Where files are
 
@@ -338,6 +372,7 @@ Installed copy: `%APPDATA%\deej`. Portable copy: the folder of `deej.exe`. Click
 | `config.yaml` | All your settings. |
 | `logs\deej-latest-run.log` | Log of the current run. |
 | `logs\deej-previous-run.log` | Log of the run before. |
+| `logs\deej-crash-*.log` | Crash logs. Only the 5 newest are kept. |
 | `app_choices.json` | Your saved app choices (approved and ignored apps). |
 | `%LOCALAPPDATA%\deej\settings-webview` | Data of the settings window (WebView2 cache). |
 
@@ -345,6 +380,6 @@ You can edit `config.yaml` by hand, but use the settings window when you can.
 
 ## Getting help
 
-Open an issue on https://github.com/MaceUmbrella/deejnuts. Include the version, your Windows version and `deej-latest-run.log`. Remove any private data from the log first.
+Open an issue on https://github.com/MaceUmbrella/deejnuts. Include the version, your Windows version and `deej-latest-run.log`. Remove any private data from the log first. You can also click **Report a problem** in the **Help** card. It opens a new issue on GitHub.
 
 deej nuts is a fork of deej by omriharel (https://github.com/omriharel/deej). Thanks to the upstream project and its contributors.
