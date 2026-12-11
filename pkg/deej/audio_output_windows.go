@@ -11,6 +11,7 @@ import (
 
 	ole "github.com/go-ole/go-ole"
 	wca "github.com/moutend/go-wca"
+	"golang.org/x/sys/windows"
 )
 
 const outputsSupported = true
@@ -80,7 +81,7 @@ func listOutputsCOM() ([]OutputDevice, string, error) {
 	currentID := ""
 	var def *wca.IMMDevice
 	if err := enum.GetDefaultAudioEndpoint(wca.ERender, wca.EConsole, &def); err == nil && def != nil {
-		_ = def.GetId(&currentID)
+		currentID, _ = deviceID(def)
 		def.Release()
 	}
 
@@ -103,8 +104,8 @@ func listOutputsCOM() ([]OutputDevice, string, error) {
 		}
 		func() {
 			defer dev.Release()
-			var id string
-			if err := dev.GetId(&id); err != nil {
+			id, err := deviceID(dev)
+			if err != nil {
 				return
 			}
 			var store *wca.IPropertyStore
@@ -120,6 +121,22 @@ func listOutputsCOM() ([]OutputDevice, string, error) {
 		}()
 	}
 	return devices, currentID, nil
+}
+
+// deviceID reads the endpoint id of a device. Do not use go-wca IMMDevice.GetId: the pinned
+// version keeps the returned string pointer in a uint32, which cuts 64-bit pointers and crashed
+// deej (access violation) when the tray menu listed the playback devices (1.6.0 test build)
+func deviceID(dev *wca.IMMDevice) (string, error) {
+	var p *uint16
+	hr, _, _ := syscall.SyscallN(dev.VTable().GetId, uintptr(unsafe.Pointer(dev)), uintptr(unsafe.Pointer(&p)))
+	if hr != 0 {
+		return "", ole.NewError(hr)
+	}
+	if p == nil {
+		return "", errors.New("no device id")
+	}
+	defer ole.CoTaskMemFree(uintptr(unsafe.Pointer(p)))
+	return windows.UTF16PtrToString(p), nil
 }
 
 // setDefaultOutput makes the device the default for console, multimedia and communications
