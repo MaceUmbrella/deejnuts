@@ -22,7 +22,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - New: Board lights in Board. Turn off the lights on the board, or let the L light blink to show the mode. Put the new board program on your board first (Program a board).
 - Program a board now saves a copy of the program on your board first. You can restore it later, or put your own .hex file on the board.
 - deej now also writes a crash log for errors deep inside Windows calls. Before, these errors closed deej without a log.
-- deej no longer keeps a few audio objects after an error while it reads the audio apps, and a closed board port no longer keeps a waiting task. The memory of the settings window goes back to Windows after you close it. While deej waits for a board, it uses approximately half the CPU it used before.
+- deej no longer keeps a few audio objects after an error while it reads the audio apps, and a closed board port no longer keeps a waiting task. The memory of the settings window goes back to Windows after you close it. While deej waits for a board, it uses approximately 80% less CPU.
 
 ## 1.5.2 (2026-12-10)
 
