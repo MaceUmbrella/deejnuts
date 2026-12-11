@@ -81,6 +81,9 @@ type SerialIO struct {
 	// reused by handleLine for the numbers of a line (only the serial read goroutine uses it)
 	lineNumbers []int
 
+	// last raw lines for the diagnostics report
+	rawLines lineRing
+
 	lastKnownNumSliders        int
 	currentSliderPercentValues []float32
 
@@ -616,6 +619,7 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 	// this function receives an unsanitized line which is guaranteed to end with LF,
 	// but most lines will end with CRLF. it may also have garbage instead of
 	// deej-formatted values, so we must check for that! just ignore bad ones
+	sio.rawLines.add(strings.TrimRight(line, "\r\n"))
 	numbers, ok := parseLineInts(line, sio.lineNumbers)
 	if !ok {
 		sio.stateLock.Lock()

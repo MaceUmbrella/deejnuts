@@ -739,6 +739,8 @@ function renderKeyboard() {
   const steps = h.sliderKeys !== "levels";
 
   $("pauseHotkey").value = prettyHotkey(h.pause);
+  $("outputHotkey").value = prettyHotkey(h.switchOutput || "");
+  renderOutputs();
   switchRow("keyboardSliders", h.keyboardSliders);
 
   mountDropdown("sliderModifiers", {
@@ -783,10 +785,10 @@ function prettyHotkey(s) {
   return s.split("+").map((p) => p.length === 1 ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)).join(" + ");
 }
 
-function captureHotkey(e) {
+function captureHotkey(e, field = "pause") {
   e.preventDefault();
   if (e.key === "Escape") { e.target.blur(); return; }
-  if (e.key === "Backspace" || e.key === "Delete") { draft.config.hotkeys.pause = ""; renderKeyboard(); changed(); return; }
+  if (e.key === "Backspace" || e.key === "Delete") { draft.config.hotkeys[field] = ""; renderKeyboard(); changed(); return; }
   const mods = [];
   if (e.ctrlKey) mods.push("ctrl");
   if (e.altKey) mods.push("alt");
@@ -798,7 +800,7 @@ function captureHotkey(e) {
   else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(e.code)) key = e.code.toLowerCase();
   else if (e.code === "Pause") key = "pause";
   else if (e.code === "Space") key = "space";
-  if (!key) { $("pauseHotkey").value = prettyHotkey(mods.join("+")) + (mods.length ? " + …" : ""); return; }
+  if (!key) { e.target.value = prettyHotkey(mods.join("+")) + (mods.length ? " + ..." : ""); return; }
   if (!mods.length) { toast("Use one or more of Ctrl, Alt, Shift or Win with the key.", true); return; }
 
   const issue = shortcutIssue(mods, key);
@@ -809,9 +811,63 @@ function captureHotkey(e) {
     toast(`${prettyHotkey(combo)} is a keyboard slider key. Select a different shortcut.`, true);
     return;
   }
-  h.pause = combo;
+  const other = field === "pause" ? h.switchOutput : h.pause;
+  if (other && other === combo) { toast(`${prettyHotkey(combo)} is already another shortcut. Select a different shortcut.`, true); return; }
+  h[field] = combo;
   renderKeyboard();
   changed();
+}
+
+// ---------- sound output ----------
+
+let outputs = { supported: false, current: "", devices: [] };
+
+async function loadOutputs() {
+  try { outputs = await api("/api/outputs"); } catch (e) { outputs = { supported: false, current: "", devices: [] }; }
+  $("outputCard").hidden = !outputs.supported;
+  renderOutputs();
+}
+
+function renderOutputs() {
+  if (!outputs.supported || !draft) return;
+  const chosen = draft.config.audioOutput.devices;
+  const names = outputs.devices.map((d) => d.name);
+  // a saved device that is not active now stays in the list, so Save does not drop it
+  const all = [...names, ...chosen.filter((n) => !names.some((x) => x.toLowerCase() === n.toLowerCase()))];
+  $("outputList").replaceChildren(...all.map((name) => {
+    const box = el("input", { type: "checkbox" });
+    box.checked = chosen.some((n) => n.toLowerCase() === name.toLowerCase());
+    box.onchange = () => {
+      const list = draft.config.audioOutput.devices.filter((n) => n.toLowerCase() !== name.toLowerCase());
+      if (box.checked) list.push(name);
+      draft.config.audioOutput.devices = list;
+      changed();
+    };
+    const note = names.includes(name) ? "" : " (not active now)";
+    return el("label", { class: "check" }, box, el("span", {}, name + note + (name === outputs.current ? " (in use)" : "")));
+  }));
+}
+
+// ---------- diagnostics ----------
+
+async function copyDiagnostics() {
+  try {
+    const { text } = await api("/api/diagnostics");
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const area = el("textarea", { style: "position:fixed;left:-9999px;top:0" });
+      area.value = text;
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      if (!ok) throw new Error("The browser did not allow the copy.");
+    }
+    toast("Diagnostics copied. Paste them in your bug report.");
+  } catch (e) {
+    toast(e.message, true);
+  }
 }
 
 // ---------- appearance ----------
@@ -1149,6 +1205,9 @@ async function loadState() {
   c.sliderOptions = c.sliderOptions || {};
   c.appearance = { ...DEFAULT_APPEARANCE, ...(c.appearance || {}) };
   c.hotkeys = c.hotkeys || { pause: "", keyboardSliders: false };
+  c.hotkeys.switchOutput = c.hotkeys.switchOutput || "";
+  c.audioOutput = c.audioOutput || { devices: [] };
+  c.audioOutput.devices = c.audioOutput.devices || [];
   saved = { config: clone(c), autostart: state.autostart };
   draft = clone(saved);
   lastValues = state.serial.values || [];
@@ -1158,6 +1217,7 @@ async function loadState() {
   $("configDir").textContent = state.configDir || "";
   $("backupWhere").textContent = `Saves your settings as a .zip file in ${state.downloads || "Downloads"}.`;
   $("uninstallRow").hidden = !state.installed;
+  loadOutputs();
   if (state.platform !== "windows") {
     $("autostartLabel").textContent = "Start deej nuts when you log in";
     $("followDeviceRow").hidden = true;
@@ -1350,6 +1410,11 @@ function wire() {
     if (await quick("paused", next)) { live.paused = next; renderStatus(); }
   };
 
+  $("outputHotkey").onkeydown = (e) => captureHotkey(e, "switchOutput");
+  $("outputHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
+  $("outputHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
+  $("clearOutputHotkey").onclick = () => { draft.config.hotkeys.switchOutput = ""; renderKeyboard(); changed(); };
+  $("copyDiagnostics").onclick = copyDiagnostics;
   $("pauseHotkey").onkeydown = captureHotkey;
   $("pauseHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys…"; };
   $("pauseHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };

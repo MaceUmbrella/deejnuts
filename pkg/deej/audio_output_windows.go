@@ -1,0 +1,156 @@
+package deej
+
+import (
+	"errors"
+	"fmt"
+	"runtime"
+	"sync"
+	"syscall"
+	"time"
+	"unsafe"
+
+	ole "github.com/go-ole/go-ole"
+	wca "github.com/moutend/go-wca"
+)
+
+const outputsSupported = true
+
+// IPolicyConfig is undocumented. SetDefaultEndpoint is vtable slot 13 (0-2 IUnknown, then
+// GetMixFormat, GetDeviceFormat, ResetDeviceFormat, SetDeviceFormat, GetProcessingPeriod,
+// SetProcessingPeriod, GetShareMode, SetShareMode, GetPropertyValue, SetPropertyValue,
+// SetDefaultEndpoint = 13, SetEndpointVisibility = 14). Same layout as EarTrumpet and SoundSwitch use.
+var (
+	clsidPolicyConfigClient = ole.NewGUID("{870af99c-171d-4f9e-af0d-e63df40c2bc9}")
+	iidPolicyConfig         = ole.NewGUID("{f8679f50-850a-41cf-9c72-430f290290c8}")
+)
+
+const policyConfigSetDefaultEndpoint = 13
+
+// output calls run on one locked OS thread with COM initialized
+var (
+	outputOnce sync.Once
+	outputJobs chan func()
+)
+
+func onOutputThread(fn func()) error {
+	outputOnce.Do(func() {
+		outputJobs = make(chan func())
+		go func() {
+			defer recoverCrash()
+			runtime.LockOSThread()
+			// S_FALSE and RPC_E_CHANGED_MODE are fine here, as in the session finder
+			if err := ole.CoInitializeEx(0, ole.COINIT_MULTITHREADED); err == nil {
+				defer ole.CoUninitialize()
+			}
+			for job := range outputJobs {
+				job()
+			}
+		}()
+	})
+
+	done := make(chan struct{})
+	outputJobs <- func() {
+		defer close(done)
+		fn()
+	}
+	select {
+	case <-done:
+		return nil
+	case <-time.After(15 * time.Second):
+		return errors.New("Windows did not answer in time.")
+	}
+}
+
+// listOutputs returns the active playback devices and the id of the default (console) one
+func listOutputs() (devices []OutputDevice, currentID string, err error) {
+	devices = []OutputDevice{}
+	if runErr := onOutputThread(func() { devices, currentID, err = listOutputsCOM() }); runErr != nil {
+		return nil, "", runErr
+	}
+	return devices, currentID, err
+}
+
+func listOutputsCOM() ([]OutputDevice, string, error) {
+	var enum *wca.IMMDeviceEnumerator
+	if err := wca.CoCreateInstance(wca.CLSID_MMDeviceEnumerator, 0, wca.CLSCTX_ALL, wca.IID_IMMDeviceEnumerator, &enum); err != nil {
+		return nil, "", fmt.Errorf("create device enumerator: %w", err)
+	}
+	defer enum.Release()
+
+	currentID := ""
+	var def *wca.IMMDevice
+	if err := enum.GetDefaultAudioEndpoint(wca.ERender, wca.EConsole, &def); err == nil && def != nil {
+		_ = def.GetId(&currentID)
+		def.Release()
+	}
+
+	var coll *wca.IMMDeviceCollection
+	if err := enum.EnumAudioEndpoints(wca.ERender, wca.DEVICE_STATE_ACTIVE, &coll); err != nil {
+		return nil, "", fmt.Errorf("list playback devices: %w", err)
+	}
+	defer coll.Release()
+
+	var count uint32
+	if err := coll.GetCount(&count); err != nil {
+		return nil, "", fmt.Errorf("count playback devices: %w", err)
+	}
+
+	devices := []OutputDevice{}
+	for i := uint32(0); i < count; i++ {
+		var dev *wca.IMMDevice
+		if err := coll.Item(i, &dev); err != nil {
+			continue
+		}
+		func() {
+			defer dev.Release()
+			var id string
+			if err := dev.GetId(&id); err != nil {
+				return
+			}
+			var store *wca.IPropertyStore
+			if err := dev.OpenPropertyStore(wca.STGM_READ, &store); err != nil {
+				return
+			}
+			defer store.Release()
+			value := &wca.PROPVARIANT{}
+			if err := store.GetValue(&wca.PKEY_Device_FriendlyName, value); err != nil {
+				return
+			}
+			devices = append(devices, OutputDevice{ID: id, Name: value.String()})
+		}()
+	}
+	return devices, currentID, nil
+}
+
+// setDefaultOutput makes the device the default for console, multimedia and communications
+func setDefaultOutput(id string) (err error) {
+	if runErr := onOutputThread(func() { err = setDefaultOutputCOM(id) }); runErr != nil {
+		return runErr
+	}
+	return err
+}
+
+func setDefaultOutputCOM(id string) error {
+	unk, err := ole.CreateInstance(clsidPolicyConfigClient, iidPolicyConfig)
+	if err != nil {
+		return fmt.Errorf("create IPolicyConfig: %w", err)
+	}
+	defer unk.Release()
+
+	idPtr, err := syscall.UTF16PtrFromString(id)
+	if err != nil {
+		return err
+	}
+
+	// the first word of a COM object points to its vtable
+	vtable := *(**[16]uintptr)(unsafe.Pointer(unk))
+	fn := vtable[policyConfigSetDefaultEndpoint]
+	for role := uintptr(0); role < 3; role++ { // eConsole, eMultimedia, eCommunications
+		hr, _, _ := syscall.SyscallN(fn, uintptr(unsafe.Pointer(unk)), uintptr(unsafe.Pointer(idPtr)), role)
+		if hr != 0 {
+			return fmt.Errorf("SetDefaultEndpoint role %d: HRESULT 0x%08x", role, uint32(hr))
+		}
+	}
+	runtime.KeepAlive(idPtr)
+	return nil
+}

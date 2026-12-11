@@ -33,6 +33,16 @@ function fitWindow() {
 window.deejClosing = () => motion($("menu"), {}, { opacity: 0, transform: "translateY(4px)" }, { duration: 110, key: "fade", clear: false });
 window.deejOpened = () => motion($("menu"), {}, { opacity: 1, transform: "none" }, { duration: 140, key: "fade" });
 
+// the sound output row shows the current device; it is hidden when switching is not possible
+function showOutput(out) {
+  const usable = out && out.supported && out.devices.length > 1;
+  $("outputItem").hidden = !usable;
+  if (usable) $("outputLabel").textContent = "Sound output: " + out.current;
+}
+
+async function loadOutput() {
+  try { showOutput(await api("/api/outputs")); } catch (e) { $("outputItem").hidden = true; }
+}
 (async function start() {
   hydrateIcons();
   syncBackground();
@@ -60,6 +70,13 @@ window.deejOpened = () => motion($("menu"), {}, { opacity: 1, transform: "none" 
     };
   }
 
+  $("outputItem").onclick = async () => {
+    try {
+      const out = await api("/api/outputs/switch", { method: "POST", body: "{}" });
+      showOutput(out);
+    } catch (err) { toast(err.message, true); }
+  };
+
   // keyboard: arrows move between items, Escape closes
   document.addEventListener("keydown", (e) => {
     const items = [...document.querySelectorAll(".menu-item:not([hidden])")];
@@ -85,6 +102,7 @@ window.deejOpened = () => motion($("menu"), {}, { opacity: 1, transform: "none" 
     const waiting = (live.pending || []).length;
     $("reviewCount").hidden = !waiting;
     $("reviewCount").textContent = waiting ? String(waiting) : "";
+    await loadOutput();
     $("version").textContent = state.versionTag || "";
   } catch (e) { /* the menu still works without the state */ }
 

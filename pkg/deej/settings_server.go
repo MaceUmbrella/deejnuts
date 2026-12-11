@@ -111,6 +111,9 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/ui-state", s.api(s.handleUIState))
 	mux.HandleFunc("/api/app-icon", s.handleAppIcon)
 	mux.HandleFunc("/api/menu", s.api(s.handleMenu))
+	mux.HandleFunc("/api/diagnostics", s.api(s.handleDiagnostics))
+	mux.HandleFunc("/api/outputs", s.api(s.handleOutputs))
+	mux.HandleFunc("/api/outputs/switch", s.api(s.handleOutputSwitch))
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	s.registerFlashRoutes(mux)
 
@@ -158,6 +161,9 @@ var apiMethods = map[string][]string{
 	"/api/reset":           {http.MethodPost},
 	"/api/ui-state":        {http.MethodGet, http.MethodPost},
 	"/api/menu":            {http.MethodPost},
+	"/api/diagnostics":     {http.MethodGet},
+	"/api/outputs":         {http.MethodGet},
+	"/api/outputs/switch":  {http.MethodPost},
 	"/api/flash/boards":    {http.MethodGet},
 	"/api/flash/start":     {http.MethodPost},
 	"/api/flash/status":    {http.MethodGet},
@@ -599,6 +605,15 @@ func validateEditableConfig(ec *EditableConfig) error {
 			return fmt.Errorf("The pause hotkey is not valid. Use modifier keys and one key, for example ctrl+shift+p.")
 		}
 	}
+	if sw := strings.TrimSpace(ec.Hotkeys.SwitchOutput); sw != "" {
+		if !validHotkey(sw) {
+			return fmt.Errorf("The shortcut for the sound output is not valid. Use modifier keys and one key, for example ctrl+shift+o.")
+		}
+		if sw == strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause)) {
+			return fmt.Errorf("The pause shortcut and the sound output shortcut must be different.")
+		}
+	}
+	ec.AudioOutput.Devices = cleanDeviceNames(ec.AudioOutput.Devices)
 	ec.SessionRefreshInterval = clampInt(ec.SessionRefreshInterval, 0, 3600)
 	return nil
 }

@@ -34,8 +34,9 @@ type EditableConfig struct {
 	SliderDeadzone int                     `json:"sliderDeadzone"`
 	SliderOptions  map[string]SliderOption `json:"sliderOptions"` // keyed by slider index
 
-	Hotkeys     Hotkeys `json:"hotkeys"`
-	UpdateCheck bool    `json:"updateCheck"`
+	Hotkeys     Hotkeys     `json:"hotkeys"`
+	AudioOutput AudioOutput `json:"audioOutput"`
+	UpdateCheck bool        `json:"updateCheck"`
 
 	Notifications bool `json:"notifications"`
 }
@@ -51,6 +52,7 @@ var newKeyComments = map[string]string{
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
+	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut",
 	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly. splash_delay: seconds to wait before it shows (0-10)",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
 }
@@ -68,6 +70,7 @@ func defaultEditableConfig() EditableConfig {
 		Appearance:     defaultAppearance(),
 		SliderCurve:    curveLinear,
 		Hotkeys:        defaultHotkeys(),
+		AudioOutput:    AudioOutput{Devices: []string{}},
 		UpdateCheck:    true,
 		Notifications:  true,
 	}
@@ -89,6 +92,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		SliderDeadzone:         cc.SliderDeadzone,
 		SliderOptions:          map[string]SliderOption{},
 		Hotkeys:                cc.Hotkeys,
+		AudioOutput:            AudioOutput{Devices: append([]string{}, cc.AudioOutput.Devices...)},
 		UpdateCheck:            cc.UpdateCheck,
 		Notifications:          cc.Notifications,
 	}
@@ -210,11 +214,13 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeySliderOptions, sliderOptionsNode(ec.SliderOptions))
 	setMappingValue(root, configKeyHotkeys, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("pause"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause))),
+		strNode("switch_output"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.SwitchOutput))),
 		strNode("keyboard_sliders"), boolNode(ec.Hotkeys.KeyboardSliders),
 		strNode("slider_modifiers"), strNode(ec.Hotkeys.normalized().SliderModifiers),
 		strNode("slider_keys"), strNode(ec.Hotkeys.normalized().SliderKeys),
 		strNode("slider_step"), intNode(ec.Hotkeys.normalized().SliderStep),
 	}})
+	setMappingValue(root, configKeyAudioOutput, audioOutputNode(ec.AudioOutput))
 	setMappingValue(root, configKeyNotifications, boolNode(ec.Notifications))
 	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("check"), boolNode(ec.UpdateCheck),
@@ -430,4 +436,16 @@ func floatNode(v float64) *yaml.Node {
 		text += ".0"
 	}
 	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!float", Value: text}
+}
+
+// audioOutputNode writes the audio_output section
+func audioOutputNode(a AudioOutput) *yaml.Node {
+	seq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, name := range cleanDeviceNames(a.Devices) {
+		seq.Content = append(seq.Content, strNode(name))
+	}
+	if len(seq.Content) == 0 {
+		seq.Style = yaml.FlowStyle
+	}
+	return &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{strNode("devices"), seq}}
 }

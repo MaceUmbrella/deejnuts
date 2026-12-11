@@ -72,11 +72,18 @@ slider_options: {}
 # slider_step percent, 2/w slider 2, and so on. slider_keys: levels sets 100/75/50/25% instead
 hotkeys:
   pause: ctrl+shift+alt+p
+  switch_output: ""
   keyboard_sliders: false
   slider_modifiers: alt+shift
   slider_keys: steps
   slider_step: 5
 
+# sound output switching (Windows). devices: names of the playback devices to switch between
+# (empty = all). Set hotkeys.switch_output, for example ctrl+shift+alt+o, for a shortcut
+# audio_output:
+#   devices: ["Speakers (Realtek Audio)", "Headphones (USB Audio)"]
+audio_output:
+  devices: []
 # show pop-up messages from deej nuts in the Windows notification area. crash messages always show
 notifications: true
 

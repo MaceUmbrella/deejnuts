@@ -219,6 +219,8 @@
     noiseReduction: "noise jitter jumpy flicker filter noisy shaking smooth",
     testing: "test debug diagnose monitor virtual",
     healthStats: "health quality errors diagnostics status noise",
+    outputHotkey: "sound output audio device speakers headphones switch change hotkey shortcut keys",
+    copyDiagnostics: "diagnostics copy report bug problem support log debug",
     pauseHotkey: "hotkey shortcut keys keyboard pause resume combo key",
     keyboardSliders: "hotkey shortcut keys laptop keyboard no board",
     sliderModifiers: "hotkey shortcut keys ctrl alt shift windows modifier laptop",

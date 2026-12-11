@@ -92,6 +92,7 @@ deej nuts lives in the system tray. The icon is grey when no board is connected.
 - **Volume popup** shows or hides the on-screen volume box.
 - **Keyboard sliders** switches the keyboard sliders on or off.
 - **Testing mode** reads the board but does not change the volume.
+- **Sound output** shows the current playback device. Click it to select the next one. It shows only when Windows has two or more playback devices.
 - **Settings** opens the settings window.
 - **Find my board** looks for your board on all ports.
 - **Quit** closes deej nuts.
@@ -240,6 +241,11 @@ Yes. The **Program a board** card writes a deej sketch to a board. Select the **
 **Q: How do I change the pause shortcut?**
 Click the box in **Pause or resume deej nuts**. Push the keys that you want. Click **Clear** to switch the shortcut off. These shortcuts work in all of Windows, also when the settings window is closed.
 
+**Q: How do I switch the sound output with a shortcut?**
+Click the box in **Switch sound output**. Push the keys that you want. Each push selects the next playback device in Windows, for example from speakers to headphones. A message shows the new device. The tray menu has the same function: click **Sound output** there. This feature works on Windows only.
+
+**Q: How do I select the devices to switch between?**
+In the **Sound output** card, select the devices in **Devices to switch between**. If you select no device, deej nuts uses all active playback devices.
 **Q: What are keyboard sliders?**
 They are sliders that you move with the keyboard. Use them on a laptop or to try deej nuts without a board. Switch them on with **Use keyboard sliders**.
 
@@ -291,10 +297,11 @@ You can turn off deej nuts in **Task Manager** > **Startup apps**. Then the sett
 It is a switch, and it is on by default. When it is off, deej nuts hides all pop-up messages in the Windows notification area. Crash messages always show.
 
 **Q: What is the Help card?**
-It has three buttons:
+It has four buttons:
 - **User guide**: opens this guide on GitHub in your browser.
 - **Report a problem**: opens a new issue on GitHub. Attach the log files.
 - **Open logs folder**: opens the folder with the log files.
+- **Copy diagnostics**: copies a report about your setup (version, board, ports, audio, settings and the last log lines). deej nuts removes your user name and home folder from it. Paste the report in your problem report.
 
 **Q: What happens when I close the settings window?**
 If you have changes that are not saved, deej nuts asks you. Click **Save**, **Do not save** or **Cancel**. The first time you close the settings window, a message tells you that deej nuts is still on in the system tray. This message shows only when notifications are on.

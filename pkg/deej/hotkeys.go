@@ -32,6 +32,7 @@ const configKeyHotkeys = "hotkeys"
 // Hotkeys holds the keyboard shortcut settings
 type Hotkeys struct {
 	Pause           string `json:"pause"`           // e.g. "ctrl+shift+alt+p", empty = off
+	SwitchOutput    string `json:"switchOutput"`    // shortcut that switches the sound output, empty = off
 	KeyboardSliders bool   `json:"keyboardSliders"` // modifiers + 1/Q/A/Z (slider 1), 2/W/S/X (slider 2)...
 
 	// SliderModifiers are held with the keyboard slider keys, e.g. "ctrl+shift"
@@ -65,6 +66,9 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 	if v, ok := raw["pause"]; ok {
 		h.Pause = strings.ToLower(strings.TrimSpace(v))
 	}
+	if v, ok := raw["switch_output"]; ok {
+		h.SwitchOutput = strings.ToLower(strings.TrimSpace(v))
+	}
 	if v, ok := raw["keyboard_sliders"]; ok {
 		h.KeyboardSliders = strings.EqualFold(strings.TrimSpace(v), "true")
 	}
@@ -83,7 +87,7 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 
 func (h Hotkeys) normalized() Hotkeys {
 	return hotkeysFromMap(map[string]string{
-		"pause": h.Pause, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
+		"pause": h.Pause, "switch_output": h.SwitchOutput, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
 		"slider_modifiers": h.SliderModifiers, "slider_keys": h.SliderKeys, "slider_step": strconv.Itoa(h.SliderStep),
 	})
 }

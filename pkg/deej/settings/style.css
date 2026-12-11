@@ -925,3 +925,9 @@ html.nav-collapsed .search.open input#searchInput { padding-left: 0.75rem; }
 .modal.confirm { width: min(26rem, 100%); }
 .modal.confirm .modal-body p { margin: 0.6rem 0; overflow-wrap: break-word; }
 .confirm-foot { justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; }
+
+/* sound output list: long device names wrap, no horizontal scroll */
+.output-list { display: grid; gap: 0.25rem; padding: 0 0 0.25rem; }
+.output-list .check { white-space: normal; align-items: flex-start; padding: 0.3rem 0; overflow-wrap: anywhere; }
+.menu-item.wrap { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+.menu-item.wrap .grow { overflow-wrap: anywhere; }

@@ -53,6 +53,9 @@ type CanonicalConfig struct {
 	// global keyboard shortcuts
 	Hotkeys Hotkeys
 
+	// sound output switching
+	AudioOutput AudioOutput
+
 	// check GitHub for new versions daily
 	UpdateCheck bool
 
@@ -332,6 +335,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.SliderDeadzone = clampInt(cc.userConfig.GetInt(configKeySliderDeadzone), 0, 25)
 	cc.SliderOptions = parseSliderOptions(cc.userConfig.GetStringMap(configKeySliderOptions))
 	cc.Hotkeys = hotkeysFromMap(cc.userConfig.GetStringMapString(configKeyHotkeys))
+	cc.AudioOutput = AudioOutput{Devices: cleanDeviceNames(cc.userConfig.GetStringSlice(configKeyAudioOutput + ".devices"))}
 
 	cc.UpdateCheck = true
 	if v, ok := cc.userConfig.GetStringMapString(configKeyUpdates)["check"]; ok {

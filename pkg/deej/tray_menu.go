@@ -36,6 +36,13 @@ func (s *settingsServer) handleMenu(r *http.Request) (interface{}, error) {
 		later(d.OpenSettings)
 	case "find-board":
 		go d.findBoard()
+	case "switch-output":
+		go func() {
+			defer recoverCrash()
+			if err := d.SwitchOutput(); err != nil {
+				d.logger.Warnw("Sound output switch failed", "error", err)
+			}
+		}()
 	case "quit":
 		later(d.signalStop)
 	default:

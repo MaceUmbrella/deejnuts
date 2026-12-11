@@ -23,6 +23,7 @@ const (
 
 	hotkeyReloadMsg = win.WM_APP + 2
 	hotkeyPauseID   = 1
+	hotkeyOutputID  = 2
 	hotkeySliderID  = 100 // + slider*4 + level
 )
 
@@ -136,6 +137,16 @@ func (d *Deej) startHotkeys() {
 				}
 			}
 
+			if hk.SwitchOutput != "" && outputsSupported {
+				if mods, vk, ok := parseHotkey(hk.SwitchOutput); ok {
+					if r, _, _ := procRegisterHotKey.Call(0, hotkeyOutputID, uintptr(mods|modNoRepeat), uintptr(vk)); r != 0 {
+						registered = append(registered, hotkeyOutputID)
+					} else {
+						failed = append(failed, hk.SwitchOutput)
+						d.logger.Warnw("Couldn't register sound output shortcut, another app may use it", "shortcut", hk.SwitchOutput)
+					}
+				}
+			}
 			if hk.KeyboardSliders {
 				mods, _, _ := parseHotkey(hk.SliderModifiers + "+a")
 				if mods == 0 {
@@ -180,6 +191,13 @@ func (d *Deej) startHotkeys() {
 					go func() {
 						defer d.recoverFromPanic()
 						d.togglePauseFromHotkey()
+					}()
+				case id == hotkeyOutputID:
+					go func() {
+						defer d.recoverFromPanic()
+						if err := d.SwitchOutput(); err != nil {
+							d.logger.Warnw("Sound output shortcut failed", "error", err)
+						}
 					}()
 				case id >= hotkeySliderID:
 					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4

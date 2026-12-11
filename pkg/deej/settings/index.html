@@ -198,6 +198,21 @@
           </div>
           <div class="key-warnings" id="pauseWarnings"></div>
         </div>
+        <div class="card" id="outputCard" hidden>
+          <h3>Sound output</h3>
+          <div class="setting">
+            <div class="text"><strong>Switch sound output</strong><span class="muted small block">Click the box, then push the keys. Each push selects the next sound output.</span></div>
+            <div class="row" style="flex-wrap:nowrap">
+              <input type="text" id="outputHotkey" class="hotkey" readonly placeholder="Off">
+              <button class="btn small ghost" id="clearOutputHotkey">Clear</button>
+            </div>
+          </div>
+          <div class="key-warnings" id="outputWarnings"></div>
+          <div class="setting">
+            <div class="text"><strong>Devices to switch between</strong><span class="muted small block">Select no device to use all of them. The tray menu also switches the sound output.</span></div>
+          </div>
+          <div class="output-list" id="outputList"></div>
+        </div>
         <div class="card">
           <h3>Keyboard sliders</h3>
           <label class="setting"><div class="text"><strong>Use keyboard sliders</strong><span class="muted small block">For laptops, or to try deej nuts without a board. Hold the modifier keys and push a key in the column of a slider.</span></div>
@@ -325,6 +340,10 @@
           <div class="setting">
             <div class="text"><strong>Logs folder</strong><span class="muted small block">Send the log files with your problem report.</span></div>
             <button class="btn small" id="openLogs"><i data-icon="folder"></i>Open logs folder</button>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Diagnostics</strong><span class="muted small block">Copies a report about your setup. Private data is removed. Paste it in your problem report.</span></div>
+            <button class="btn small" id="copyDiagnostics"><i data-icon="copy"></i>Copy diagnostics</button>
           </div>
         </div>
 
