@@ -947,13 +947,23 @@ func (mm *modeManager) isModeSlider(slider int) bool {
 // settle window after a connect or reload only set where the slider is, so a reconnect never
 // changes the mode. Moving into another zone is a manual pick. The top of the slider (1.0) is
 // Default and the modes follow downwards in list order, so the zone is taken from 1-pos
+// modeSliderEdge: most slider pots reach their end value before the knob reaches the end of its
+// travel, so the top and bottom zones felt longer than the others. the zones are measured as if
+// the travel went this far past each end of the readings, which makes the end zones shorter
+const modeSliderEdge = 0.10
+
+// modeSliderPos turns a slider reading (1 = top) into the position used for the zones (0 = top)
+func modeSliderPos(pos float32) float32 {
+	return float32(modeSliderEdge + float64(1-pos)*(1-2*modeSliderEdge))
+}
+
 func (mm *modeManager) HandleSliderPosition(pos float32, settling bool) {
 	modes := mm.configModes()
 	zones := len(modes) + 1
 
 	mm.lock.Lock()
 	if settling || mm.sliderZone < 0 || mm.sliderZone >= zones {
-		z := zoneFromPosition(1-pos, zones, -1)
+		z := zoneFromPosition(modeSliderPos(pos), zones, -1)
 		mm.sliderZone = z
 		// after a connect (not a reload) the slider decides the mode
 		apply := settling && mm.applyOnConnect
@@ -966,7 +976,7 @@ func (mm *modeManager) HandleSliderPosition(pos float32, settling bool) {
 		}
 		return
 	}
-	z := zoneFromPosition(1-pos, zones, mm.sliderZone)
+	z := zoneFromPosition(modeSliderPos(pos), zones, mm.sliderZone)
 	if z == mm.sliderZone {
 		mm.lock.Unlock()
 		return

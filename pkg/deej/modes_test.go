@@ -453,3 +453,18 @@ func TestStepVolumeStepsModes(t *testing.T) {
 		t.Fatalf("up: got %s, want Default", a)
 	}
 }
+
+func TestModeSliderEndZonesShorter(t *testing.T) {
+	// 4 zones: the ends cover 18.75% of the readings each, the middle zones 31.25%
+	cases := []struct {
+		reading float32
+		want    int
+	}{
+		{1, 0}, {0.82, 0}, {0.80, 1}, {0.51, 1}, {0.49, 2}, {0.20, 2}, {0.18, 3}, {0, 3},
+	}
+	for _, c := range cases {
+		if got := zoneFromPosition(modeSliderPos(c.reading), 4, -1); got != c.want {
+			t.Errorf("reading %.2f: zone %d, want %d", c.reading, got, c.want)
+		}
+	}
+}
