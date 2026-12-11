@@ -188,7 +188,7 @@ In a mode, add the apps that must switch it on. When one of these apps is in foc
 When you pick a mode yourself (chip, shortcut or mode slider), the mode is locked. A lock icon shows on its chip. Auto-switch does not change a locked mode. To unlock, click the locked chip, or select **Default**. Selecting **Default** also turns auto-switch on again.
 
 **Q: What is the mode slider?**
-Select **Mode selector** in the "What it controls" list of a slider. This slider does not change a volume. It picks the mode. The travel of the slider has one zone for each mode: **Default** first, then your modes in the order of the list. You can change the order with the arrow buttons. Move the slider to a new zone to switch to that mode. When the board connects again, the slider does not change the mode. Only one slider can be the mode selector.
+Select **Mode selector** in the "What it controls" list of a slider. This slider does not change a volume. It picks the mode. The travel of the slider has one zone for each mode: **Default** is at the top of the slider (the high end), then your modes follow downwards in the order of the list. You can change the order with the arrow buttons. Move the slider to a new zone to switch to that mode. When the board connects again, the slider does not change the mode. Only one slider can be the mode selector.
 
 **Q: Can a mode change the sound output or a slider?**
 Yes. Select a **Sound output** (only on Windows) and Windows plays sound on that device while the mode is on. When the mode ends, deej nuts goes back to the device from before. Under **Slider changes**, you can select other apps for a slider, and another name, while the mode is on.

@@ -297,6 +297,7 @@ function applyAppearance(a) {
   const root = document.documentElement;
   root.dataset.theme = a.theme;
   root.dataset.layout = a.sliderLayout === "horizontal" ? "horizontal" : "vertical";
+  if (typeof paintModeActive === "function") paintModeActive(); // zone order follows the layout
   if (a.touch) root.dataset.touch = "";
   else delete root.dataset.touch;
   root.style.setProperty("--accent", a.accent);

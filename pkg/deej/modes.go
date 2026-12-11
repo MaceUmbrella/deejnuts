@@ -846,18 +846,19 @@ func (mm *modeManager) isModeSlider(slider int) bool {
 
 // HandleSliderPosition takes a reading of the mode slider (0..1, after invert). Readings in the
 // settle window after a connect or reload only set where the slider is, so a reconnect never
-// changes the mode. Moving into another zone is a manual pick
+// changes the mode. Moving into another zone is a manual pick. The top of the slider (1.0) is
+// Default and the modes follow downwards in list order, so the zone is taken from 1-pos
 func (mm *modeManager) HandleSliderPosition(pos float32, settling bool) {
 	modes := mm.configModes()
 	zones := len(modes) + 1
 
 	mm.lock.Lock()
 	if settling || mm.sliderZone < 0 || mm.sliderZone >= zones {
-		mm.sliderZone = zoneFromPosition(pos, zones, -1)
+		mm.sliderZone = zoneFromPosition(1-pos, zones, -1)
 		mm.lock.Unlock()
 		return
 	}
-	z := zoneFromPosition(pos, zones, mm.sliderZone)
+	z := zoneFromPosition(1-pos, zones, mm.sliderZone)
 	if z == mm.sliderZone {
 		mm.lock.Unlock()
 		return

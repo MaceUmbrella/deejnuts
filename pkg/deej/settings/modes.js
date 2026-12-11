@@ -283,6 +283,9 @@ function paintModeActive() {
   if (!draft) return;
   const active = activeModeName().toLowerCase();
   const names = ["Default", ...draft.config.modes.map((m) => m.name || "No name")];
+  // the fader runs from the top (Default) down in a vertical layout; in a horizontal one the left
+  // end is the last mode, so the names are reversed
+  if (document.documentElement.dataset.layout === "horizontal") names.reverse();
   for (const box of document.querySelectorAll(".mode-zones")) {
     box.replaceChildren(...names.map((name) => el("span", { class: "mode-zone" + (name.toLowerCase() === active ? " active" : "") }, name)));
   }

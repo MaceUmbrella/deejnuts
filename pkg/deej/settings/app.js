@@ -76,7 +76,8 @@ function setOpt(idx, key, value) {
 }
 
 function sliderName(idx) {
-  return opts(idx).name || `Slider ${idx + 1}`;
+  const isMode = (draft.config.sliders[idx] || []).some(isModeSliderTarget);
+  return opts(idx).name || (isMode ? "Mode" : `Slider ${idx + 1}`);
 }
 
 // how a slider maps a raw position to volume, same as the backend (the same for all sliders)
@@ -146,6 +147,8 @@ function showPage(name) {
 function isModeSliderTarget(t) { return t.toLowerCase() === "deej.mode"; }
 
 function setSliderCategory(idx, category) {
+  // the name follows the mode selector: "Mode" while it is one, cleared again when it stops
+  const wasMode = draft.config.sliders[idx].some(isModeSliderTarget);
   // the mode selector: only one slider can be it, and it controls no apps
   draft.config.sliders.forEach((list, i) => {
     for (let k = list.length - 1; k >= 0; k--) {
@@ -154,11 +157,13 @@ function setSliderCategory(idx, category) {
   });
   if (category === "mode") {
     draft.config.sliders[idx] = ["deej.mode"];
+    setOpt(idx, "name", "Mode");
     renderSliders();
     renderModes();
     changed();
     return;
   }
+  if (wasMode && opts(idx).name === "Mode") setOpt(idx, "name", undefined);
   // a category belongs to one slider, and a slider follows one category
   draft.config.sliders.forEach((list, i) => {
     for (let k = list.length - 1; k >= 0; k--) {
@@ -245,7 +250,7 @@ function renderSliders() {
     });
 
     const name = el("input", {
-      type: "text", class: "slider-name", value: opts(idx).name || "", placeholder: `Slider ${idx + 1}`,
+      type: "text", class: "slider-name", value: opts(idx).name || "", placeholder: isMode ? "Mode" : `Slider ${idx + 1}`,
       maxlength: "32", "aria-label": `Name for slider ${idx + 1}`, title: "Name shown in the volume popup",
       oninput: (e) => { setOpt(idx, "name", e.target.value.trim() || undefined); label.textContent = e.target.value.trim(); },
     });
@@ -287,10 +292,17 @@ function renderSliders() {
   paintModeActive();
 }
 
-function removeSlider() {
+async function removeSlider() {
   const n = draft.config.sliders.length;
   const last = draft.config.sliders[n - 1];
-  if (last.length && !confirm(`${sliderName(n - 1)} has apps. Do you want to remove it?`)) return;
+  if (last.length) {
+    const ok = await confirmDialog({
+      title: "Remove this slider?",
+      text: `${sliderName(n - 1)} has apps. Do you want to remove it?`,
+      buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Remove", value: true, cls: "danger" }],
+    });
+    if (!ok) return;
+  }
   draft.config.sliders.pop();
   delete draft.config.sliderOptions[String(n - 1)];
   renderSliders();
@@ -1033,7 +1045,12 @@ async function checkUpdate() {
 }
 
 async function installUpdate() {
-  if (!confirm(`Download and install ${state.update.latest}? deej nuts closes and starts again.`)) return;
+  const ok = await confirmDialog({
+    title: "Install the update?",
+    text: `Download and install ${state.update.latest}? deej nuts closes and starts again.`,
+    buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Install", value: true }],
+  });
+  if (!ok) return;
   const btn = $("installUpdate");
   btn.disabled = true;
   btn.textContent = "Downloading…";
@@ -1056,7 +1073,14 @@ async function backup() {
 
 async function importBackup(file) {
   if (!file) return;
-  if (isDirty() && !confirm("You have changes that are not saved. The backup replaces them. Continue?")) return;
+  if (isDirty()) {
+    const ok = await confirmDialog({
+      title: "Replace your changes?",
+      text: "You have changes that are not saved. The backup replaces them. Continue?",
+      buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Continue", value: true, cls: "danger" }],
+    });
+    if (!ok) return;
+  }
   try {
     const r = await api("/api/import", { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } });
     toast(`Backup restored. deej nuts saved your old settings as ${r.safetyBackup.replace(/^.*[\\/]/, "")}.`);
@@ -1065,7 +1089,12 @@ async function importBackup(file) {
 }
 
 async function uninstall() {
-  if (!confirm("Uninstall deej nuts? The uninstaller asks if you want to keep your settings.")) return;
+  const ok = await confirmDialog({
+    title: "Uninstall deej nuts?",
+    text: "Uninstall deej nuts? The uninstaller asks if you want to keep your settings.",
+    buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Uninstall", value: true, cls: "danger" }],
+  });
+  if (!ok) return;
   try { await api("/api/uninstall", { method: "POST" }); toast("The uninstaller starts…"); }
   catch (e) { toast(e.message, true); }
 }
