@@ -50,9 +50,15 @@ func onOutputThread(fn func()) error {
 	})
 
 	done := make(chan struct{})
-	outputJobs <- func() {
+	job := func() {
 		defer close(done)
 		fn()
+	}
+	// the worker can still be busy with a call that timed out: never wait for it forever
+	select {
+	case outputJobs <- job:
+	case <-time.After(15 * time.Second):
+		return errors.New("Windows did not answer in time.")
 	}
 	select {
 	case <-done:
@@ -117,7 +123,7 @@ func listOutputsCOM() ([]OutputDevice, string, error) {
 			if err := store.GetValue(&wca.PKEY_Device_FriendlyName, value); err != nil {
 				return
 			}
-			devices = append(devices, OutputDevice{ID: id, Name: value.String()})
+			devices = append(devices, OutputDevice{ID: id, Name: propString(value)})
 		}()
 	}
 	return devices, currentID, nil

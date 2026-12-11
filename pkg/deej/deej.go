@@ -75,6 +75,7 @@ func NewDeej(logger *zap.SugaredLogger, verbose bool) (*Deej, error) {
 		verbose:     verbose,
 	}
 	crashDeej = d
+	setupFatalCrashLog(logger)
 	d.modes = newModeManager(d)
 
 	serial, err := NewSerialIO(d, logger)

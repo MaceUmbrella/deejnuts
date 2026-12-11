@@ -380,7 +380,7 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 		}
 
 		// device description i.e. "Headphones"
-		endpointDescription := strings.ToLower(value.String())
+		endpointDescription := strings.ToLower(propString(value))
 
 		if err := propertyStore.GetValue(&wca.PKEY_Device_FriendlyName, value); err != nil {
 			sf.logger.Warnw("Failed to get friendly name for device",
@@ -391,7 +391,7 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 		}
 
 		// device friendly name i.e. "Headphones (Realtek Audio)"
-		endpointFriendlyName := value.String()
+		endpointFriendlyName := propString(value)
 
 		// receive a useful object instead of our dispatch
 		endpointType := (*wca.IMMEndpoint)(unsafe.Pointer(dispatch))
@@ -614,4 +614,14 @@ func (sf *wcaSessionFinder) defaultDeviceChangedCallback(
 }
 func (sf *wcaSessionFinder) noopCallback() (hResult uintptr) {
 	return
+}
+
+// propString reads a PROPVARIANT string safely. go-wca PROPVARIANT.String() reads memory at Val
+// without checking the type, so a device without the property (VT_EMPTY, Val 0) would crash deej
+// with an access violation. It frees the string, so call it once per GetValue
+func propString(v *wca.PROPVARIANT) string {
+	if v == nil || v.VT != ole.VT_LPWSTR || v.Val == 0 {
+		return ""
+	}
+	return v.String()
 }

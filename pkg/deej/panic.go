@@ -101,3 +101,4 @@ func pruneCrashlogs(keep int) {
 		os.Remove(old)
 	}
 }
+

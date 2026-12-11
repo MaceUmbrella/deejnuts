@@ -15,6 +15,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - When a mode makes an app louder, the volume goes up slowly. A lower volume applies at once.
 - New: switch the sound output (for example speakers and headphones) from the tray menu or with a shortcut. Windows only. Settings > Keyboard.
 - New: Copy diagnostics in General > Help. It copies a report for bug reports. Your user name and folders are hidden.
+- deej now also writes a crash log for errors deep inside Windows calls. Before, these errors closed deej without a log.
 
 ## 1.5.2 (2026-12-10)
 
