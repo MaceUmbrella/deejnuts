@@ -8,7 +8,7 @@ import (
 )
 
 // flashAVR109 programs a Caterina board (Micro, Leonardo, Pro Micro) with the AVR109 protocol
-func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, image []byte, prog *flashProgress) error {
+func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, plan flashPlan, prog *flashProgress) error {
 	before, err := e.list()
 	if err != nil {
 		return fmt.Errorf("Cannot read the port list: %w", err)
@@ -86,15 +86,35 @@ func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, i
 		return &flashSignatureError{got: got, want: b.Signature}
 	}
 
-	prog.set("Erasing the board", 9)
+	if plan.save != nil {
+		hi := 20
+		if plan.image == nil {
+			hi = 92
+		}
+		prog.set("Reading the board", 9)
+		data, err := avrReadApp(io, blockSize, b.FlashBytes, prog, 9, hi)
+		if err == nil {
+			err = plan.save(data)
+		}
+		if err != nil {
+			avrLeave(io) // start the old program again
+			return backupFailure(err)
+		}
+	}
+
+	if plan.image == nil {
+		return e.avrFinish(ctx, io, sp, port, prog)
+	}
+
+	prog.set("Erasing the board", 20)
 	if err := avrExpectCR(io, 'e'); err != nil {
 		return fmt.Errorf("Erase failed: %w", err)
 	}
 
-	padded := padImage(image, blockSize)
+	padded := padImage(plan.image, blockSize)
 	blocks := len(padded) / blockSize
 	for i := 0; i < blocks; i++ {
-		prog.set("Writing the program", 10+i*50/blocks)
+		prog.set("Writing the program", 22+i*38/blocks)
 		if err := avrSetAddr(io, i*blockSize/2); err != nil {
 			return err
 		}
@@ -122,7 +142,12 @@ func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, i
 		}
 	}
 
-	prog.set("Starting the new program", 96)
+	return e.avrFinish(ctx, io, sp, port, prog)
+}
+
+// avrFinish leaves the bootloader and waits for the board to come back
+func (e *flashEnv) avrFinish(ctx context.Context, io *flashIO, sp flashPort, port string, prog *flashProgress) error {
+	prog.set("Starting the board program", 96)
 	if err := avrLeave(io); err != nil {
 		return err
 	}
@@ -131,6 +156,25 @@ func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, i
 	prog.set("Waiting for the board", 98)
 	e.waitPort(ctx, port, 10*time.Second) // not an error when it does not return
 	return nil
+}
+
+// avrReadApp reads the first size bytes of flash: "A" sets the word address, then "g" + block size
+// (2 bytes, big endian) + "F" answers that many bytes. progress goes from lo to hi percent
+func avrReadApp(io *flashIO, blockSize, size int, prog *flashProgress, lo, hi int) ([]byte, error) {
+	blocks := (size + blockSize - 1) / blockSize
+	out := make([]byte, 0, blocks*blockSize)
+	for i := 0; i < blocks; i++ {
+		prog.set("Reading the board", lo+i*(hi-lo)/blocks)
+		if err := avrSetAddr(io, i*blockSize/2); err != nil {
+			return nil, err
+		}
+		r, err := io.exchange([]byte{'g', byte(blockSize >> 8), byte(blockSize), 'F'}, blockSize)
+		if err != nil {
+			return nil, fmt.Errorf("Read failed: %w", err)
+		}
+		out = append(out, r...)
+	}
+	return out[:size], nil
 }
 
 func avrExpectCR(io *flashIO, cmd byte) error {

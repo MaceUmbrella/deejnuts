@@ -265,6 +265,9 @@ Yes. Set **Board lights** to **Off**, or to **Show modes**. With **Show modes**,
 **Q: Can I put the program on a new board?**
 Yes. The **Program a board** card writes a deej sketch to a board. Select the **Port**, the **Board** and the **Number of sliders**. Then click **Write the program**.
 
+**Q: Can I go back to my old board program?**
+Yes. Before **Program a board** writes anything, deej nuts saves a copy of the program on your board. The copies are in the folder **firmware-backups** (click **Open backup folder**). You can also click **Back up my board** at any time. To go back, click **Restore a backup** and select a copy. deej nuts keeps the newest 20 copies. If deej nuts cannot save a copy, it writes nothing. You can then select **Flash without a backup** and try again. With **Use my own .hex file** you can put your own program on the board.
+
 **Warning:** only fake boards were tested. The tool erases the board. Make sure that you select the right port. Do not use it on a board that holds data that you want to keep.
 
 ### Keyboard

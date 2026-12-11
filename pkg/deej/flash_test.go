@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -93,6 +95,8 @@ type fakeBoard struct {
 	left      bool
 	onLeave   func()
 	dtr       []bool
+	erases    int
+	writes    int
 }
 
 func newFakeBoard(protocol string, sig [3]byte) *fakeBoard {
@@ -141,6 +145,9 @@ func (f *fakeBoard) step() bool {
 			f.reply('Y', 0, 128)
 		case 'P', 'e', 'L', 'E':
 			f.reply('\r')
+			if b[0] == 'e' {
+				f.erases++
+			}
 			if b[0] == 'E' {
 				f.left = true
 				if f.onLeave != nil {
@@ -166,6 +173,7 @@ func (f *fakeBoard) step() bool {
 				return false
 			}
 			copy(f.flash[f.addr*2:], b[4:4+n])
+			f.writes++
 			f.addr += n / 2
 			f.reply('\r')
 			take(4 + n)
@@ -192,6 +200,9 @@ func (f *fakeBoard) step() bool {
 		if len(b) < 2 {
 			return false
 		}
+		if b[0] == 0x51 {
+			f.left = true
+		}
 		f.reply(0x14, 0x10)
 		take(2)
 	case 0x75:
@@ -216,6 +227,7 @@ func (f *fakeBoard) step() bool {
 			return false
 		}
 		copy(f.flash[f.addr*2:], b[4:4+n])
+		f.writes++
 		f.reply(0x14, 0x10)
 		take(5 + n)
 	case 0x74:
@@ -423,5 +435,233 @@ func TestGuessFlashBoard(t *testing.T) {
 		if g := guessFlashBoard(c[0], c[1]); g != c[2] {
 			t.Errorf("%s:%s = %q, want %q", c[0], c[1], g, c[2])
 		}
+	}
+}
+
+// ---------- backup and restore ----------
+
+func runPlanTest(t *testing.T, env *flashEnv, board string, plan flashPlan) error {
+	t.Helper()
+	b, _ := findFlashBoard(board)
+	prog := newFlashProgress()
+	prog.begin(flashRequest{Port: "COM3", Board: board})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	err := env.run(ctx, b, "COM3", plan, prog)
+	prog.finish(err)
+	return err
+}
+
+func TestBackupReadAVR109(t *testing.T) {
+	image := testImage(1000)
+	fb := newFakeBoard("avr109", sigATmega32u4)
+	copy(fb.flash, image)
+	env, _ := newTestEnv(t, nil, fakeEnvOpts{board: fb})
+	var got []byte
+	err := runPlanTest(t, env, "micro", flashPlan{save: func(d []byte) error { got = d; return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 28672 || !bytes.Equal(got[:1000], image) {
+		t.Fatalf("bad read: %d bytes", len(got))
+	}
+	want := append(append([]byte(nil), image...), bytes.Repeat([]byte{0xFF}, 8)...)
+	if !bytes.Equal(trimImage(got), want) {
+		t.Fatal("trimmed backup differs from the image")
+	}
+	if fb.erases != 0 || fb.writes != 0 || !fb.left {
+		t.Fatalf("backup only must not write: erases %d writes %d left %v", fb.erases, fb.writes, fb.left)
+	}
+}
+
+func TestBackupReadSTK500(t *testing.T) {
+	for board, size := range map[string]int{"uno": 32256, "nano": 30720} {
+		image := testImage(700)
+		fb := newFakeBoard("stk500", sigATmega328P)
+		copy(fb.flash, image)
+		env, _ := newTestEnv(t, nil, fakeEnvOpts{board: fb})
+		var got []byte
+		err := runPlanTest(t, env, board, flashPlan{save: func(d []byte) error { got = d; return nil }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != size || !bytes.Equal(got[:700], image) || !bytes.Equal(trimImage(got)[:700], image) || len(trimImage(got)) != 704 {
+			t.Fatalf("%s: bad read: %d bytes", board, len(got))
+		}
+		if fb.writes != 0 || fb.erases != 0 {
+			t.Fatalf("%s: wrote to the board", board)
+		}
+	}
+}
+
+func TestBackupFailureStopsBeforeWrite(t *testing.T) {
+	old := testImage(500)
+	for _, c := range []struct {
+		proto, board string
+		sig          [3]byte
+	}{{"avr109", "micro", sigATmega32u4}, {"stk500", "uno", sigATmega328P}} {
+		fb := newFakeBoard(c.proto, c.sig)
+		copy(fb.flash, old)
+		env, _ := newTestEnv(t, nil, fakeEnvOpts{board: fb})
+		err := runPlanTest(t, env, c.board, flashPlan{image: testImage(300), save: func([]byte) error { return errors.New("disk full") }})
+		if !errors.Is(err, errBackupFailed) {
+			t.Fatalf("%s: expected backup error, got %v", c.board, err)
+		}
+		if fb.erases != 0 || fb.writes != 0 || !bytes.Equal(fb.flash[:500], old) {
+			t.Fatalf("%s: board was changed after a failed backup", c.board)
+		}
+		if !fb.left {
+			t.Fatalf("%s: bootloader not left", c.board)
+		}
+		prog := newFlashProgress()
+		prog.finish(err)
+		if st := prog.snapshot(); !st.BackupFailed || st.State != flashError {
+			t.Fatalf("%s: bad status %+v", c.board, st)
+		}
+	}
+}
+
+func TestFlashSavesBackupFirst(t *testing.T) {
+	old := testImage(900)
+	fb := newFakeBoard("stk500", sigATmega328P)
+	copy(fb.flash, old)
+	env, _ := newTestEnv(t, nil, fakeEnvOpts{board: fb})
+	dir := t.TempDir()
+	env.backupDir = func() string { return dir }
+	env.now = func() time.Time { return time.Date(2026, 12, 10, 8, 5, 3, 0, time.Local) }
+	board, _ := findFlashBoard("uno")
+	prog := newFlashProgress()
+	prog.begin(flashRequest{Port: "COM3", Board: "uno"})
+	newImage := testImage(300)
+	if err := runPlanTest(t, env, "uno", flashPlan{image: newImage, save: env.backupSaver(board, "COM3", prog)}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(fb.flash[:300], newImage) {
+		t.Fatal("new program not written")
+	}
+	list := listFwBackups(dir)
+	if len(list) != 1 || list[0].File != "uno-2026-12-10_08-05-03.hex" || list[0].Board != "uno" || list[0].Bytes != 912 {
+		t.Fatalf("bad list %+v", list)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, list[0].File))
+	img, err := parseIntelHex(raw)
+	if err != nil || !bytes.Equal(img[:900], old) {
+		t.Fatalf("backup file differs from the old program: %v", err)
+	}
+	if prog.snapshot().Backup != list[0].File {
+		t.Fatalf("status has no backup name: %+v", prog.snapshot())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "uno-2026-12-10_08-05-03.json")); err != nil {
+		t.Fatal("no .json file")
+	}
+}
+
+func TestHexWriterRoundTrip(t *testing.T) {
+	for _, n := range []int{1, 16, 17, 1000, 70000} {
+		img := testImage(n)
+		img[n-1] = 0x42
+		out := writeIntelHex(img)
+		if !bytes.HasSuffix(out, []byte(":00000001FF\r\n")) {
+			t.Fatal("no end record")
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\r\n") {
+			if len(line) > 1+2*(4+16+1) {
+				t.Fatalf("record is too long: %s", line)
+			}
+		}
+		got, err := parseIntelHex(out)
+		if err != nil || !bytes.Equal(got, img) {
+			t.Fatalf("n=%d round trip failed: %v", n, err)
+		}
+	}
+}
+
+func TestTrimImage(t *testing.T) {
+	ff := func(n int) []byte { return bytes.Repeat([]byte{0xFF}, n) }
+	cases := []struct {
+		in   []byte
+		want int
+	}{
+		{ff(100), 16},
+		{append([]byte{1}, ff(99)...), 16},
+		{append(bytes.Repeat([]byte{1}, 16), ff(50)...), 16},
+		{append(bytes.Repeat([]byte{1}, 17), ff(50)...), 32},
+		{bytes.Repeat([]byte{1}, 20), 32},
+	}
+	for i, c := range cases {
+		if got := trimImage(c.in); len(got) != c.want {
+			t.Errorf("case %d: %d bytes, want %d", i, len(got), c.want)
+		}
+	}
+}
+
+func TestBackupPruneAndNames(t *testing.T) {
+	dir := t.TempDir()
+	board, _ := findFlashBoard("micro")
+	start := time.Date(2026, 1, 1, 10, 0, 0, 0, time.Local)
+	for i := 0; i < 25; i++ {
+		if _, err := saveFwBackup(dir, board, "COM3", testImage(40), start.Add(time.Duration(i)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// same second: new name
+	n1, _ := saveFwBackup(dir, board, "COM3", testImage(40), start.Add(24*time.Minute))
+	if n1 != "micro-2026-01-01_10-24-00-2.hex" {
+		t.Fatalf("name %q", n1)
+	}
+	list := listFwBackups(dir)
+	if len(list) != 20 {
+		t.Fatalf("kept %d backups", len(list))
+	}
+	if list[0].File != n1 || list[1].File != "micro-2026-01-01_10-24-00.hex" {
+		t.Fatalf("not newest first: %v %v", list[0].File, list[1].File)
+	}
+	jsons, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(jsons) != 20 {
+		t.Fatalf("%d .json files left", len(jsons))
+	}
+	if _, err := os.Stat(filepath.Join(dir, "micro-2026-01-01_10-00-00.hex")); err == nil {
+		t.Fatal("oldest backup was not removed")
+	}
+}
+
+func TestRestoreRejectsBadNames(t *testing.T) {
+	dir := t.TempDir()
+	board, _ := findFlashBoard("micro")
+	name, _ := saveFwBackup(dir, board, "COM3", testImage(40), time.Now())
+	if _, err := loadFwBackup(dir, name, board, false); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(filepath.Dir(dir), "secret.hex"), writeIntelHex(testImage(32)), 0o644)
+	for _, bad := range []string{"", "../secret.hex", `..\secret.hex`, "sub/micro-2026-01-01_10-00-00.hex", name + "/", "C:micro.hex", "config.yaml", "micro-2026-01-01_10-00-00.json", filepath.Join(dir, name), "..", "."} {
+		if _, err := loadFwBackup(dir, bad, board, true); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+	// another chip needs force
+	uno, _ := findFlashBoard("uno")
+	if _, err := loadFwBackup(dir, name, uno, false); err == nil {
+		t.Fatal("a backup of another chip family was accepted without force")
+	}
+	if _, err := loadFwBackup(dir, name, uno, true); err != nil {
+		t.Fatalf("force failed: %v", err)
+	}
+	// the same family is fine (micro backup on a leonardo)
+	leo, _ := findFlashBoard("leonardo")
+	if _, err := loadFwBackup(dir, name, leo, false); err != nil {
+		t.Fatalf("same family: %v", err)
+	}
+}
+
+func TestCheckImageTooBig(t *testing.T) {
+	uno, _ := findFlashBoard("uno")
+	if _, err := checkImage(writeIntelHex(testImage(uno.FlashBytes+16)), uno); err == nil {
+		t.Fatal("too big image accepted")
+	}
+	if _, err := checkImage(writeIntelHex(testImage(uno.FlashBytes)), uno); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := checkImage([]byte("junk"), uno); err == nil {
+		t.Fatal("junk accepted")
 	}
 }

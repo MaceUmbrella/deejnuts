@@ -100,8 +100,8 @@ func (s *settingsServer) handleOpenFolder(r *http.Request) (interface{}, error) 
 	if err := dec.Decode(&req); err != nil && err != io.EOF { // no body = the settings folder
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	if req.Folder != "" && req.Folder != "logs" {
-		return nil, fmt.Errorf("That folder is not known. Use logs, or leave it empty.")
+	if req.Folder != "" && req.Folder != "logs" && req.Folder != backupFolderName {
+		return nil, fmt.Errorf("That folder is not known. Use logs, firmware-backups, or leave it empty.")
 	}
 
 	dir := configDir()
@@ -112,6 +112,10 @@ func (s *settingsServer) handleOpenFolder(r *http.Request) (interface{}, error) 
 		}
 		_ = os.MkdirAll(abs, 0755)
 		dir = abs
+	}
+	if req.Folder == backupFolderName {
+		dir = filepath.Join(configDir(), backupFolderName)
+		_ = os.MkdirAll(dir, 0755)
 	}
 	return map[string]bool{"ok": true}, openPath(dir)
 }

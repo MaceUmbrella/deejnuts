@@ -7,7 +7,7 @@
   const host = document.getElementById("flashCard");
   if (!host) return;
 
-  const state = { boards: [], ports: [], port: "", board: "", sliders: 5, status: { state: "idle" }, timer: null, loaded: false };
+  const state = { boards: [], ports: [], port: "", board: "", sliders: 5, status: { state: "idle" }, timer: null, loaded: false, noBackup: false };
 
   const card = el("div", { class: "card" });
   host.append(card);
@@ -98,11 +98,109 @@
 
     card.append(statusBlock());
 
+    if (state.status.backupFailed && !running()) {
+      card.append(el("label", { class: "row small", style: "gap:.5rem;margin:0 0 .6rem" },
+        el("input", { type: "checkbox", checked: state.noBackup, onchange: (e) => { state.noBackup = e.target.checked; } }),
+        el("span", {}, "Flash without a backup")));
+    }
+
     const canStart = !running() && state.port && b && have.includes(state.sliders);
     const actions = el("div", { class: "row", style: "justify-content:flex-end;gap:.5rem" });
     if (running()) actions.append(el("button", { class: "btn", onclick: cancel }, "Stop"));
     actions.append(el("button", { class: "btn primary", disabled: !canStart, onclick: confirmStart }, "Write the program"));
     card.append(actions);
+    card.append(el("p", { class: "muted small", style: "margin:.5rem 0 .8rem;text-align:right" },
+      "deej saves a copy of the program on your board first. You can restore it at any time."));
+
+    const ready = !running() && state.port && b;
+    const hexInput = el("input", { type: "file", accept: ".hex", hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) useOwnFile(f); } });
+    card.append(el("div", { class: "row", style: "flex-wrap:wrap;gap:.5rem;justify-content:flex-end" },
+      el("button", { class: "btn", disabled: !ready, onclick: confirmBackup }, "Back up my board"),
+      el("button", { class: "btn", disabled: !ready, onclick: openRestore }, "Restore a backup"),
+      el("button", { class: "btn", disabled: !ready, onclick: () => hexInput.click() }, "Use my own .hex file"),
+      el("button", { class: "btn", onclick: openBackupFolder }, "Open backup folder"),
+      hexInput));
+  }
+
+  function openBackupFolder() {
+    api("/api/open-folder", { method: "POST", body: JSON.stringify({ folder: "firmware-backups" }) }).catch((e) => toast(e.message, true));
+  }
+
+  // ---------- backup, restore, own file ----------
+
+  function jobStarted(status) { state.status = status; state.noBackup = false; render(); poll(); }
+
+  async function confirmBackup() {
+    const b = boardInfo(state.board);
+    const ok = await confirmDialog({
+      title: "Back up the board?",
+      text: `deej reads the program on the board and saves it. It does not change the board. Port: ${state.port}. Board: ${b ? b.name : state.board}.`,
+      buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Back up", value: true, cls: "primary" }],
+    });
+    if (!ok) return;
+    try { jobStarted(await api("/api/flash/backup", { method: "POST", body: JSON.stringify({ port: state.port, board: state.board }) })); }
+    catch (e) { toast(e.message, true); }
+  }
+
+  function dateText(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? iso : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function sizeText(n) { return n >= 1024 ? (n / 1024).toFixed(1) + " KB" : n + " bytes"; }
+
+  async function openRestore() {
+    let list = [];
+    try { list = (await api("/api/flash/backups")).backups || []; }
+    catch (e) { toast(e.message, true); return; }
+    const backdrop = el("div", { class: "modal-backdrop", hidden: true });
+    const close = () => { hideLayer(backdrop); setTimeout(() => backdrop.remove(), 400); };
+    const rows = list.length
+      ? list.map((x) => el("button", { class: "btn", style: "display:block;width:100%;text-align:left;white-space:normal;margin-bottom:.4rem",
+          onclick: () => { close(); confirmRestore(x); } },
+          el("strong", {}, dateText(x.created)),
+          el("span", { class: "muted small", style: "display:block" }, `${(boardInfo(x.board) || {}).name || x.board}. ${sizeText(x.bytes)}.`)))
+      : [el("p", { class: "muted" }, "You have no backups yet. Use Back up my board.")];
+    backdrop.append(el("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Restore a backup", style: "width:min(28rem,100%)" },
+      el("div", { class: "modal-head" }, el("h3", {}, "Restore a backup"),
+        el("button", { class: "btn icon ghost", "aria-label": "Close", onclick: close }, icon("x"))),
+      el("div", { class: "modal-body", style: "padding-top:.9rem" }, ...rows),
+      el("div", { class: "modal-foot" }, el("button", { class: "btn ghost", onclick: close }, "Cancel"))));
+    backdrop.addEventListener("click", (e) => { if (e.target === backdrop) close(); });
+    backdrop.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    document.body.append(backdrop);
+    showLayer(backdrop);
+  }
+
+  async function confirmRestore(item) {
+    const b = boardInfo(state.board);
+    const other = b && item.family && b.family !== item.family;
+    const ok = await confirmDialog({
+      title: "Restore this backup?",
+      text: (other ? "This backup is from another type of board. It can stop your board from working. " : "") +
+        `deej erases the program on the board and writes the backup of ${dateText(item.created)}. Do not disconnect the board.`,
+      buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Erase and restore", value: true, cls: "danger" }],
+    });
+    if (!ok) return;
+    try {
+      jobStarted(await api("/api/flash/restore", { method: "POST",
+        body: JSON.stringify({ port: state.port, board: state.board, file: item.file, force: !!other, noBackup: state.noBackup }) }));
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function useOwnFile(file) {
+    if (file.size > 256 * 1024) { toast("The file is too big. The limit is 256 KB.", true); return; }
+    const ok = await confirmDialog({
+      title: "Write your .hex file?",
+      text: `deej erases the program on the board and writes ${file.name}. deej does not check what the file does. Do not disconnect the board.`,
+      buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Erase and write", value: true, cls: "danger" }],
+    });
+    if (!ok) return;
+    const q = new URLSearchParams({ port: state.port, board: state.board });
+    if (state.noBackup) q.set("noBackup", "1");
+    try {
+      jobStarted(await api("/api/flash/custom?" + q, { method: "POST", body: await file.arrayBuffer(), headers: { "Content-Type": "application/octet-stream" } }));
+    } catch (e) { toast(e.message, true); }
   }
 
   function statusBlock() {
@@ -118,7 +216,8 @@
     bar.setAttribute("aria-valuemax", "100");
 
     let result = null;
-    if (st.state === "done") result = el("p", { class: "small", style: "margin:0 0 .6rem" }, "The program is on the board. deej connects to the board again.");
+    if (st.state === "done" && st.kind === "backup") result = el("p", { class: "small", style: "margin:0 0 .6rem;overflow-wrap:anywhere" }, `The backup is saved: ${st.backup || ""}`);
+    else if (st.state === "done") result = el("p", { class: "small", style: "margin:0 0 .6rem" }, "The program is on the board. deej connects to the board again." + (st.backup ? " A copy of the old program is saved." : ""));
     else if (st.state === "error") result = el("p", { class: "small", style: "margin:0 0 .6rem;color:var(--bad)" }, st.error || "The job failed.");
     else if (st.state === "cancelled") result = el("p", { class: "small muted", style: "margin:0 0 .6rem" }, "You stopped the job. The board can be without a program. Write the program again.");
 
@@ -155,8 +254,9 @@
     try {
       state.status = await api("/api/flash/start", {
         method: "POST",
-        body: JSON.stringify({ port: state.port, board: state.board, sliders: state.sliders }),
+        body: JSON.stringify({ port: state.port, board: state.board, sliders: state.sliders, noBackup: state.noBackup }),
       });
+      state.noBackup = false;
       render();
       poll();
     } catch (e) {
@@ -175,7 +275,7 @@
       try { state.status = await api("/api/flash/status"); } catch (e) { /* try again */ }
       render();
       if (running()) poll();
-      else if (state.status.state === "done") { toast("The program is on the board."); }
+      else if (state.status.state === "done") { toast(state.status.kind === "backup" ? "The backup is saved." : "The program is on the board."); }
     }, 500);
   }
 

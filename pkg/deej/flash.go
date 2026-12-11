@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -145,6 +146,9 @@ type flashEnv struct {
 	firmware func(board string, sliders int) ([]byte, error)
 	ioWait   time.Duration // how long to wait for an answer from the board
 	scale    int           // divides every fixed delay (tests use a big number)
+
+	backupDir func() string    // folder for program backups
+	now       func() time.Time // clock for backup names
 }
 
 func defaultFlashEnv() *flashEnv {
@@ -168,6 +172,9 @@ func defaultFlashEnv() *flashEnv {
 		},
 		ioWait: 1500 * time.Millisecond,
 		scale:  1,
+
+		backupDir: func() string { return filepath.Join(configDir(), backupFolderName) },
+		now:       time.Now,
 	}
 }
 
@@ -257,6 +264,10 @@ type flashStatus struct {
 	Port    string `json:"port,omitempty"`
 	Board   string `json:"board,omitempty"`
 	Sliders int    `json:"sliders,omitempty"`
+	Kind    string `json:"kind,omitempty"`   // flash, backup, restore or custom
+	Backup  string `json:"backup,omitempty"` // file name of the copy saved by this job
+	// BackupFailed is true when the job stopped because it could not save a copy of the program
+	BackupFailed bool `json:"backupFailed,omitempty"`
 }
 
 type flashProgress struct {
@@ -281,10 +292,18 @@ func (p *flashProgress) snapshot() flashStatus {
 	return p.st
 }
 
-func (p *flashProgress) begin(req flashRequest) {
+func (p *flashProgress) begin(req flashRequest) { p.beginKind(req, "flash") }
+
+func (p *flashProgress) beginKind(req flashRequest, kind string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.st = flashStatus{State: flashRunning, Phase: "Starting", Port: req.Port, Board: req.Board, Sliders: req.Sliders}
+	p.st = flashStatus{State: flashRunning, Phase: "Starting", Port: req.Port, Board: req.Board, Sliders: req.Sliders, Kind: kind}
+}
+
+func (p *flashProgress) setBackup(name string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.st.Backup = name
 }
 
 func (p *flashProgress) finish(err error) {
@@ -299,15 +318,55 @@ func (p *flashProgress) finish(err error) {
 		p.st.State, p.st.Phase, p.st.Error = flashError, "Stopped", "The job took too long. Disconnect the board, connect it again and try again."
 	default:
 		p.st.State, p.st.Phase, p.st.Error = flashError, "Stopped", err.Error()
+		p.st.BackupFailed = errors.Is(err, errBackupFailed)
 	}
 }
 
 // ---------- job ----------
 
 type flashRequest struct {
-	Port    string `json:"port"`
-	Board   string `json:"board"`
-	Sliders int    `json:"sliders"`
+	Port     string `json:"port"`
+	Board    string `json:"board"`
+	Sliders  int    `json:"sliders"`
+	NoBackup bool   `json:"noBackup"` // continue without a copy of the program on the board
+}
+
+// flashPlan says what a job does after it talks to the bootloader and checks the chip.
+// save gets the program that is on the board (the whole app area) before anything is erased.
+// a nil save means no backup. a nil image means backup only
+type flashPlan struct {
+	image []byte
+	save  func(data []byte) error
+}
+
+// errBackupFailed marks a job that stopped because the copy of the program could not be made
+var errBackupFailed = errors.New("deej could not save a copy of the program on your board")
+
+func backupFailure(cause error) error {
+	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
+		return cause
+	}
+	return fmt.Errorf("%w. deej wrote nothing. Select \"Flash without a backup\" to continue without a copy (%v)", errBackupFailed, cause)
+}
+
+// flashSpec is one board job, ready to run
+type flashSpec struct {
+	req   flashRequest
+	kind  string
+	board flashBoard
+	plan  flashPlan
+}
+
+// checkBoardPort checks the board and the port of a request
+func checkBoardPort(board, port string) (flashBoard, error) {
+	b, ok := findFlashBoard(board)
+	if !ok {
+		return b, fmt.Errorf("Unknown board")
+	}
+	if strings.TrimSpace(port) == "" {
+		return b, fmt.Errorf("Choose a port")
+	}
+	return b, nil
 }
 
 // prepare checks the request and loads the image. it opens no port
@@ -336,13 +395,18 @@ func (e *flashEnv) prepare(req flashRequest) (flashBoard, []byte, error) {
 	return board, image, nil
 }
 
-// flash writes the image to the board. ctx ends the job
+// flash writes the image to the board, without a backup. ctx ends the job
 func (e *flashEnv) flash(ctx context.Context, board flashBoard, port string, image []byte, prog *flashProgress) error {
+	return e.run(ctx, board, port, flashPlan{image: image}, prog)
+}
+
+// run does one job: backup, flash, or both (backup first). ctx ends the job
+func (e *flashEnv) run(ctx context.Context, board flashBoard, port string, plan flashPlan, prog *flashProgress) error {
 	switch board.Protocol {
 	case "avr109":
-		return e.flashAVR109(ctx, board, port, image, prog)
+		return e.flashAVR109(ctx, board, port, plan, prog)
 	case "stk500":
-		return e.flashSTK500(ctx, board, port, image, prog)
+		return e.flashSTK500(ctx, board, port, plan, prog)
 	}
 	return fmt.Errorf("Unknown board")
 }
@@ -366,7 +430,15 @@ func (j *flashJob) start(e *flashEnv, req flashRequest, pause, resume func()) er
 	if err != nil {
 		return err
 	}
+	spec := flashSpec{req: req, kind: "flash", board: board, plan: flashPlan{image: image}}
+	if !req.NoBackup {
+		spec.plan.save = e.backupSaver(board, req.Port, j.prog)
+	}
+	return j.startSpec(e, spec, pause, resume)
+}
 
+// startSpec runs a job in the background, when no other job runs
+func (j *flashJob) startSpec(e *flashEnv, spec flashSpec, pause, resume func()) error {
 	j.mu.Lock()
 	if j.busy {
 		j.mu.Unlock()
@@ -375,7 +447,7 @@ func (j *flashJob) start(e *flashEnv, req flashRequest, pause, resume func()) er
 	j.busy = true
 	ctx, cancel := context.WithTimeout(context.Background(), flashTotalTimeout)
 	j.cancel = cancel
-	j.prog.begin(req)
+	j.prog.beginKind(spec.req, spec.kind)
 	j.mu.Unlock()
 
 	go func() {
@@ -393,7 +465,7 @@ func (j *flashJob) start(e *flashEnv, req flashRequest, pause, resume func()) er
 		j.prog.set("Freeing the port", 1)
 		pause()
 		defer resume()
-		err = e.flash(ctx, board, req.Port, image, j.prog)
+		err = e.run(ctx, spec.board, spec.req.Port, spec.plan, j.prog)
 	}()
 	return nil
 }

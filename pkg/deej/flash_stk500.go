@@ -16,10 +16,10 @@ const (
 )
 
 // flashSTK500 programs an Uno or Nano (Optiboot, STK500v1). it tries each speed of the board
-func (e *flashEnv) flashSTK500(ctx context.Context, b flashBoard, port string, image []byte, prog *flashProgress) error {
+func (e *flashEnv) flashSTK500(ctx context.Context, b flashBoard, port string, plan flashPlan, prog *flashProgress) error {
 	var last error
 	for _, baud := range b.Bauds {
-		err := e.stkAttempt(ctx, b, port, baud, image, prog)
+		err := e.stkAttempt(ctx, b, port, baud, plan, prog)
 		if err == nil {
 			return nil
 		}
@@ -31,7 +31,7 @@ func (e *flashEnv) flashSTK500(ctx context.Context, b flashBoard, port string, i
 	return fmt.Errorf("The board did not answer. Make sure you chose the right board and port, then try again: %w", last)
 }
 
-func (e *flashEnv) stkAttempt(ctx context.Context, b flashBoard, port string, baud int, image []byte, prog *flashProgress) error {
+func (e *flashEnv) stkAttempt(ctx context.Context, b flashBoard, port string, baud int, plan flashPlan, prog *flashProgress) error {
 	prog.set("Resetting the board", 3)
 	p, err := e.open(port, baud)
 	if err != nil {
@@ -88,10 +88,29 @@ func (e *flashEnv) stkAttempt(ctx context.Context, b flashBoard, port string, ba
 		return &flashSignatureError{got: got, want: b.Signature}
 	}
 
-	padded := padImage(image, stkPage)
+	if plan.save != nil {
+		hi := 20
+		if plan.image == nil {
+			hi = 92
+		}
+		data, err := stkReadApp(io, b.FlashBytes, prog, 9, hi)
+		if err == nil {
+			err = plan.save(data)
+		}
+		if err != nil {
+			stkCmd(io, []byte{0x51, stkEOP}, 0) // start the old program again
+			return backupFailure(err)
+		}
+	}
+
+	if plan.image == nil {
+		return e.stkLeave(ctx, io, prog)
+	}
+
+	padded := padImage(plan.image, stkPage)
 	pages := len(padded) / stkPage
 	for i := 0; i < pages; i++ {
-		prog.set("Writing the program", 10+i*50/pages)
+		prog.set("Writing the program", 22+i*38/pages)
 		if err := stkLoadAddr(io, i*stkPage/2); err != nil {
 			return err
 		}
@@ -115,11 +134,36 @@ func (e *flashEnv) stkAttempt(ctx context.Context, b flashBoard, port string, ba
 		}
 	}
 
-	prog.set("Starting the new program", 97)
+	return e.stkLeave(ctx, io, prog)
+}
+
+// stkLeave leaves the bootloader (0x51) so the program starts
+func (e *flashEnv) stkLeave(ctx context.Context, io *flashIO, prog *flashProgress) error {
+	prog.set("Starting the board program", 97)
 	if err := stkCmd(io, []byte{0x51, stkEOP}, 0); err != nil {
 		return err
 	}
 	return e.sleep(ctx, 500*time.Millisecond)
+}
+
+// stkReadApp reads the first size bytes of flash, one page at a time: 0x55 sets the word address
+// (little endian), then 0x74 + size (high, low) + 'F' + 0x20 answers 0x14, the data and 0x10.
+// progress goes from lo to hi percent
+func stkReadApp(io *flashIO, size int, prog *flashProgress, lo, hi int) ([]byte, error) {
+	pages := (size + stkPage - 1) / stkPage
+	out := make([]byte, 0, pages*stkPage)
+	for i := 0; i < pages; i++ {
+		prog.set("Reading the board", lo+i*(hi-lo)/pages)
+		if err := stkLoadAddr(io, i*stkPage/2); err != nil {
+			return nil, err
+		}
+		r, err := stkRead(io, []byte{0x74, 0, stkPage, 'F', stkEOP}, stkPage)
+		if err != nil {
+			return nil, fmt.Errorf("Read failed: %w", err)
+		}
+		out = append(out, r...)
+	}
+	return out[:size], nil
 }
 
 func stkLoadAddr(io *flashIO, word int) error {

@@ -16,6 +16,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - New: switch the sound output (for example speakers and headphones) from the tray menu or with a shortcut. Windows only. Settings > Keyboard.
 - New: Copy diagnostics in General > Help. It copies a report for bug reports. Your user name and folders are hidden.
 - New: Board lights in Board. Turn off the lights on the board, or let the L light blink to show the mode. Put the new board program on your board first (Program a board).
+- Program a board now saves a copy of the program on your board first. You can restore it later, or put your own .hex file on the board.
 - deej now also writes a crash log for errors deep inside Windows calls. Before, these errors closed deej without a log.
 
 ## 1.5.2 (2026-12-10)

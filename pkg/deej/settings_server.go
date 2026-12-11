@@ -174,6 +174,10 @@ var apiMethods = map[string][]string{
 	"/api/flash/start":     {http.MethodPost},
 	"/api/flash/status":    {http.MethodGet},
 	"/api/flash/cancel":    {http.MethodPost},
+	"/api/flash/backup":    {http.MethodPost},
+	"/api/flash/backups":   {http.MethodGet},
+	"/api/flash/restore":   {http.MethodPost},
+	"/api/flash/custom":    {http.MethodPost},
 }
 
 // maxAPIBody is the largest request body most endpoints read. import has its own, bigger limit
@@ -198,7 +202,9 @@ func (s *settingsServer) api(handler func(r *http.Request) (interface{}, error))
 			return
 		}
 
-		if r.URL.Path != "/api/import" {
+		if r.URL.Path == "/api/flash/custom" {
+			r.Body = http.MaxBytesReader(w, r.Body, maxCustomHex+1024) // the handler applies the exact limit
+		} else if r.URL.Path != "/api/import" {
 			r.Body = http.MaxBytesReader(w, r.Body, maxAPIBody)
 		}
 
