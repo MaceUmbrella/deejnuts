@@ -755,6 +755,7 @@ function warningBox(text, bad) {
 
 function renderKeyWarnings() {
   const h = draft.config.hotkeys;
+  $("kbBoardNote").hidden = !live.connected;
   const boxes = [];
   if (h.keyboardSliders) {
     const { warnings } = modifierIssues(h.sliderModifiers.split("+"), h);
@@ -781,6 +782,8 @@ function renderKeyboard() {
 
   $("pauseHotkey").value = prettyHotkey(h.pause);
   $("outputHotkey").value = prettyHotkey(h.switchOutput || "");
+  $("nextModeHotkey").value = prettyHotkey(h.nextMode || "");
+  $("previousModeHotkey").value = prettyHotkey(h.previousMode || "");
   renderOutputs();
   switchRow("keyboardSliders", h.keyboardSliders);
 
@@ -852,8 +855,8 @@ function captureHotkey(e, field = "pause") {
     toast(`${prettyHotkey(combo)} is a keyboard slider key. Select a different shortcut.`, true);
     return;
   }
-  const other = field === "pause" ? h.switchOutput : h.pause;
-  if (other && other === combo) { toast(`${prettyHotkey(combo)} is already another shortcut. Select a different shortcut.`, true); return; }
+  const other = ["pause", "switchOutput", "nextMode", "previousMode"].filter((f) => f !== field).map((f) => h[f]).find((v) => v && v === combo);
+  if (other) { toast(`${prettyHotkey(combo)} is already another shortcut. Select a different shortcut.`, true); return; }
   h[field] = combo;
   renderKeyboard();
   changed();
@@ -1298,6 +1301,8 @@ async function loadState() {
   c.appearance = { ...DEFAULT_APPEARANCE, ...(c.appearance || {}) };
   c.hotkeys = c.hotkeys || { pause: "", keyboardSliders: false };
   c.hotkeys.switchOutput = c.hotkeys.switchOutput || "";
+  c.hotkeys.nextMode = c.hotkeys.nextMode || "";
+  c.hotkeys.previousMode = c.hotkeys.previousMode || "";
   c.audioOutput = c.audioOutput || { devices: [] };
   c.audioOutput.devices = c.audioOutput.devices || [];
   c.modes = c.modes || [];
@@ -1369,6 +1374,7 @@ async function pollLive() {
     if (JSON.stringify(live.categoryMatches) !== matchesBefore) paintMatches();
     if (JSON.stringify(live.mode || null) !== modeBefore) paintModeActive();
     if (JSON.stringify(live.hotkeyFailures || []) !== failuresBefore) { renderKeyWarnings(); renderModes(); }
+    $("kbBoardNote").hidden = !live.connected;
     renderStatus();
 
     const values = l.values || [];
@@ -1510,6 +1516,13 @@ function wire() {
   $("outputHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
   $("outputHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
   $("clearOutputHotkey").onclick = () => { draft.config.hotkeys.switchOutput = ""; renderKeyboard(); changed(); };
+  for (const [field, id] of [["nextMode", "nextModeHotkey"], ["previousMode", "previousModeHotkey"]]) {
+    $(id).onkeydown = (e) => captureHotkey(e, field);
+    $(id).onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
+    $(id).onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
+  }
+  $("clearNextModeHotkey").onclick = () => { draft.config.hotkeys.nextMode = ""; renderKeyboard(); changed(); };
+  $("clearPreviousModeHotkey").onclick = () => { draft.config.hotkeys.previousMode = ""; renderKeyboard(); changed(); };
   $("copyDiagnostics").onclick = copyDiagnostics;
   $("pauseHotkey").onkeydown = captureHotkey;
   $("pauseHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys…"; };

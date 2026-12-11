@@ -45,6 +45,10 @@ type Deej struct {
 	testing        atomic.Bool
 	onPauseChanged func(paused bool)
 
+	// hotkey thread (windows) and the last known "board connected" state
+	hotkeyThreadID    atomic.Uint32
+	boardWasConnected atomic.Bool
+
 	overlay *volumeOverlay
 
 	versionTag string // e.g. v1.3.0, empty for development builds

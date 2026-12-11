@@ -237,9 +237,26 @@
           </div>
           <div class="output-list" id="outputList"></div>
         </div>
+        <div class="card" id="modeHotkeysCard">
+          <h3>Mode shortcuts</h3>
+          <div class="setting">
+            <div class="text"><strong>Next mode</strong><span class="muted small block">Click the box, then push the keys. Each push selects the next mode. After the last mode, Default is next.</span></div>
+            <div class="row" style="flex-wrap:nowrap">
+              <input type="text" id="nextModeHotkey" class="hotkey" readonly placeholder="Off">
+              <button class="btn small ghost" id="clearNextModeHotkey">Clear</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Previous mode</strong><span class="muted small block">Click the box, then push the keys. Each push selects the mode before.</span></div>
+            <div class="row" style="flex-wrap:nowrap">
+              <input type="text" id="previousModeHotkey" class="hotkey" readonly placeholder="Off">
+              <button class="btn small ghost" id="clearPreviousModeHotkey">Clear</button>
+            </div>
+          </div>
+        </div>
         <div class="card">
           <h3>Keyboard sliders</h3>
-          <label class="setting"><div class="text"><strong>Use keyboard sliders</strong><span class="muted small block">For laptops, or to try deej nuts without a board. Hold the modifier keys and push a key in the column of a slider.</span></div>
+          <label class="setting"><div class="text"><strong>Use keyboard sliders</strong><span class="muted small block">For laptops, or to try deej nuts without a board. Hold the modifier keys and push a key in the column of a slider.</span><span class="muted small block" id="kbBoardNote" hidden>Off while a board is connected.</span></div>
             <input type="checkbox" class="switch-input" id="keyboardSliders"><span class="switch"></span></label>
           <div class="setting">
             <div class="text"><strong>Modifier keys</strong><span class="muted small block">Hold these keys with the slider keys. Some combinations are not available because Windows uses them.</span></div>

@@ -105,3 +105,35 @@ func TestStepVolumeRepeatsWithBoard(t *testing.T) {
 		t.Fatalf("after a slider move, step = %v, want 0.45", v)
 	}
 }
+
+func TestNextPreviousModeHotkeys(t *testing.T) {
+	h := hotkeysFromMap(map[string]string{"next_mode": " Ctrl+Alt+Right ", "previous_mode": "ctrl+alt+left"})
+	if h.NextMode != "ctrl+alt+right" || h.PreviousMode != "ctrl+alt+left" {
+		t.Fatalf("got %q %q", h.NextMode, h.PreviousMode)
+	}
+	if n := h.normalized(); n.NextMode != h.NextMode || n.PreviousMode != h.PreviousMode {
+		t.Fatalf("normalized lost the mode shortcuts: %+v", n)
+	}
+	if d := defaultHotkeys(); d.NextMode != "" || d.PreviousMode != "" {
+		t.Fatal("mode shortcuts must be empty by default")
+	}
+}
+
+// the slider keys are off while a board is connected, and on again when it goes away
+func TestKeyboardSlidersOffWithBoard(t *testing.T) {
+	d := &Deej{config: &CanonicalConfig{}}
+	d.serial = &SerialIO{deej: d}
+	d.config.Hotkeys.KeyboardSliders = true
+	if !d.keyboardSlidersOn() {
+		t.Fatal("must be on without a board")
+	}
+	d.serial.connected = true
+	if d.keyboardSlidersOn() {
+		t.Fatal("must be off with a board")
+	}
+	d.config.Hotkeys.KeyboardSliders = false
+	d.serial.connected = false
+	if d.keyboardSlidersOn() {
+		t.Fatal("must be off when the setting is off")
+	}
+}

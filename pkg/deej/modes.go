@@ -297,6 +297,18 @@ func validateModes(ec *EditableConfig) error {
 	if k := hotkeyKey(ec.Hotkeys.SwitchOutput); k != "" {
 		keys[k] = "the sound output shortcut"
 	}
+	for _, g := range []struct{ shortcut, label string }{
+		{ec.Hotkeys.NextMode, "the next mode shortcut"}, {ec.Hotkeys.PreviousMode, "the previous mode shortcut"},
+	} {
+		k := hotkeyKey(g.shortcut)
+		if k == "" {
+			continue
+		}
+		if other, dup := keys[k]; dup {
+			return fmt.Errorf("%s is the same as %s. Use a different shortcut.", capitalFirst(g.label), other)
+		}
+		keys[k] = g.label
+	}
 
 	for _, m := range ec.Modes {
 		name := cleanModeName(m.Name)
@@ -527,6 +539,8 @@ type modeManager struct {
 	remembered map[rememberKey]*rememberedVolume
 	overlayGen int
 	running    map[string]bool
+	// set when a board connects: the first settled reading of the mode slider picks the mode
+	applyOnConnect bool
 	// dismissed modes do not switch on by app until none of their apps run (set when the user
 	// selects Default by hand while such an app runs). dismissNow asks autoLoop to fill it
 	dismissed  map[string]bool
@@ -722,6 +736,75 @@ func (mm *modeManager) ActivateIndex(i int) {
 	}
 }
 
+// cycleIndex gives the place after (or before) cur in a list of n, going round at the ends
+func cycleIndex(cur, n int, forward bool) int {
+	if n <= 0 {
+		return 0
+	}
+	if cur < 0 || cur >= n {
+		cur = 0
+	}
+	if forward {
+		return (cur + 1) % n
+	}
+	return (cur + n - 1) % n
+}
+
+// activeZone gives the zone of the active mode: 0 = Default, 1.. = place in the mode list
+func (mm *modeManager) activeZone(modes []Mode) int {
+	active, _ := mm.State()
+	for i, m := range modes {
+		if strings.EqualFold(m.Name, active) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func zoneName(modes []Mode, zone int) string {
+	if zone > 0 && zone <= len(modes) {
+		return modes[zone-1].Name
+	}
+	return defaultModeName
+}
+
+// Cycle picks the next (or previous) mode by hand: Default, mode 1 ... the last mode, Default
+func (mm *modeManager) Cycle(forward bool) {
+	modes := mm.configModes()
+	z := cycleIndex(mm.activeZone(modes), len(modes)+1, forward)
+	if err := mm.Activate(zoneName(modes, z), true); err != nil {
+		mm.d.logger.Warnw("Mode shortcut failed", "error", err)
+	}
+}
+
+// StepZone moves the mode selector one zone up (towards Default) or down, from the keyboard.
+// it stops at the ends
+func (mm *modeManager) StepZone(up bool) {
+	modes := mm.configModes()
+	z := mm.activeZone(modes)
+	if up {
+		z--
+	} else {
+		z++
+	}
+	if z < 0 || z > len(modes) {
+		return
+	}
+	mm.lock.Lock()
+	mm.sliderZone = z
+	mm.lock.Unlock()
+	if err := mm.Activate(zoneName(modes, z), true); err != nil {
+		mm.d.logger.Warnw("Mode selector could not switch", "error", err)
+	}
+}
+
+// armConnectApply makes the next settled reading of the mode slider pick the mode (a connect)
+func (mm *modeManager) armConnectApply() {
+	mm.lock.Lock()
+	mm.applyOnConnect = true
+	mm.lock.Unlock()
+}
+
 // Unlock lets auto-switch work again
 func (mm *modeManager) Unlock() {
 	mm.lock.Lock()
@@ -870,8 +953,17 @@ func (mm *modeManager) HandleSliderPosition(pos float32, settling bool) {
 
 	mm.lock.Lock()
 	if settling || mm.sliderZone < 0 || mm.sliderZone >= zones {
-		mm.sliderZone = zoneFromPosition(1-pos, zones, -1)
+		z := zoneFromPosition(1-pos, zones, -1)
+		mm.sliderZone = z
+		// after a connect (not a reload) the slider decides the mode
+		apply := settling && mm.applyOnConnect
+		mm.applyOnConnect = false
 		mm.lock.Unlock()
+		if apply && z != mm.activeZone(modes) {
+			if err := mm.Activate(zoneName(modes, z), true); err != nil {
+				mm.d.logger.Warnw("Mode slider could not switch", "error", err)
+			}
+		}
 		return
 	}
 	z := zoneFromPosition(1-pos, zones, mm.sliderZone)
@@ -1315,4 +1407,11 @@ func (s *settingsServer) handleModeActivate(r *http.Request) (interface{}, error
 func (s *settingsServer) handleModeUnlock(r *http.Request) (interface{}, error) {
 	s.deej.modes.Unlock()
 	return s.modesResponse(), nil
+}
+
+func capitalFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

@@ -198,6 +198,10 @@ func (sio *SerialIO) Start() error {
 	sio.lastGoodPort = portName
 	sio.health.recordConnect()
 	sio.stateLock.Unlock()
+	// the mode slider picks its mode from the first reading after a connect (not after a reload)
+	if sio.deej.modes != nil {
+		sio.deej.modes.armConnectApply()
+	}
 	sio.notifyConnectionChange()
 
 	// treat the first reading after every (re)connect like the very first one: all sliders get
@@ -367,6 +371,8 @@ func (sio *SerialIO) setConnectionChangeHandler(handler func()) {
 }
 
 func (sio *SerialIO) notifyConnectionChange() {
+	// the keyboard slider shortcuts are off while a board is connected
+	sio.deej.boardConnectionChanged()
 	sio.stateLock.Lock()
 	handler := sio.onConnectionChange
 	sio.stateLock.Unlock()
@@ -802,6 +808,12 @@ func (sio *SerialIO) forgetKeyboardVolume(slider int) {
 // volume percent, so curve and dead zone don't change its size
 func (sio *SerialIO) StepVolume(slider int, stepPercent int, up bool) {
 	if slider < 0 || slider > 63 {
+		return
+	}
+
+	// the mode selector steps through the modes, one zone for each key press
+	if sio.deej != nil && sio.deej.modes != nil && sio.deej.modes.isModeSlider(slider) {
+		sio.deej.modes.StepZone(up)
 		return
 	}
 

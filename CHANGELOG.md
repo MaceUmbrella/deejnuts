@@ -11,6 +11,10 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - Ready-made modes to start from: Focus, Gaming, Call, Night, Movie and Stream.
 - Mode slider: set a slider to "Mode selector". Each part of its travel selects one mode. The top is Default. The quick popup shows the active mode next to this slider.
 - Change the mode from the tray menu, the quick popup or a shortcut per mode.
+- New shortcuts for the next mode and the previous mode. They go round: Default, each mode, then Default again. Settings > Keyboard.
+- When a board connects, the mode slider selects the mode that matches its position. A settings reload does not change the mode.
+- Keyboard sliders: when a keyboard slider is the mode selector, each key push moves one mode.
+- Keyboard sliders are off while a board is connected. They work again when you unplug the board. The setting does not change.
 - A mode can start when one of its apps is in focus, for example a game. When all its apps close, deej goes back to Default. When you select a mode yourself, it stays locked until you select Default.
 - When a mode makes an app louder, the volume goes up slowly. A lower volume applies at once.
 - New: switch the sound output (for example speakers and headphones) from the tray menu or with a shortcut. Windows only. Settings > Keyboard.

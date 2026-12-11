@@ -120,6 +120,8 @@ async function loadOutput() {
     $("volumeOverlay").checked = !!state.config.automations.volumeOverlay;
     $("keyboardSliders").checked = !!(state.config.hotkeys && state.config.hotkeys.keyboardSliders);
     $("testing").checked = !!live.testing;
+    // the slider keys do not work while a board is connected, but the setting stays
+    $("kbLabel").textContent = live.connected ? "Keyboard sliders (off while a board is connected)" : "Keyboard sliders";
     for (const input of document.querySelectorAll(".menu .switch-input")) renderSwitch(input);
     // apps that wait for a yes show as a count on "Settings"
     const waiting = (live.pending || []).length;

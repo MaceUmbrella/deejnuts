@@ -628,6 +628,11 @@ func validateEditableConfig(ec *EditableConfig) error {
 			return fmt.Errorf("The pause shortcut and the sound output shortcut must be different.")
 		}
 	}
+	for _, nm := range []struct{ shortcut, what string }{{ec.Hotkeys.NextMode, "next mode"}, {ec.Hotkeys.PreviousMode, "previous mode"}} {
+		if s := strings.TrimSpace(nm.shortcut); s != "" && !validHotkey(s) {
+			return fmt.Errorf("The %s shortcut is not valid. Use modifier keys and one key, for example ctrl+alt+n.", nm.what)
+		}
+	}
 	if !validBoardLights(ec.BoardLights) {
 		return fmt.Errorf("The board lights setting is not valid. Use normal, off or modes.")
 	}

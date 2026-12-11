@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -220,6 +221,19 @@ func TestValidateModes(t *testing.T) {
 		{"hotkey as other mode", func(ec *EditableConfig) {
 			ec.Modes = []Mode{{Name: "A", Hotkey: "ctrl+g"}, {Name: "B", Hotkey: "g+ctrl"}}
 		}, false},
+		{"hotkey as next mode", func(ec *EditableConfig) {
+			ec.Hotkeys.NextMode = "ctrl+alt+right"
+			ec.Modes = []Mode{{Name: "A", Hotkey: "alt+ctrl+right"}}
+		}, false},
+		{"previous mode as next mode", func(ec *EditableConfig) {
+			ec.Hotkeys.NextMode = "ctrl+alt+n"
+			ec.Hotkeys.PreviousMode = "alt+ctrl+n"
+			ec.Modes = []Mode{{Name: "A"}}
+		}, false},
+		{"previous mode as pause", func(ec *EditableConfig) {
+			ec.Hotkeys.PreviousMode = "ctrl+shift+alt+p"
+			ec.Modes = []Mode{{Name: "A"}}
+		}, false},
 		{"hotkey as output", func(ec *EditableConfig) {
 			ec.Hotkeys.SwitchOutput = "ctrl+o"
 			ec.Modes = []Mode{{Name: "A", Hotkey: "ctrl+o"}}
@@ -329,5 +343,113 @@ func TestRememberedPerSession(t *testing.T) {
 	}
 	if absDiff(a.GetVolume(), 0.9) > 0.0001 || absDiff(b.GetVolume(), 0.5) > 0.0001 {
 		t.Fatalf("restore mixed sessions: %v %v", a.GetVolume(), b.GetVolume())
+	}
+}
+
+// a test mode manager with modes A and B. the mode state file goes to a temporary folder
+func newCycleTestManager(t *testing.T, active string) *modeManager {
+	t.Helper()
+	old, _ := os.Getwd()
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chdir(old) })
+
+	m, _, _ := newTestMap(t, false, map[string]*fakeSession{}, map[int]string{0: "deej.mode"})
+	m.deej.config.Modes = []Mode{{Name: "A"}, {Name: "B"}}
+	mm := &modeManager{d: m.deej, active: active, sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}}
+	m.deej.modes = mm
+	return mm
+}
+
+// the slider top is Default, so a position of 0.9 is zone 0 and 0.1 is the last mode
+func TestModeSliderFollowsPositionAtConnect(t *testing.T) {
+	mm := newCycleTestManager(t, defaultModeName)
+
+	// a reload (no connect) never changes the mode
+	mm.HandleSliderPosition(0.1, true)
+	if a, _ := mm.State(); a != defaultModeName {
+		t.Fatalf("reload changed the mode to %s", a)
+	}
+
+	// a connect does, once
+	mm.armConnectApply()
+	mm.HandleSliderPosition(0.1, true)
+	if a, locked := mm.State(); a != "B" || !locked {
+		t.Fatalf("connect: mode = %s locked = %v, want B locked", a, locked)
+	}
+	mm.HandleSliderPosition(0.9, true) // a later reload reading: no change
+	if a, _ := mm.State(); a != "B" {
+		t.Fatalf("second reading changed the mode to %s", a)
+	}
+
+	// a connect with the slider at the top gives Default (and unlocks)
+	mm.armConnectApply()
+	mm.HandleSliderPosition(0.95, true)
+	if a, locked := mm.State(); a != defaultModeName || locked {
+		t.Fatalf("connect at top: %s %v", a, locked)
+	}
+
+	// the slider is in the zone of the active mode: nothing changes
+	mm.armConnectApply()
+	mm.HandleSliderPosition(0.95, true)
+	if a, _ := mm.State(); a != defaultModeName {
+		t.Fatalf("same zone changed the mode to %s", a)
+	}
+}
+
+func TestCycleIndex(t *testing.T) {
+	cases := []struct {
+		cur, n  int
+		forward bool
+		want    int
+	}{{0, 3, true, 1}, {2, 3, true, 0}, {0, 3, false, 2}, {1, 3, false, 0}, {5, 3, true, 1}, {0, 1, true, 0}, {0, 0, true, 0}}
+	for _, c := range cases {
+		if got := cycleIndex(c.cur, c.n, c.forward); got != c.want {
+			t.Errorf("cycleIndex(%d,%d,%v) = %d, want %d", c.cur, c.n, c.forward, got, c.want)
+		}
+	}
+}
+
+func TestCycleModesWraps(t *testing.T) {
+	mm := newCycleTestManager(t, defaultModeName)
+	want := []string{"A", "B", defaultModeName, "A"}
+	for _, w := range want {
+		mm.Cycle(true)
+		if a, _ := mm.State(); a != w {
+			t.Fatalf("next: got %s, want %s", a, w)
+		}
+	}
+	mm.Cycle(false)
+	if a, _ := mm.State(); a != defaultModeName {
+		t.Fatalf("previous: got %s", a)
+	}
+	mm.Cycle(false)
+	if a, _ := mm.State(); a != "B" {
+		t.Fatalf("previous wrap: got %s", a)
+	}
+}
+
+// the slider keys step through the modes zone by zone when a slider is the mode selector
+func TestStepVolumeStepsModes(t *testing.T) {
+	mm := newCycleTestManager(t, defaultModeName)
+	sio := mm.d.serial
+	sio.StepVolume(0, 5, false)
+	if a, _ := mm.State(); a != "A" {
+		t.Fatalf("down: got %s, want A", a)
+	}
+	sio.StepVolume(0, 5, false)
+	sio.StepVolume(0, 5, false) // at the end: stays
+	if a, _ := mm.State(); a != "B" {
+		t.Fatalf("down: got %s, want B", a)
+	}
+	sio.StepVolume(0, 5, true)
+	if a, _ := mm.State(); a != "A" {
+		t.Fatalf("up: got %s, want A", a)
+	}
+	sio.StepVolume(0, 5, true)
+	sio.StepVolume(0, 5, true) // at the top: stays
+	if a, _ := mm.State(); a != defaultModeName {
+		t.Fatalf("up: got %s, want Default", a)
 	}
 }

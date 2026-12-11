@@ -24,6 +24,8 @@ const (
 	hotkeyReloadMsg = win.WM_APP + 2
 	hotkeyPauseID   = 1
 	hotkeyOutputID  = 2
+	hotkeyNextID    = 3
+	hotkeyPrevID    = 4
 	hotkeyModeID    = 10  // + index of the mode, up to 49
 	hotkeySliderID  = 100 // + slider*4 + level
 )
@@ -118,7 +120,9 @@ func (d *Deej) startHotkeys() {
 	go func() {
 		defer recoverCrash()
 		runtime.LockOSThread()
-		threadID <- windows.GetCurrentThreadId()
+		tid := windows.GetCurrentThreadId()
+		d.hotkeyThreadID.Store(tid)
+		threadID <- tid
 
 		registered := []int{}
 		register := func() {
@@ -148,6 +152,20 @@ func (d *Deej) startHotkeys() {
 					}
 				}
 			}
+			for _, nm := range []struct {
+				id       int
+				shortcut string
+				what     string
+			}{{hotkeyNextID, hk.NextMode, "next mode"}, {hotkeyPrevID, hk.PreviousMode, "previous mode"}} {
+				if mods, vk, ok := parseHotkey(nm.shortcut); ok {
+					if r, _, _ := procRegisterHotKey.Call(0, uintptr(nm.id), uintptr(mods|modNoRepeat), uintptr(vk)); r != 0 {
+						registered = append(registered, nm.id)
+					} else {
+						failed = append(failed, nm.shortcut)
+						d.logger.Warnw("Couldn't register a mode shortcut, another app may use it", "what", nm.what, "shortcut", nm.shortcut)
+					}
+				}
+			}
 			for i, mode := range d.config.Modes {
 				if i >= maxModes {
 					break
@@ -161,7 +179,8 @@ func (d *Deej) startHotkeys() {
 					}
 				}
 			}
-			if hk.KeyboardSliders {
+			// the slider keys are off while a board is connected (boardConnectionChanged posts a reload)
+			if d.keyboardSlidersOn() {
 				mods, _, _ := parseHotkey(hk.SliderModifiers + "+a")
 				if mods == 0 {
 					mods = modControl | modShift
@@ -213,6 +232,12 @@ func (d *Deej) startHotkeys() {
 							d.logger.Warnw("Sound output shortcut failed", "error", err)
 						}
 					}()
+				case id == hotkeyNextID || id == hotkeyPrevID:
+					forward := id == hotkeyNextID
+					go func() {
+						defer d.recoverFromPanic()
+						d.modes.Cycle(forward)
+					}()
 				case id >= hotkeyModeID && id < hotkeyModeID+maxModes:
 					index := id - hotkeyModeID
 					go func() {
@@ -220,6 +245,9 @@ func (d *Deej) startHotkeys() {
 						d.modes.ActivateIndex(index)
 					}()
 				case id >= hotkeySliderID:
+					if d.boardConnected() {
+						break
+					}
 					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4
 					if d.config.Hotkeys.SliderKeys == sliderKeysLevels {
 						go func() {
@@ -248,6 +276,13 @@ func (d *Deej) startHotkeys() {
 			procPostThreadMessageW.Call(uintptr(tid), hotkeyReloadMsg, 0, 0)
 		}
 	}()
+}
+
+// refreshHotkeys asks the hotkey thread to register the shortcuts again
+func (d *Deej) refreshHotkeys() {
+	if tid := d.hotkeyThreadID.Load(); tid != 0 {
+		procPostThreadMessageW.Call(uintptr(tid), hotkeyReloadMsg, 0, 0)
+	}
 }
 
 // validHotkey reports whether deej can register this shortcut (used by the settings save check)

@@ -33,7 +33,9 @@ const configKeyHotkeys = "hotkeys"
 type Hotkeys struct {
 	Pause           string `json:"pause"`           // e.g. "ctrl+shift+alt+p", empty = off
 	SwitchOutput    string `json:"switchOutput"`    // shortcut that switches the sound output, empty = off
-	KeyboardSliders bool   `json:"keyboardSliders"` // modifiers + 1/Q/A/Z (slider 1), 2/W/S/X (slider 2)...
+	NextMode        string `json:"nextMode"`        // shortcut for the next mode (Default, mode 1, ... then Default again), empty = off
+	PreviousMode    string `json:"previousMode"`    // shortcut for the previous mode, empty = off
+	KeyboardSliders bool   `json:"keyboardSliders"` // modifiers + 1/Q/A/Z (slider 1), 2/W/S/X (slider 2)... (off while a board is connected)
 
 	// SliderModifiers are held with the keyboard slider keys, e.g. "ctrl+shift"
 	SliderModifiers string `json:"sliderModifiers"`
@@ -69,6 +71,12 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 	if v, ok := raw["switch_output"]; ok {
 		h.SwitchOutput = strings.ToLower(strings.TrimSpace(v))
 	}
+	if v, ok := raw["next_mode"]; ok {
+		h.NextMode = strings.ToLower(strings.TrimSpace(v))
+	}
+	if v, ok := raw["previous_mode"]; ok {
+		h.PreviousMode = strings.ToLower(strings.TrimSpace(v))
+	}
 	if v, ok := raw["keyboard_sliders"]; ok {
 		h.KeyboardSliders = strings.EqualFold(strings.TrimSpace(v), "true")
 	}
@@ -87,7 +95,7 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 
 func (h Hotkeys) normalized() Hotkeys {
 	return hotkeysFromMap(map[string]string{
-		"pause": h.Pause, "switch_output": h.SwitchOutput, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
+		"pause": h.Pause, "switch_output": h.SwitchOutput, "next_mode": h.NextMode, "previous_mode": h.PreviousMode, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
 		"slider_modifiers": h.SliderModifiers, "slider_keys": h.SliderKeys, "slider_step": strconv.Itoa(h.SliderStep),
 	})
 }
@@ -140,6 +148,28 @@ func steppedPosition(current float32, stepPercent int, up bool) float32 {
 		index--
 	}
 	return float32(math.Max(0, math.Min(1, index*step)))
+}
+
+// boardConnected tells if a real board is connected (not virtual or testing values)
+func (d *Deej) boardConnected() bool {
+	return d != nil && d.serial != nil && d.serial.Status().Connected
+}
+
+// keyboardSlidersOn tells if the slider keys work now: the setting is on and no board is connected
+func (d *Deej) keyboardSlidersOn() bool {
+	return d.config.Hotkeys.KeyboardSliders && !d.boardConnected()
+}
+
+// boardConnectionChanged re-registers the shortcuts when a board connects or goes away. it does
+// nothing when the connected state is the same as last time (so not on every serial line)
+func (d *Deej) boardConnectionChanged() {
+	if d == nil || d.serial == nil {
+		return
+	}
+	connected := d.boardConnected()
+	if d.boardWasConnected.Swap(connected) != connected {
+		d.refreshHotkeys()
+	}
 }
 
 // stepSlider nudges a slider by the configured step, from where it is now

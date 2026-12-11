@@ -163,10 +163,15 @@ func (d *Deej) buildDiagnostics() string {
 	head("Features")
 	line("Paused: %s", yesNo(d.Paused()))
 	line("Testing mode: %s", yesNo(d.Testing()))
-	line("Keyboard sliders: %s", yesNo(d.config.Hotkeys.KeyboardSliders))
+	if d.config.Hotkeys.KeyboardSliders && d.boardConnected() {
+		line("Keyboard sliders: yes (off: board connected)")
+	} else {
+		line("Keyboard sliders: %s", yesNo(d.config.Hotkeys.KeyboardSliders))
+	}
 	line("Volume popup: %s", yesNo(d.config.Automations.VolumeOverlay))
 	line("Follow device changes: %s", yesNo(d.config.Automations.FollowDeviceChange))
 	line("Pause shortcut: %q, switch output shortcut: %q", d.config.Hotkeys.Pause, d.config.Hotkeys.SwitchOutput)
+	line("Next mode shortcut: %q, previous mode shortcut: %q", d.config.Hotkeys.NextMode, d.config.Hotkeys.PreviousMode)
 	failures := strings.Join(HotkeyFailures(), ", ")
 	if failures == "" {
 		failures = "none"

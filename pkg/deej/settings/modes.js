@@ -52,7 +52,7 @@ function captureModeHotkey(e, m, input) {
     toast(`${prettyHotkey(combo)} is a keyboard slider key. Select a different shortcut.`, true);
     return;
   }
-  const others = [[h.pause, "the pause shortcut"], [h.switchOutput, "the sound output shortcut"],
+  const others = [[h.pause, "the pause shortcut"], [h.switchOutput, "the sound output shortcut"], [h.nextMode, "the next mode shortcut"], [h.previousMode, "the previous mode shortcut"],
     ...draft.config.modes.filter((o) => o !== m).map((o) => [o.hotkey, `the shortcut of the mode ${o.name || "without a name"}`])];
   const taken = others.find(([k]) => k && k === combo);
   if (taken) { toast(`${prettyHotkey(combo)} is already ${taken[1]}. Select a different shortcut.`, true); return; }
