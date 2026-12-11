@@ -14,6 +14,7 @@ import (
 	ps "github.com/mitchellh/go-ps"
 	wca "github.com/moutend/go-wca"
 	"go.uber.org/zap"
+	"golang.org/x/sys/windows"
 )
 
 type wcaSessionFinder struct {
@@ -616,11 +617,18 @@ func (sf *wcaSessionFinder) noopCallback() (hResult uintptr) {
 	return
 }
 
+var procPropVariantClear = windows.NewLazySystemDLL("ole32.dll").NewProc("PropVariantClear")
+
 // propString reads a PROPVARIANT string safely. go-wca PROPVARIANT.String() reads memory at Val
 // without checking the type, so a device without the property (VT_EMPTY, Val 0) would crash deej
-// with an access violation. It frees the string, so call it once per GetValue
+// with an access violation. It copies the string, then clears the PROPVARIANT (frees the string
+// that GetValue allocated), so call it once per GetValue
 func propString(v *wca.PROPVARIANT) string {
-	if v == nil || v.VT != ole.VT_LPWSTR || v.Val == 0 {
+	if v == nil {
+		return ""
+	}
+	defer procPropVariantClear.Call(uintptr(unsafe.Pointer(v)))
+	if v.VT != ole.VT_LPWSTR || v.Val == 0 {
 		return ""
 	}
 	return v.String()

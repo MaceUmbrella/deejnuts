@@ -70,11 +70,30 @@ func onOutputThread(fn func()) error {
 
 // listOutputs returns the active playback devices and the id of the default (console) one
 func listOutputs() (devices []OutputDevice, currentID string, err error) {
-	devices = []OutputDevice{}
-	if runErr := onOutputThread(func() { devices, currentID, err = listOutputsCOM() }); runErr != nil {
+	// the job writes into its own result and sends it on a buffered channel: after a timeout it may
+	// still run, and must not touch the return values of a caller that has gone
+	type listResult struct {
+		devices []OutputDevice
+		id      string
+		err     error
+	}
+	res := make(chan listResult, 1)
+	if runErr := onOutputThread(func() {
+		var r listResult
+		r.devices, r.id, r.err = listOutputsCOM()
+		res <- r
+	}); runErr != nil {
 		return nil, "", runErr
 	}
-	return devices, currentID, err
+	select {
+	case r := <-res:
+		if r.devices == nil {
+			r.devices = []OutputDevice{}
+		}
+		return r.devices, r.id, r.err
+	case <-time.After(15 * time.Second):
+		return nil, "", errors.New("Windows did not answer in time.")
+	}
 }
 
 func listOutputsCOM() ([]OutputDevice, string, error) {
@@ -146,11 +165,17 @@ func deviceID(dev *wca.IMMDevice) (string, error) {
 }
 
 // setDefaultOutput makes the device the default for console, multimedia and communications
-func setDefaultOutput(id string) (err error) {
-	if runErr := onOutputThread(func() { err = setDefaultOutputCOM(id) }); runErr != nil {
+func setDefaultOutput(id string) error {
+	res := make(chan error, 1)
+	if runErr := onOutputThread(func() { res <- setDefaultOutputCOM(id) }); runErr != nil {
 		return runErr
 	}
-	return err
+	select {
+	case err := <-res:
+		return err
+	case <-time.After(15 * time.Second):
+		return errors.New("Windows did not answer in time.")
+	}
 }
 
 func setDefaultOutputCOM(id string) error {

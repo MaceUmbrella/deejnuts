@@ -88,7 +88,8 @@ type SerialIO struct {
 
 	// board lights: the commands sent last (see boardlights.go), guarded by lightsLock
 	lightsLock sync.Mutex
-	writeLock  sync.Mutex
+	writeLock  sync.Mutex // also guards conn and connected when they are assigned
+	writeBusy  bool       // a board write timed out and is still running, guarded by writeLock
 	lightsSent string
 
 	currentSliderPercentValues []float32
@@ -169,8 +170,9 @@ func (sio *SerialIO) Start() error {
 	// a port can be busy for a moment: a probe that is still closing it, or a board that the
 	// os has just added. try again for a short time instead of waiting for the next retry
 	openStarted := time.Now()
+	var conn io.ReadWriteCloser
 	for {
-		sio.conn, err = serial.Open(sio.connOptions)
+		conn, err = serial.Open(sio.connOptions)
 		if err == nil || !isPortBusy(err) || time.Since(openStarted) > portBusyRetryFor {
 			break
 		}
@@ -185,8 +187,11 @@ func (sio *SerialIO) Start() error {
 
 	namedLogger := sio.logger.Named(strings.ToLower(sio.connOptions.PortName))
 
-	namedLogger.Infow("Connected", "conn", sio.conn)
+	namedLogger.Infow("Connected", "conn", conn)
+	sio.writeLock.Lock()
+	sio.conn = conn
 	sio.connected = true
+	sio.writeLock.Unlock()
 
 	sio.stateLock.Lock()
 	sio.justConnected = true
@@ -580,14 +585,17 @@ func (sio *SerialIO) setupOnConfigReload() {
 }
 
 func (sio *SerialIO) close(logger *zap.SugaredLogger) {
+	// close first (it ends a write that hangs), then take writeLock only to clear the fields
 	if err := sio.conn.Close(); err != nil {
 		logger.Warnw("Failed to close serial connection", "error", err)
 	} else {
 		logger.Debug("Serial connection closed")
 	}
 
+	sio.writeLock.Lock()
 	sio.conn = nil
 	sio.connected = false
+	sio.writeLock.Unlock()
 	sio.notifyConnectionChange()
 }
 

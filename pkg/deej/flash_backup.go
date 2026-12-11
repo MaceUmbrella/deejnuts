@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -119,7 +120,7 @@ func saveFwBackup(dir string, board flashBoard, port string, data []byte, now ti
 		os.Remove(hexPath)
 		return "", err
 	}
-	pruneFwBackups(dir, maxFwBackups)
+	pruneFwBackups(dir, maxFwBackups, name)
 	return name, nil
 }
 
@@ -131,16 +132,27 @@ func fwBackupFiles(dir string) []string {
 	if err != nil {
 		return nil
 	}
-	type item struct{ name, key string }
+	type item struct {
+		name, stamp string
+		n           int // the "-N" suffix of a same-second copy, 0 = none
+	}
 	var items []item
 	for _, e := range entries {
 		if m := backupNameRe.FindStringSubmatch(e.Name()); m != nil && !e.IsDir() {
-			items = append(items, item{e.Name(), m[2]})
+			it := item{name: e.Name(), stamp: m[2]}
+			if len(m[2]) > len(backupTimeFormat) {
+				it.stamp = m[2][:len(backupTimeFormat)]
+				it.n, _ = strconv.Atoi(m[2][len(backupTimeFormat)+1:])
+			}
+			items = append(items, it)
 		}
 	}
 	sort.Slice(items, func(i, j int) bool {
-		if items[i].key != items[j].key {
-			return items[i].key > items[j].key
+		if items[i].stamp != items[j].stamp {
+			return items[i].stamp > items[j].stamp
+		}
+		if items[i].n != items[j].n {
+			return items[i].n > items[j].n
 		}
 		return items[i].name > items[j].name
 	})
@@ -151,10 +163,14 @@ func fwBackupFiles(dir string) []string {
 	return names
 }
 
-// pruneFwBackups keeps the newest keep backups
-func pruneFwBackups(dir string, keep int) {
+// pruneFwBackups keeps the newest keep backups. it never removes the file named protect
+// (the backup that was just written)
+func pruneFwBackups(dir string, keep int, protect string) {
 	names := fwBackupFiles(dir)
 	for i := keep; i < len(names); i++ {
+		if names[i] == protect {
+			continue
+		}
 		p := filepath.Join(dir, names[i])
 		os.Remove(p)
 		os.Remove(sidecarPath(p))

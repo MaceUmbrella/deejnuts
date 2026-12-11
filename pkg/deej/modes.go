@@ -505,6 +505,13 @@ func modeTemplates() []modeTemplate {
 
 // ---------- the manager ----------
 
+// rememberKey names one session: the app key and its place among the sessions of that app, so two
+// sessions of one app each keep their own original volume
+type rememberKey struct {
+	key string
+	idx int
+}
+
 type rememberedVolume struct {
 	orig float32 // volume before the limit
 	set  float32 // volume the limit set
@@ -517,7 +524,7 @@ type modeManager struct {
 	active     string
 	locked     bool
 	sliderZone int // zone of the mode slider, -1 = not known yet
-	remembered map[string]*rememberedVolume
+	remembered map[rememberKey]*rememberedVolume
 	overlayGen int
 	running    map[string]bool
 	// dismissed modes do not switch on by app until none of their apps run (set when the user
@@ -537,7 +544,7 @@ type modeState struct {
 }
 
 func newModeManager(d *Deej) *modeManager {
-	mm := &modeManager{d: d, active: defaultModeName, sliderZone: -1, remembered: map[string]*rememberedVolume{}}
+	mm := &modeManager{d: d, active: defaultModeName, sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}}
 	if raw, err := os.ReadFile(modeStateFile); err == nil {
 		var st modeState
 		if json.Unmarshal(raw, &st) == nil && strings.TrimSpace(st.Active) != "" {
@@ -675,6 +682,11 @@ func (mm *modeManager) Activate(name string, manual bool) error {
 	}
 
 	mm.lock.Lock()
+	if !manual && mm.locked {
+		// a manual pick came in after the caller read the state: keep it
+		mm.lock.Unlock()
+		return nil
+	}
 	prev, wasLocked := mm.active, mm.locked
 	mm.active = canonical
 	if manual {
@@ -922,8 +934,11 @@ func (mm *modeManager) enforceUnmapped(only map[string]bool) {
 		return
 	}
 	driven := m.drivenSessions()
+	seen := map[string]int{}
 	for _, s := range m.allSessions() {
 		key := s.Key()
+		rk := rememberKey{key, seen[key]}
+		seen[key]++
 		if only != nil && !only[key] {
 			continue
 		}
@@ -936,10 +951,10 @@ func (mm *modeManager) enforceUnmapped(only map[string]bool) {
 			continue
 		}
 		mm.lock.Lock()
-		if r, has := mm.remembered[key]; has {
+		if r, has := mm.remembered[rk]; has {
 			r.set = max
 		} else {
-			mm.remembered[key] = &rememberedVolume{orig: cur, set: max}
+			mm.remembered[rk] = &rememberedVolume{orig: cur, set: max}
 		}
 		mm.lock.Unlock()
 		mm.d.logger.Debugw("Mode limit lowers an app", "app", key, "from", cur, "to", max)
@@ -970,15 +985,20 @@ func (mm *modeManager) restoreRemembered() {
 	limits := mm.activeLimits()
 
 	mm.lock.Lock()
-	entries := map[string]rememberedVolume{}
+	entries := map[rememberKey]rememberedVolume{}
 	for k, r := range mm.remembered {
 		entries[k] = *r
 	}
 	mm.lock.Unlock()
 
-	for key, r := range entries {
-		sessions, _ := m.get(key)
+	for rk, r := range entries {
+		key := rk.key
+		all, _ := m.get(key)
 		_, stillLimited := limitMax(limits, key, m.categoryOf(key))
+		var sessions []Session
+		if rk.idx < len(all) {
+			sessions = all[rk.idx : rk.idx+1]
+		}
 		changed := false
 		for _, s := range sessions {
 			if !shouldRestore(s.GetVolume(), r.set) {
@@ -989,7 +1009,7 @@ func (mm *modeManager) restoreRemembered() {
 			continue // the new mode limits it too: keep the first volume
 		}
 		mm.lock.Lock()
-		delete(mm.remembered, key)
+		delete(mm.remembered, rk)
 		mm.lock.Unlock()
 		if stillLimited || len(sessions) == 0 {
 			continue

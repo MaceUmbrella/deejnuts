@@ -665,3 +665,22 @@ func TestCheckImageTooBig(t *testing.T) {
 		t.Fatal("junk accepted")
 	}
 }
+
+// the backup that was just written is never pruned, and "-10" sorts after "-9"
+func TestBackupPruneKeepsNewAndSortsNumeric(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"micro-2026-01-01_10-00-00.hex", "micro-2026-01-01_10-00-00-9.hex", "micro-2026-01-01_10-00-00-10.hex"} {
+		os.WriteFile(filepath.Join(dir, n), []byte(":00000001FF\n"), 0o644)
+	}
+	names := fwBackupFiles(dir)
+	if names[0] != "micro-2026-01-01_10-00-00-10.hex" || names[1] != "micro-2026-01-01_10-00-00-9.hex" {
+		t.Fatalf("order %v", names)
+	}
+	pruneFwBackups(dir, 1, "micro-2026-01-01_10-00-00.hex")
+	if _, err := os.Stat(filepath.Join(dir, "micro-2026-01-01_10-00-00.hex")); err != nil {
+		t.Fatal("protected backup was removed")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "micro-2026-01-01_10-00-00-9.hex")); err == nil {
+		t.Fatal("old backup was kept")
+	}
+}

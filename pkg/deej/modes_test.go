@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/viper"
 )
@@ -251,7 +252,7 @@ func TestSessionMapUsesActiveMode(t *testing.T) {
 	spotify := &fakeSession{key: "spotify.exe", vol: 0.9}
 	chrome := &fakeSession{key: "chrome.exe", vol: 0.9}
 	m, _, _ := newTestMap(t, false, map[string]*fakeSession{"spotify.exe": spotify, "chrome.exe": chrome}, map[int]string{0: "spotify.exe"})
-	mm := &modeManager{d: m.deej, active: "Gaming", sliderZone: -1, remembered: map[string]*rememberedVolume{}}
+	mm := &modeManager{d: m.deej, active: "Gaming", sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}}
 	m.deej.modes = mm
 	m.deej.config.Modes = []Mode{{Name: "Gaming", Limits: []ModeLimit{{"spotify.exe", 30}},
 		Sliders: map[string]ModeSlider{"0": {Targets: []string{"chrome.exe"}, Name: "Web"}}}}
@@ -292,5 +293,41 @@ func TestDismissedModeStaysOffUntilAppsStop(t *testing.T) {
 	}
 	if next, change := autoSwitchDecision(withoutDismissed(modes, dismissed), defaultModeName, false, []string{"game.exe"}, running); !change || next != "Gaming" {
 		t.Fatalf("mode did not switch on again: %s %v", next, change)
+	}
+}
+
+// an automatic switch must not override a manual lock that came in after the decision
+func TestAutoActivateKeepsLock(t *testing.T) {
+	m, _, _ := newTestMap(t, false, map[string]*fakeSession{}, map[int]string{})
+	m.deej.config.Modes = []Mode{{Name: "Gaming"}}
+	mm := &modeManager{d: m.deej, active: "Gaming", locked: true, sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}}
+	if err := mm.Activate(defaultModeName, false); err != nil {
+		t.Fatal(err)
+	}
+	if a, l := mm.State(); a != "Gaming" || !l {
+		t.Fatalf("lock was overridden: %s %v", a, l)
+	}
+}
+
+// two sessions of one app keep separate original volumes
+func TestRememberedPerSession(t *testing.T) {
+	a := &fakeSession{key: "chrome.exe", vol: 0.3}
+	b := &fakeSession{key: "chrome.exe", vol: 0.3}
+	m, _, _ := newTestMap(t, false, map[string]*fakeSession{}, map[int]string{})
+	m.m["chrome.exe"] = []Session{a, b}
+	mm := &modeManager{d: m.deej, active: defaultModeName, sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{
+		{"chrome.exe", 0}: {orig: 0.9, set: 0.3},
+		{"chrome.exe", 1}: {orig: 0.5, set: 0.3},
+	}}
+	m.deej.modes = mm
+	m.deej.sessions = m
+	m.deej.config.Automations.RampSeconds = 0.5
+	mm.restoreRemembered()
+	// the restore ramps up gently: wait for it
+	for i := 0; i < 40 && (absDiff(a.GetVolume(), 0.9) > 0.0001 || absDiff(b.GetVolume(), 0.5) > 0.0001); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if absDiff(a.GetVolume(), 0.9) > 0.0001 || absDiff(b.GetVolume(), 0.5) > 0.0001 {
+		t.Fatalf("restore mixed sessions: %v %v", a.GetVolume(), b.GetVolume())
 	}
 }

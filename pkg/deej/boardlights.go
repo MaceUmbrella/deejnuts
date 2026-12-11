@@ -97,7 +97,13 @@ func (sio *SerialIO) SendCommands(lines ...string) {
 		sio.writeLock.Unlock()
 		return
 	}
+	if sio.writeBusy {
+		sio.writeLock.Unlock()
+		sio.logger.Debug("Board write still in progress, command skipped")
+		return
+	}
 	data := []byte(strings.Join(lines, "\n") + "\n")
+	sio.writeBusy = true
 	done := make(chan error, 1)
 	go func() {
 		defer recoverCrash()
@@ -107,8 +113,17 @@ func (sio *SerialIO) SendCommands(lines ...string) {
 	var err error
 	select {
 	case err = <-done:
+		sio.writeBusy = false
 	case <-time.After(boardWriteTimeout):
 		err = fmt.Errorf("write timed out")
+		// the write may still run: block new sends until it ends
+		go func() {
+			defer recoverCrash()
+			<-done
+			sio.writeLock.Lock()
+			sio.writeBusy = false
+			sio.writeLock.Unlock()
+		}()
 	}
 	sio.writeLock.Unlock()
 	if err != nil {
