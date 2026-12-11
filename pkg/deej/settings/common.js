@@ -145,7 +145,19 @@ function appTile(t, onRemove, removeTitle) {
     for (const ch of base.toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
     tile.classList.add("letter");
     tile.style.setProperty("--hue", String(hash % 360));
-    img.replaceWith(el("span", { class: "tile-letter", "aria-hidden": "true" }, (base.match(/[a-z0-9]/i) || ["?"])[0].toUpperCase()));
+    const letter = el("span", { class: "tile-letter", "aria-hidden": "true" }, (base.match(/[a-z0-9]/i) || ["?"])[0].toUpperCase());
+    img.replaceWith(letter);
+    // right after deej starts, its list of installed apps can still be building: ask one more time
+    setTimeout(() => {
+      if (!letter.isConnected) return;
+      const again = el("img", { src: appIconURL(t) + "&retry=1", alt: "", draggable: "false" });
+      again.onload = () => {
+        if (!letter.isConnected) return;
+        tile.classList.remove("letter");
+        tile.style.removeProperty("--hue");
+        letter.replaceWith(again);
+      };
+    }, 2500);
   };
   tile.append(img);
   if (remove) tile.append(remove);

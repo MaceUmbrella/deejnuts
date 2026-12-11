@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
+	"unicode"
 )
 
 // endpoints for v1.3: board health, virtual sliders, backup/import and updates
@@ -94,7 +95,14 @@ func (s *settingsServer) handleOpenFolder(r *http.Request) (interface{}, error) 
 	var req struct {
 		Folder string `json:"folder"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req) // no body = the settings folder
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil && err != io.EOF { // no body = the settings folder
+		return nil, fmt.Errorf("bad request: %w", err)
+	}
+	if req.Folder != "" && req.Folder != "logs" {
+		return nil, fmt.Errorf("That folder is not known. Use logs, or leave it empty.")
+	}
 
 	dir := configDir()
 	if req.Folder == "logs" {
@@ -120,11 +128,12 @@ func (s *settingsServer) handleOpenURL(r *http.Request) (interface{}, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	if !strings.HasPrefix(req.URL, "https://github.com/") {
-		return nil, fmt.Errorf("only GitHub links can be opened")
+	link, err := validateGitHubURL(req.URL)
+	if err != nil {
+		return nil, err
 	}
+	req.URL = link
 
-	var err error
 	switch runtime.GOOS {
 	case "windows":
 		// rundll32 avoids cmd.exe mangling the & and ? in the url
@@ -176,4 +185,19 @@ func (s *settingsServer) handleReset(r *http.Request) (interface{}, error) {
 
 	s.logger.Infow("Reset settings to defaults", "backup", backup)
 	return map[string]string{"backup": backup}, nil
+}
+
+// validateGitHubURL accepts only a plain https://github.com/... link and returns it in clean form
+func validateGitHubURL(raw string) (string, error) {
+	bad := fmt.Errorf("Only GitHub links can be opened.")
+	for _, c := range raw {
+		if unicode.IsSpace(c) || unicode.IsControl(c) || c == '\\' {
+			return "", bad
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host != "github.com" || u.User != nil || u.Opaque != "" {
+		return "", bad
+	}
+	return u.String(), nil
 }

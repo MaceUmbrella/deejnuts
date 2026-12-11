@@ -180,7 +180,10 @@ func (m *sessionMap) getAndAddSessions() error {
 	m.knownKeys = current
 
 	if len(newKeys) > 0 && m.deej.config.Automations.MatchNewApps {
-		go m.matchSessionsToSliders(newKeys)
+		go func() {
+			defer recoverCrash()
+			m.matchSessionsToSliders(newKeys)
+		}()
 	}
 
 	return nil
@@ -190,6 +193,7 @@ func (m *sessionMap) setupOnConfigReload() {
 	configReloadedChannel := m.deej.config.SubscribeToChanges()
 
 	go func() {
+		defer recoverCrash()
 		for {
 			select {
 			case <-configReloadedChannel:
@@ -204,6 +208,7 @@ func (m *sessionMap) setupOnSliderMove() {
 	sliderEventsChannel := m.deej.serial.SubscribeToSliderMoveEvents()
 
 	go func() {
+		defer recoverCrash()
 		for {
 			select {
 			case event := <-sliderEventsChannel:
@@ -501,6 +506,7 @@ func (m *sessionMap) audioTargets() (apps []string, devices []string) {
 // startAutoRefresh re-scans audio sessions on the interval set in the config (0 = off)
 func (m *sessionMap) startAutoRefresh() {
 	go func() {
+		defer recoverCrash()
 		for {
 			interval := m.effectiveRefreshInterval()
 			if interval <= 0 {
@@ -746,7 +752,6 @@ func (m *sessionMap) setVolume(session Session, target float32, smooth bool) err
 		return nil
 	}
 
-
 	if !smooth || target-current < rampThreshold {
 		return session.SetVolume(target)
 	}
@@ -759,6 +764,7 @@ func (m *sessionMap) setVolume(session Session, target float32, smooth bool) err
 	m.rampLock.Unlock()
 
 	go func() {
+		defer recoverCrash()
 		const stepDelay = 100 * time.Millisecond
 		steps := int(clampRampSeconds(m.deej.config.Automations.RampSeconds) * 10)
 
@@ -816,4 +822,3 @@ func (m *sessionMap) matchSessionsToSliders(keys map[string]bool) {
 		}
 	}
 }
-

@@ -27,8 +27,34 @@ func (s *settingsServer) handleQuick(r *http.Request) (interface{}, error) {
 
 	var on bool
 	var text string
-	json.Unmarshal(req.Value, &on)
-	json.Unmarshal(req.Value, &text)
+	isBool := false
+	switch strings.TrimSpace(string(req.Value)) {
+	case "true":
+		on, isBool = true, true
+	case "false":
+		isBool = true
+	}
+	isText := json.Unmarshal(req.Value, &text) == nil && len(req.Value) > 0 && req.Value[0] == '"'
+
+	switch {
+	case req.Key == "theme":
+		switch text {
+		case "system", "light", "dark", "midnight":
+		default:
+			if !isText {
+				return nil, fmt.Errorf("The theme must be text.")
+			}
+			return nil, fmt.Errorf("That theme is not known. Use system, light, dark or midnight.")
+		}
+	case strings.HasPrefix(req.Key, "mode."):
+		if !isText || (text != automationAuto && text != automationAsk && text != automationOff) {
+			return nil, fmt.Errorf("The mode must be auto, ask or off.")
+		}
+	default:
+		if !isBool {
+			return nil, fmt.Errorf("The value for %q must be true or false.", req.Key)
+		}
+	}
 
 	// runtime-only switches
 	switch req.Key {
@@ -91,7 +117,9 @@ func (s *settingsServer) handleOverlayPreview(r *http.Request) (interface{}, err
 	var req struct {
 		Position string `json:"position"`
 	}
-	json.NewDecoder(r.Body).Decode(&req)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return nil, fmt.Errorf("bad request: %w", err)
+	}
 	s.deej.PreviewOverlay(req.Position)
 	return map[string]bool{"ok": true}, nil
 }

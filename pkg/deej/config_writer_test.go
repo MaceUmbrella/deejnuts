@@ -121,3 +121,54 @@ func TestFirstRunConfigIsMasterOnlyAndAuto(t *testing.T) {
 		t.Errorf("want only slider 0, got %v", parsed.SliderMapping)
 	}
 }
+
+func TestFirstRunConfigCommentSpacing(t *testing.T) {
+	out, err := applyEditableConfig(defaultConfigTemplate, defaultEditableConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommentSpacing(t, string(out))
+
+	// an older file with blank lines inside comment blocks is cleaned up on the next save
+	old := []byte("# one\n\n# two\nslider_mapping:\n  0: master\n\n# a\n\n# b\ninvert_sliders: false\n")
+	out2, err := applyEditableConfig(old, defaultEditableConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out2)
+	checkCommentSpacing(t, s)
+	for _, want := range []string{"# one\n# two\nslider_mapping:", "# a\n# b\ninvert_sliders:"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %q in\n%s", want, s)
+		}
+	}
+}
+
+func checkCommentSpacing(t *testing.T, s string) {
+	t.Helper()
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	firstKey := true
+	for i, l := range lines {
+		if strings.HasPrefix(l, "#") && i+2 < len(lines) && lines[i+1] == "" && strings.HasPrefix(lines[i+2], "#") {
+			t.Errorf("blank line between comment lines at line %d", i+1)
+		}
+		if l == "" || l[0] == '#' || l[0] == ' ' || !strings.Contains(l, ":") {
+			continue
+		}
+		if firstKey {
+			firstKey = false
+			continue
+		}
+		start := i
+		for start > 0 && strings.HasPrefix(lines[start-1], "#") {
+			start--
+		}
+		if start == i {
+			// no comment block: the key belongs to the group above (com_port + baud_rate)
+			continue
+		}
+		if start < 2 || lines[start-1] != "" || lines[start-2] == "" {
+			t.Errorf("top-level key %q is not preceded by exactly one blank line", l)
+		}
+	}
+}

@@ -29,6 +29,7 @@ func (d *Deej) startVolumeOverlay() {
 	}
 
 	go func() {
+		defer recoverCrash()
 		for event := range events {
 			// the burst of readings right after a (re)connect isn't the user moving a slider
 			if !d.config.Automations.VolumeOverlay || d.serial.Settling() || d.Paused() {

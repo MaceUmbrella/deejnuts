@@ -17,6 +17,9 @@ const uiStateFile = "ui_state.json"
 // at most this many keys, so a misbehaving page can't grow the file without end
 const uiStateMaxKeys = 64
 
+// the saved file may not grow past this many bytes in total
+const uiStateMaxBytes = 256 << 10
+
 var uiStateLock sync.Mutex
 
 func uiStatePath() string {
@@ -59,6 +62,9 @@ func (s *settingsServer) handleUIState(r *http.Request) (interface{}, error) {
 	data, err := json.Marshal(state)
 	if err != nil {
 		return nil, err
+	}
+	if len(data) > uiStateMaxBytes {
+		return nil, fmt.Errorf("The saved window state is too big.")
 	}
 	if err := os.MkdirAll(logDirectory, 0755); err != nil {
 		return nil, err

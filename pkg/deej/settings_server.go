@@ -2,6 +2,7 @@ package deej
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -15,8 +16,10 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	ps "github.com/mitchellh/go-ps"
+	"github.com/omriharel/deej/pkg/deej/icon"
 	"go.uber.org/zap"
 )
 
@@ -108,6 +111,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/ui-state", s.api(s.handleUIState))
 	mux.HandleFunc("/api/app-icon", s.handleAppIcon)
 	mux.HandleFunc("/api/menu", s.api(s.handleMenu))
+	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	s.registerFlashRoutes(mux)
 
 	go func() {
@@ -126,7 +130,44 @@ func (s *settingsServer) pageURL(page string) string {
 	return fmt.Sprintf("http://%s/%s?token=%s", s.listener.Addr().String(), page, s.token)
 }
 
-// api wraps a handler with the token check and JSON encoding
+// apiMethods lists the HTTP methods each API path accepts. any other method gets 405
+var apiMethods = map[string][]string{
+	"/api/state":           {http.MethodGet},
+	"/api/live":            {http.MethodGet},
+	"/api/processes":       {http.MethodGet},
+	"/api/ports":           {http.MethodGet},
+	"/api/detect":          {http.MethodPost},
+	"/api/save":            {http.MethodPost},
+	"/api/autostart":       {http.MethodGet},
+	"/api/rescan":          {http.MethodPost},
+	"/api/classify":        {http.MethodPost},
+	"/api/show":            {http.MethodPost},
+	"/api/choice":          {http.MethodPost},
+	"/api/quick":           {http.MethodPost},
+	"/api/overlay-preview": {http.MethodPost},
+	"/api/uninstall":       {http.MethodPost},
+	"/api/health":          {http.MethodGet},
+	"/api/virtual":         {http.MethodPost},
+	"/api/backup":          {http.MethodPost},
+	"/api/import":          {http.MethodPost},
+	"/api/update-check":    {http.MethodGet, http.MethodPost},
+	"/api/update-install":  {http.MethodPost},
+	"/api/open-folder":     {http.MethodPost},
+	"/api/open-url":        {http.MethodPost},
+	"/api/update-skip":     {http.MethodPost},
+	"/api/reset":           {http.MethodPost},
+	"/api/ui-state":        {http.MethodGet, http.MethodPost},
+	"/api/menu":            {http.MethodPost},
+	"/api/flash/boards":    {http.MethodGet},
+	"/api/flash/start":     {http.MethodPost},
+	"/api/flash/status":    {http.MethodGet},
+	"/api/flash/cancel":    {http.MethodPost},
+}
+
+// maxAPIBody is the largest request body most endpoints read. import has its own, bigger limit
+const maxAPIBody = 1 << 20
+
+// api wraps a handler with the token check, the method check, a body size limit and JSON encoding
 func (s *settingsServer) api(handler func(r *http.Request) (interface{}, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// a custom header can't be sent cross-origin without a preflight we never answer
@@ -138,6 +179,17 @@ func (s *settingsServer) api(handler func(r *http.Request) (interface{}, error))
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 
+		if allowed, ok := apiMethods[r.URL.Path]; ok && !methodAllowed(allowed, r.Method) {
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			json.NewEncoder(w).Encode(map[string]string{"error": "use " + strings.Join(allowed, " or ")})
+			return
+		}
+
+		if r.URL.Path != "/api/import" {
+			r.Body = http.MaxBytesReader(w, r.Body, maxAPIBody)
+		}
+
 		result, err := handler(r)
 		if err != nil {
 			s.logger.Warnw("Settings API call failed", "path", r.URL.Path, "error", err)
@@ -148,6 +200,31 @@ func (s *settingsServer) api(handler func(r *http.Request) (interface{}, error))
 
 		json.NewEncoder(w).Encode(result)
 	}
+}
+
+func methodAllowed(allowed []string, method string) bool {
+	for _, m := range allowed {
+		if m == method {
+			return true
+		}
+	}
+	return false
+}
+
+// handleFavicon serves the app icon for the browser tab. it needs no token
+func (s *settingsServer) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	data, contentType := logoPNG(icon.DeejLogo), "image/png"
+	if data == nil {
+		data, contentType = icon.DeejLogo, "image/x-icon"
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "max-age=3600")
+	_, _ = w.Write(data)
 }
 
 type settingsState struct {
@@ -256,11 +333,17 @@ func (s *settingsServer) handleChoice(r *http.Request) (interface{}, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
+// maxClassifyNames is the most app names one classify call accepts
+const maxClassifyNames = 500
+
 // handleClassify returns the category of each given app name, for the settings window's suggestions
 func (s *settingsServer) handleClassify(r *http.Request) (interface{}, error) {
 	var names []string
 	if err := json.NewDecoder(r.Body).Decode(&names); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
+	}
+	if len(names) > maxClassifyNames {
+		return nil, fmt.Errorf("too many app names (the limit is %d)", maxClassifyNames)
 	}
 
 	result := map[string]string{}
@@ -395,9 +478,19 @@ func (s *settingsServer) handleSave(r *http.Request) (interface{}, error) {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
 
+	if err := validateEditableConfig(&req.Config); err != nil {
+		return nil, err
+	}
+
+	hashBefore := configFileHash()
+
 	if err := s.deej.config.Save(req.Config); err != nil {
 		return nil, err
 	}
+
+	// the file watcher reloads the config about 300 ms after the write: wait for it, so a state
+	// request right after this call shows the new values
+	s.waitForConfigReload(hashBefore)
 
 	if current, _ := AutostartEnabled(); current != req.Autostart {
 		if err := SetAutostart(req.Autostart); err != nil {
@@ -441,4 +534,71 @@ func (s *settingsServer) showTrayHintOnce() {
 	writeLogText(trayHintFile, "shown")
 	// the toast can take a moment: do not hold up the window thread
 	go s.deej.notifier.Notify("deej nuts is still on", "It runs in the system tray. Click the tray icon to open it.")
+}
+
+// configFileHash is the hash of config.yaml as it is on disk now (zero if it can't be read)
+func configFileHash() [32]byte {
+	raw, err := os.ReadFile(userConfigFilepath)
+	if err != nil {
+		return [32]byte{}
+	}
+	return sha256.Sum256(raw)
+}
+
+// waitForConfigReload waits (at most 2 s) until the config in memory comes from the file now on
+// disk. it returns at once when the save changed nothing
+func (s *settingsServer) waitForConfigReload(hashBefore [32]byte) {
+	hashNow := configFileHash()
+	if hashNow == hashBefore {
+		return
+	}
+	cc := s.deej.config
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		cc.reloadLock.Lock()
+		loaded := cc.loadedHash
+		cc.reloadLock.Unlock()
+		if loaded == hashNow {
+			// the hash is stored a little before the values are read in
+			time.Sleep(100 * time.Millisecond)
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// allowedBaudRates are the serial speeds deej accepts
+var allowedBaudRates = []int{300, 600, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 57600,
+	115200, 230400, 250000, 500000, 1000000, 2000000}
+
+func validBaudRate(rate int) bool {
+	for _, r := range allowedBaudRates {
+		if r == rate {
+			return true
+		}
+	}
+	return false
+}
+
+const maxSliders = 64
+
+// validateEditableConfig checks the values from the settings window before they are stored.
+// it changes values only where a clamp is harmless (the session refresh time)
+func validateEditableConfig(ec *EditableConfig) error {
+	if len(ec.Sliders) == 0 {
+		return fmt.Errorf("Add at least one slider.")
+	}
+	if len(ec.Sliders) > maxSliders {
+		return fmt.Errorf("There can be at most %d sliders.", maxSliders)
+	}
+	if !validBaudRate(ec.BaudRate) {
+		return fmt.Errorf("That baud rate is not valid. Use a standard speed, for example 9600 or 115200.")
+	}
+	if pause := strings.TrimSpace(ec.Hotkeys.Pause); pause != "" {
+		if !validHotkey(pause) {
+			return fmt.Errorf("The pause hotkey is not valid. Use modifier keys and one key, for example ctrl+shift+p.")
+		}
+	}
+	ec.SessionRefreshInterval = clampInt(ec.SessionRefreshInterval, 0, 3600)
+	return nil
 }

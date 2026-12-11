@@ -58,6 +58,9 @@ func (x *exeIndex) find(name string) (string, bool) {
 		}
 	}
 	p := paths[name]
+	if p == "" {
+		p = fuzzyExeMatch(name, paths) // the running exe may be a renamed or generated relative of an installed one
+	}
 	if p != "" {
 		if _, err := os.Stat(p); err != nil {
 			p = ""
@@ -117,9 +120,13 @@ func (b *indexBuilder) walk(root string, maxDepth int) {
 			return fs.SkipAll
 		}
 		if d.IsDir() {
-			if strings.Count(filepath.Clean(p), string(os.PathSeparator))-rootDepth >= maxDepth {
+			if strings.Count(filepath.Clean(p), string(os.PathSeparator))-rootDepth >= maxDepth ||
+				(p != root && isJunkDir(d.Name())) {
 				return fs.SkipDir
 			}
+			return nil
+		}
+		if isJunkExe(d.Name()) {
 			return nil
 		}
 		b.add(p)
@@ -339,16 +346,56 @@ func (b *indexBuilder) fromGameLibraries() {
 			continue
 		}
 		seen[key] = true
-		b.walk(filepath.Join(lib, "steamapps", "common"), 3)
+		// Unreal games keep the exe in <game>\<name>\Binaries\Win64, which is 5 levels down
+		b.walk(filepath.Join(lib, "steamapps", "common"), 6)
 	}
+	b.fromEpicManifests()
 	for _, env := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
 		if pf := os.Getenv(env); pf != "" {
-			b.walk(filepath.Join(pf, "Epic Games"), 3)
-			b.walk(filepath.Join(pf, "GOG Galaxy", "Games"), 3)
+			b.walk(filepath.Join(pf, "Epic Games"), 6)
+			b.walk(filepath.Join(pf, "GOG Galaxy", "Games"), 4)
 		}
 	}
-	for _, p := range []string{`C:\GOG Games`, `C:\Games`, `C:\XboxGames`} {
-		b.walk(p, 3)
+	for _, p := range []string{`C:\GOG Games`, `C:\Games`} {
+		b.walk(p, 4)
 	}
-	// Xbox: C:\Program Files\WindowsApps is skipped on purpose (access denied)
+	// Xbox / Game Pass: <drive>:\XboxGames\<game>\Content (WindowsApps itself is skipped: access denied)
+	for _, drive := range []string{`C:\`, `D:\`, `E:\`} {
+		games, err := os.ReadDir(filepath.Join(drive, "XboxGames"))
+		if err != nil {
+			continue
+		}
+		for _, g := range games {
+			if g.IsDir() {
+				b.walk(filepath.Join(drive, "XboxGames", g.Name(), "Content"), 5)
+			}
+		}
+	}
+	// per-user installs (Stremio, Discord, ...)
+	if la := os.Getenv("LOCALAPPDATA"); la != "" {
+		b.walk(filepath.Join(la, "Programs"), 3)
+	}
+}
+
+// fromEpicManifests reads the Epic launcher's install manifests, so games on any drive are found
+func (b *indexBuilder) fromEpicManifests() {
+	pd := os.Getenv("ProgramData")
+	if pd == "" {
+		return
+	}
+	files, _ := filepath.Glob(filepath.Join(pd, "Epic", "EpicGamesLauncher", "Data", "Manifests", "*.item"))
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		dir, exe := parseEpicManifest(data)
+		if dir == "" {
+			continue
+		}
+		if exe != "" {
+			b.addIfExists(filepath.Join(dir, exe))
+		}
+		b.walk(dir, 6)
+	}
 }

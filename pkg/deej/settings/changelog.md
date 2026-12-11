@@ -3,6 +3,20 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.5.1 (2026-12-10)
+
+- Linux and macOS builds work again. In 1.5.0 they did not build.
+- Restore a backup: deej now checks the file first. A file without a valid slider list, port or baud rate is not used, and your settings stay the same. Before, a bad file replaced your settings.
+- When deej stops because of an error anywhere in the app, it now writes a crash log. Before, some errors closed deej without a log.
+- The board connection can no longer open two times at once (for example after the PC wakes up).
+- The config file is easier to read: comment lines are no longer separated by empty lines. deej cleans up your file the next time you save.
+- The settings window checks values before it saves them (baud rate, at least one slider, pause shortcut).
+- The settings page shows the new values directly after you save.
+- Small safety fixes in the settings window connection: size limits, strict value checks and only GitHub links open.
+- More game icons: games deep in their folders (for example Unreal games), apps in your user programs folder, and games with a different start file now show their icon.
+- Search puts the best match first (for example "logs" finds the logs folder, "port" finds the board port).
+- The red buttons (Reset all settings, Uninstall) are easier to read.
+
 ## 1.5.0 (2026-12-10)
 
 - Start with Windows works again after you remove deej and install it again. Before, the installer option did nothing on the second install.

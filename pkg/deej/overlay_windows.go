@@ -136,6 +136,7 @@ func (o *volumeOverlay) Remove(idx int) {
 }
 
 func (o *volumeOverlay) run() {
+	defer recoverCrash()
 	runtime.LockOSThread()
 
 	instance := win.GetModuleHandle(nil)

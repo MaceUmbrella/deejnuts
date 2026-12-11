@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -111,8 +112,8 @@ func ImportConfig(data []byte) (string, error) {
 	if err := yaml.Unmarshal(config, &probe); err != nil || probe == nil {
 		return "", fmt.Errorf("the config in that file isn't valid YAML")
 	}
-	if _, ok := probe[configKeySliderMapping]; !ok {
-		return "", fmt.Errorf("that file doesn't look like a deej config (no slider_mapping)")
+	if err := validateImportedConfig(probe); err != nil {
+		return "", err
 	}
 
 	safety, err := BackupConfig("")
@@ -128,4 +129,64 @@ func ImportConfig(data []byte) (string, error) {
 	}
 
 	return safety, nil
+}
+
+// validateImportedConfig checks a config before it replaces the current one
+func validateImportedConfig(probe map[string]interface{}) error {
+	noSliders := fmt.Errorf("That file has no valid slider list.")
+
+	mapping := map[interface{}]interface{}{}
+	switch m := probe[configKeySliderMapping].(type) {
+	case map[string]interface{}:
+		for k, v := range m {
+			mapping[k] = v
+		}
+	case map[interface{}]interface{}:
+		mapping = m
+	default:
+		return noSliders
+	}
+	if len(mapping) == 0 {
+		return noSliders
+	}
+	for key, value := range mapping {
+		idx := -1
+		switch k := key.(type) {
+		case int:
+			idx = k
+		case string:
+			n, err := strconv.Atoi(strings.TrimSpace(k))
+			if err != nil {
+				return noSliders
+			}
+			idx = n
+		}
+		if idx < 0 || idx > 63 {
+			return noSliders
+		}
+		switch v := value.(type) {
+		case string:
+		case []interface{}:
+			for _, item := range v {
+				if _, ok := item.(string); !ok {
+					return noSliders
+				}
+			}
+		default:
+			return noSliders
+		}
+	}
+
+	if v, ok := probe[configKeyCOMPort]; ok {
+		if port, isString := v.(string); !isString || strings.TrimSpace(port) == "" {
+			return fmt.Errorf("That file has no valid port name. Use auto or a name like COM3.")
+		}
+	}
+	if v, ok := probe[configKeyBaudRate]; ok {
+		rate, isInt := v.(int)
+		if !isInt || !validBaudRate(rate) {
+			return fmt.Errorf("That file has no valid baud rate. Use a standard speed, for example 9600.")
+		}
+	}
+	return nil
 }

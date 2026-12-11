@@ -73,6 +73,7 @@ func NewDeej(logger *zap.SugaredLogger, verbose bool) (*Deej, error) {
 		stopChannel: make(chan bool),
 		verbose:     verbose,
 	}
+	crashDeej = d
 
 	serial, err := NewSerialIO(d, logger)
 	if err != nil {

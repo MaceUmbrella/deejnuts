@@ -135,6 +135,7 @@ func (d *Deej) LastUpdateCheck() UpdateInfo {
 // startUpdateChecks checks shortly after startup and then daily, if enabled
 func (d *Deej) startUpdateChecks() {
 	go func() {
+		defer recoverCrash()
 		time.Sleep(30 * time.Second)
 		for {
 			if d.config.UpdateCheck {

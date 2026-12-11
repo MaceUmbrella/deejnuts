@@ -107,12 +107,14 @@ func (d *Deej) startHotkeys() {
 	}
 	steps := make(chan sliderStep, 8)
 	go func() {
+		defer recoverCrash()
 		for s := range steps {
 			d.stepSlider(s.slider, s.up)
 		}
 	}()
 
 	go func() {
+		defer recoverCrash()
 		runtime.LockOSThread()
 		threadID <- windows.GetCurrentThreadId()
 
@@ -175,11 +177,17 @@ func (d *Deej) startHotkeys() {
 				id := int(msg.WParam)
 				switch {
 				case id == hotkeyPauseID:
-					go d.togglePauseFromHotkey()
+					go func() {
+						defer d.recoverFromPanic()
+						d.togglePauseFromHotkey()
+					}()
 				case id >= hotkeySliderID:
 					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4
 					if d.config.Hotkeys.SliderKeys == sliderKeysLevels {
-						go d.serial.InjectValue(slider, keyboardSliderLevels[level])
+						go func() {
+							defer d.recoverFromPanic()
+							d.serial.InjectValue(slider, keyboardSliderLevels[level])
+						}()
 					} else {
 						// one worker applies steps in order; when it falls behind, repeats are dropped
 						select {
@@ -197,8 +205,15 @@ func (d *Deej) startHotkeys() {
 	tid := <-threadID
 	reload := d.config.SubscribeToChanges()
 	go func() {
+		defer recoverCrash()
 		for range reload {
 			procPostThreadMessageW.Call(uintptr(tid), hotkeyReloadMsg, 0, 0)
 		}
 	}()
+}
+
+// validHotkey reports whether deej can register this shortcut (used by the settings save check)
+func validHotkey(s string) bool {
+	_, _, ok := parseHotkey(s)
+	return ok
 }

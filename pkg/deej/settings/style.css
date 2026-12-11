@@ -22,6 +22,7 @@
   --good: #1f9d55;
   --warn: #c98a07;
   --bad: #d64545;
+  --bad-text: #c42b2b; /* red text on buttons: >= 4.5:1 on the button background */
   --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
   --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--card));
   --on-accent: #fff;
@@ -53,6 +54,7 @@
   --muted: #9aa1b1;
   --line: #2f333c;
   --chip: #2a2e37;
+  --bad-text: #f08080;
   --shadow: none;
   color-scheme: dark;
 }
@@ -65,6 +67,7 @@
   --muted: #8a91a1;
   --line: #1c1f27;
   --chip: #161920;
+  --bad-text: #f08080;
   --shadow: none;
   color-scheme: dark;
 }
@@ -78,6 +81,7 @@
     --muted: #9aa1b1;
     --line: #2f333c;
     --chip: #2a2e37;
+    --bad-text: #f08080;
     --shadow: none;
     color-scheme: dark;
   }
@@ -257,7 +261,7 @@ html.nav-collapsed .nav .count {
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.ghost { background: transparent; }
-.btn.danger { color: var(--bad); }
+.btn.danger { color: var(--bad-text); }
 .btn.danger:hover { border-color: var(--bad); }
 .btn.icon { padding: 0.3rem 0.55rem; line-height: 1; }
 .btn.small { padding: 0.25rem 0.6rem; font-size: 0.875rem; }

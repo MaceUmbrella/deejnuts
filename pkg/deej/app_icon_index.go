@@ -1,6 +1,8 @@
 package deej
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -72,4 +74,102 @@ func exeBaseLower(path string) string {
 		return ""
 	}
 	return base
+}
+
+// isJunkExe tells if an exe is an installer, crash handler or runtime helper
+// that never shows the app's own icon
+func isJunkExe(base string) bool {
+	base = strings.ToLower(base)
+	if strings.HasPrefix(base, "unins") || strings.HasPrefix(base, "vcredist") || strings.HasPrefix(base, "vc_redist") {
+		return true
+	}
+	for _, s := range []string{"setup", "crashhandler", "crashreport", "crashpad", "dxsetup", "dotnet", "webhelper", "installer", "uninstall", "redist", "updater", "runtime"} {
+		if strings.Contains(base, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// isJunkDir tells if a game sub-folder is not worth scanning for exes
+func isJunkDir(name string) bool {
+	switch strings.ToLower(name) {
+	case "_commonredist", "redist", "redistributables", "directx", "vcredist", "__installer", "engine",
+		"content", "paks", "movies", "localization", "saved", "logs", "mono", "monobleedingedge",
+		"streamingassets", "plugins", "thirdparty", "node_modules", ".git":
+		return true
+	}
+	return strings.HasSuffix(strings.ToLower(name), "_data")
+}
+
+// parseEpicManifest reads the install folder and launch exe out of an Epic *.item manifest
+func parseEpicManifest(data []byte) (installDir, launchExe string) {
+	var m struct {
+		InstallLocation  string `json:"InstallLocation"`
+		LaunchExecutable string `json:"LaunchExecutable"`
+	}
+	if json.Unmarshal(data, &m) != nil || m.InstallLocation == "" {
+		return "", ""
+	}
+	return filepath.FromSlash(m.InstallLocation), filepath.FromSlash(m.LaunchExecutable)
+}
+
+// fuzzyExeMatch finds a close relative of a name that has no exe of its own, e.g.
+// wardogs.exe -> wardogsclient-win64-shipping.exe, t6mp.exe -> t6zm.exe. names must be lower case
+func fuzzyExeMatch(name string, paths map[string]string) string {
+	stem := strings.TrimSuffix(name, ".exe")
+	best := ""
+	for cand, p := range paths {
+		cs := strings.TrimSuffix(cand, ".exe")
+		if isJunkExe(cand) || cs == stem || !inFuzzyRoot(p) {
+			continue
+		}
+		ok := len(stem) >= 5 && strings.HasPrefix(cs, stem)
+		if !ok && len(stem) >= 4 && len(cs) == len(stem) { // sibling: same length, only the last 2 characters differ
+			ok = cs[:len(cs)-2] == stem[:len(stem)-2]
+		}
+		if ok && (best == "" || len(cand) < len(filepath.Base(best)) || (len(cand) == len(filepath.Base(best)) && p < best)) {
+			best = p
+		}
+	}
+	return best
+}
+
+// inFuzzyRoot reports whether a path is in a game library or a per-user programs folder. only
+// there a similar exe name almost always means the same product (elsewhere it can be unrelated)
+func inFuzzyRoot(p string) bool {
+	l := strings.ToLower(filepath.ToSlash(p))
+	for _, root := range []string{"/steamapps/common/", "/epic games/", "/xboxgames/", "/gog galaxy/games/", "/gog games/", "/appdata/local/programs/"} {
+		if strings.Contains(l, root) {
+			return true
+		}
+	}
+	return false
+}
+
+// iconFallbackExes lists other exes near a game exe (its folder and up to 5 parents,
+// only inside a game library) to try when the exe itself has no icon
+func iconFallbackExes(path string) []string {
+	var out []string
+	dir := filepath.Dir(path)
+	for i := 0; i < 6; i++ {
+		entries, err := os.ReadDir(dir)
+		if err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && exeBaseLower(e.Name()) != "" && !isJunkExe(e.Name()) && !strings.EqualFold(filepath.Join(dir, e.Name()), path) {
+					out = append(out, filepath.Join(dir, e.Name()))
+				}
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return nil // not inside a game library: other exes there are unrelated (e.g. System32)
+		}
+		switch strings.ToLower(filepath.Base(parent)) {
+		case "common", "epic games", "xboxgames", "games":
+			return out
+		}
+		dir = parent
+	}
+	return nil
 }

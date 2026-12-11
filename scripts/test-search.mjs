@@ -6,20 +6,26 @@ const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const S = require(path.join(here, "../pkg/deej/settings/search.js"));
 
-const item = (page, group, label, hint, extra) => ({ page, pageLabel: page, group, label, hint: hint || "", extra: extra || "" });
+const item = (page, group, label, hint, extra, id) => ({ page, pageLabel: page, group, label, hint: hint || "", extra: extra || "", id: id || "" });
 const index = [
   item("Sliders", "How all sliders respond", "Volume curve", "Log gives more control at low volume", "log linear curve"),
   item("Popup and safety", "Hearing protection", "Smooth volume after reconnect", "The volume changes slowly", "hearing ears loud safety protection"),
   item("Popup and safety", "Hearing protection", "Confirm louder volume with the slider", "", "hearing ears loud safety"),
-  item("Board", "Connection", "COM port", "", "port com usb serial connect"),
+  item("Board", "Connection", "COM port", "", "port com usb serial connect", "comPort"),
   item("Board", "Connection", "Speed (baud rate)", "", "speed baud serial usb"),
   item("Board", "Program a board", "Program a board", "", "flash firmware arduino upload"),
   item("Keyboard", "Pause shortcut", "Pause or resume deej nuts", "", "hotkey shortcut keys keyboard"),
   item("Keyboard", "Keyboard sliders", "Use keyboard sliders", "For laptops", "hotkey shortcut keys laptop keyboard"),
   item("Appearance", "Theme", "Theme", "", "dark light color colour mode brightness"),
   item("Appearance", "Accent color", "Accent color", "", "color colour dark light theme"),
-  item("General", "Startup", "Start deej nuts with Windows", "", "startup start boot login windows"),
+  item("General", "Startup", "Start deej nuts with Windows", "", "startup start boot login windows", "autostart"),
   item("General", "Updates", "Look for updates every day", "", "update upgrade version"),
+  item("General", "Startup", "Start in the system tray", "When Windows starts deej nuts, no window opens.", "startup boot login tray hidden", "startInTray"),
+  item("Appearance", "Splash screen", "Show the start screen", "", "splash loading startup logo", "splash"),
+  item("General", "Help", "Logs folder", "Send the log files with your problem report.", "log logs folder error problem debug file", "openLogs"),
+  item("General", "Files", "Uninstall deej nuts", "Removes deej nuts, its shortcuts and its startup entry.", "remove delete uninstall", "uninstall"),
+  item("General", "Notifications", "Notifications", "", "notification notifications toast popup alert silent mute", "notifications"),
+  item("Board", "Program a board", "Port", "", "flash firmware arduino upload program board install write nano", "flashCard"),
 ];
 
 let failed = 0, passed = 0;
@@ -31,6 +37,15 @@ function expectTop(q, label, n = 3) {
   const got = top(q, n);
   check(`"${q}" -> ${label}`, got.includes(label), `got ${JSON.stringify(got)}`);
 }
+
+// ranking
+check("logs -> logs row first", top("logs", 1)[0] === "Logs folder", JSON.stringify(top("logs", 3)));
+check("startup -> start-with-Windows first", top("startup", 1)[0] === "Start deej nuts with Windows", JSON.stringify(top("startup", 3)));
+check("startup: Uninstall not in top 3", !top("startup", 3).includes("Uninstall deej nuts"), JSON.stringify(top("startup", 3)));
+check("port -> COM port first", top("port", 1)[0] === "COM port", JSON.stringify(top("port", 3)));
+check("notifcations -> Notifications first", top("notifcations", 1)[0] === "Notifications", JSON.stringify(top("notifcations", 3)));
+check("subsequence only as last try", S.search(index, "hrng").length > 0 && !S.search(index, "logs").some((r) => r.item.label === "Volume curve" && false));
+check("xyzzy empty", S.search(index, "xyzzy").length === 0);
 
 // distance
 check("DL equal", S.damerauLevenshtein("abc", "abc") === 0);

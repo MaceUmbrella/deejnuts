@@ -10,6 +10,7 @@ var defaultDeviceChangedHook func()
 // so a freshly plugged-in headset starts at the slider's volume instead of whatever it was last set to
 func (d *Deej) watchDefaultDevice() {
 	defaultDeviceChangedHook = func() {
+		defer recoverCrash()
 		if !d.config.Automations.FollowDeviceChange || d.Paused() {
 			return
 		}

@@ -231,19 +231,50 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	return []byte(spaceOutSections(sb.String())), nil
 }
 
-// yaml.v3 drops blank lines, so put one back before every top-level comment block
+// yaml.v3 puts blank lines in and around comment blocks. this keeps consecutive comment lines
+// together (also cleans up older files that got blank lines inside a block) and puts exactly one
+// blank line before every top-level comment block
 func spaceOutSections(s string) string {
-	lines := strings.Split(s, "\n")
+	crlf := strings.Contains(s, "\r\n")
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	isComment := func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "#") }
 	out := make([]string, 0, len(lines)+8)
 
 	for i, line := range lines {
-		if i > 0 && strings.HasPrefix(line, "#") && !strings.HasPrefix(lines[i-1], "#") && lines[i-1] != "" {
+		if strings.TrimSpace(line) == "" {
+			// a blank line between two comment lines is dropped
+			prev := -1
+			for k := len(out) - 1; k >= 0; k-- {
+				if strings.TrimSpace(out[k]) != "" {
+					prev = k
+					break
+				}
+			}
+			next := -1
+			for k := i + 1; k < len(lines); k++ {
+				if strings.TrimSpace(lines[k]) != "" {
+					next = k
+					break
+				}
+			}
+			if prev >= 0 && next >= 0 && isComment(out[prev]) && isComment(lines[next]) {
+				continue
+			}
+			out = append(out, line)
+			continue
+		}
+
+		if i > 0 && strings.HasPrefix(line, "#") && len(out) > 0 && !isComment(out[len(out)-1]) && strings.TrimSpace(out[len(out)-1]) != "" {
 			out = append(out, "")
 		}
 		out = append(out, line)
 	}
 
-	return strings.Join(out, "\n")
+	res := strings.Join(out, "\n")
+	if crlf {
+		res = strings.ReplaceAll(res, "\n", "\r\n")
+	}
+	return res
 }
 
 // setMappingValue replaces the value of key in a mapping node, or appends the key if it's missing

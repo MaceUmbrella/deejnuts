@@ -36,12 +36,27 @@ Stack trace:
 // recoverFromPanic must run with defer at the top of a goroutine. it writes a crash log, tells the
 // user and exits with code 1, so a broken state does not keep running
 func (d *Deej) recoverFromPanic() {
-	r := recover()
-
-	if r == nil {
-		return
+	if r := recover(); r != nil {
+		d.handlePanic(r)
 	}
+}
 
+// crashDeej is the instance that recoverCrash reports to. it is set in NewDeej
+var crashDeej *Deej
+
+// recoverCrash is for goroutines of types that have no *Deej: defer it at the top. it calls
+// recover itself, because recover only works when the deferred function calls it directly
+func recoverCrash() {
+	if r := recover(); r != nil {
+		if crashDeej == nil {
+			panic(r)
+		}
+		crashDeej.handlePanic(r)
+	}
+}
+
+// handlePanic writes the crash log, tells the user and exits with code 1
+func (d *Deej) handlePanic(r any) {
 	// if we got here, we're recovering from a panic!
 	now := time.Now()
 	stack := debug.Stack()

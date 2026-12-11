@@ -63,6 +63,14 @@ func (c *appIconCache) get(name string) ([]byte, bool) {
 	}
 	data, ok := exeIconPNG(path, appIconSize)
 	if !ok {
+		// e.g. Unreal "-Shipping" exes often have no icon: try the launcher exe next to them
+		for _, alt := range iconFallbackExes(path) {
+			if data, ok = exeIconPNG(alt, appIconSize); ok {
+				break
+			}
+		}
+	}
+	if !ok {
 		c.missed[name] = time.Now()
 		return nil, false
 	}

@@ -35,6 +35,8 @@ type SerialIO struct {
 	configuredPort string
 
 	// guards the fields below, which are read by the settings window
+	// startLock makes Start run one at a time (wake-up, reconnect retry and resume can overlap)
+	startLock    sync.Mutex
 	stateLock    sync.Mutex
 	paused       bool
 	reconnecting bool
@@ -117,6 +119,8 @@ func NewSerialIO(deej *Deej, logger *zap.SugaredLogger) (*SerialIO, error) {
 
 // Start attempts to connect to our arduino chip
 func (sio *SerialIO) Start() error {
+	sio.startLock.Lock()
+	defer sio.startLock.Unlock()
 
 	// don't allow multiple concurrent connections
 	if sio.connected {
@@ -186,6 +190,7 @@ func (sio *SerialIO) Start() error {
 
 	// read lines or await a stop
 	go func() {
+		defer recoverCrash()
 		connReader := bufio.NewReader(sio.conn)
 		lineChannel := sio.readLine(namedLogger, connReader)
 
@@ -365,6 +370,7 @@ func (sio *SerialIO) scheduleReconnect() {
 	sio.stateLock.Unlock()
 
 	go func() {
+		defer recoverCrash()
 		defer func() {
 			sio.stateLock.Lock()
 			sio.reconnecting = false
@@ -512,6 +518,7 @@ func (sio *SerialIO) setupOnConfigReload() {
 	const stopDelay = 50 * time.Millisecond
 
 	go func() {
+		defer recoverCrash()
 		for {
 			select {
 			case <-configReloadedChannel:
@@ -571,6 +578,7 @@ func (sio *SerialIO) readLine(logger *zap.SugaredLogger, reader *bufio.Reader) c
 	ch := make(chan string)
 
 	go func() {
+		defer recoverCrash()
 		defer close(ch)
 
 		for {

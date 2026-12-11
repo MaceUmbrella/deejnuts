@@ -71,26 +71,26 @@
   function matchWord(q, w, opts) {
     const o = opts || {};
     if (!q || !w) return null;
-    if (q === w) return { score: 1, ranges: [[0, w.length]] };
+    if (q === w) return { score: 1, kind: "exact", ranges: [[0, w.length]] };
     if (q.length === 1) {
-      return w[0] === q ? { score: 0.5, ranges: [[0, 1]] } : null;
+      return w[0] === q ? { score: 0.5, kind: "prefix", ranges: [[0, 1]] } : null;
     }
-    if (w.startsWith(q)) return { score: 0.8 + 0.1 * (q.length / w.length), ranges: [[0, q.length]] };
+    if (w.startsWith(q)) return { score: 0.8 + 0.1 * (q.length / w.length), kind: "prefix", ranges: [[0, q.length]] };
     if (q.length >= 3) {
       const at = w.indexOf(q);
-      if (at > 0) return { score: 0.55, ranges: [[at, at + q.length]] };
+      if (at > 0) return { score: 0.55, kind: "inside", ranges: [[at, at + q.length]] };
     }
     const limit = allowedDistance(q.length);
     if (limit > 0) {
       let best = null;
       const dFull = damerauLevenshtein(q, w);
-      if (dFull <= limit) best = { score: 0.78 - 0.15 * dFull, ranges: [[0, w.length]] };
+      if (dFull <= limit) best = { score: 0.78 - 0.15 * dFull, kind: "fuzzy", ranges: [[0, w.length]] };
       if (w.length > q.length) { // a typo in a word that the user did not finish
         const head = w.slice(0, q.length);
         const dHead = damerauLevenshtein(q, head);
         if (dHead <= limit) {
           const s = 0.7 - 0.15 * dHead;
-          if (!best || s > best.score) best = { score: s, ranges: [[0, head.length]] };
+          if (!best || s > best.score) best = { score: s, kind: "fuzzy", ranges: [[0, head.length]] };
         }
       }
       if (best) return best;
@@ -104,13 +104,33 @@
         ranges.push([found, found + 1]);
         at = found + 1;
       }
-      return { score: 0.3 + 0.3 * (q.length / w.length), ranges: mergeRanges(ranges) };
+      return { score: 0.3 + 0.3 * (q.length / w.length), kind: "subseq", ranges: mergeRanges(ranges) };
     }
     return null;
   }
 
-  const FIELD_WEIGHT = { label: 1, extra: 0.8, group: 0.6, hint: 0.4 };
+  // Ranking tiers (best first): whole word in the title > start of a title word > exact keyword >
+  // start of a keyword > word in the group or description > typo (edit distance) > letters in order.
+  // The tiers do not overlap, so a weak kind of match in a strong field never beats a strong kind.
+  const TIER = {
+    label: { exact: 1, prefix: 0.85, inside: 0.5, fuzzy: 0.6 },
+    extra: { exact: 0.75, prefix: 0.65, inside: 0.35, fuzzy: 0.5 },
+    group: { exact: 0.55, prefix: 0.5, inside: 0.3, fuzzy: 0.4 },
+    hint: { exact: 0.55, prefix: 0.5, inside: 0.3, fuzzy: 0.4 },
+  };
+  const FIELDS = ["label", "extra", "group", "hint"];
   const MIN_WORD_SCORE = 0.2;
+
+  function tierScore(field, m) {
+    if (m.kind === "subseq") return 0.2 + (m.score - 0.3) / 6; // 0.2 .. 0.25, below every other tier
+    const t = TIER[field];
+    if (m.kind === "prefix") return t.prefix + (m.score - 0.8) * 0.2; // longer share of the word is a bit better
+    if (m.kind === "fuzzy") return t.fuzzy * m.score;
+    return t[m.kind];
+  }
+
+  // Small tie-break boost per element id: the main rows win over rows with the same words on a side page.
+  const BOOST = { comPort: 0.1, autostart: 0.08, startInTray: 0.05, openLogs: 0.05, flashCard: -0.05, uninstall: -0.03 };
 
   // an item: { page, pageLabel, group, label, hint, extra, ... }. Token lists are cached on the item.
   function prepare(item) {
@@ -129,7 +149,7 @@
 
   // Score of one item for a query. Returns null when a query word matches nothing.
   // { score, ranges } where ranges are character ranges in item.label to highlight.
-  function scoreItem(item, query) {
+  function scoreItem(item, query, noSubsequence) {
     const words = queryWords(query);
     if (!words.length) return null;
     const p = prepare(item);
@@ -137,13 +157,12 @@
     const ranges = [];
     for (const q of words) {
       let best = 0, bestRanges = null;
-      for (const field of ["label", "extra", "group", "hint"]) {
-        const weight = FIELD_WEIGHT[field];
+      for (const field of FIELDS) {
         for (const t of p[field]) {
           if (q.length === 1 && field !== "label") continue;
-          const m = matchWord(q, t.w, { noSubsequence: field === "hint" });
+          const m = matchWord(q, t.w, { noSubsequence: noSubsequence || field === "hint" });
           if (!m) continue;
-          const s = m.score * weight;
+          const s = tierScore(field, m);
           if (s > best) {
             best = s;
             bestRanges = field === "label" ? m.ranges.map(([a, b]) => [a + t.start, b + t.start]) : null;
@@ -158,6 +177,7 @@
     const joined = words.join(" ");
     if (p.labelNorm.includes(joined)) score += 0.15;
     if (p.label.length && p.label[0].w.startsWith(words[0])) score += 0.05;
+    score += BOOST[item.id] || 0;
     return { score, ranges: mergeRanges(ranges) };
   }
 
@@ -165,11 +185,15 @@
   function search(index, query, limit) {
     const words = queryWords(query);
     if (!words.length) return [];
-    const found = [];
-    index.forEach((item, order) => {
-      const r = scoreItem(item, words);
-      if (r) found.push({ item, score: r.score, ranges: r.ranges, order });
-    });
+    // Letters-in-order matches are noise when something better matched, so they run only as a last try.
+    let found = [];
+    for (const noSubsequence of [true, false]) {
+      index.forEach((item, order) => {
+        const r = scoreItem(item, words, noSubsequence);
+        if (r) found.push({ item, score: r.score, ranges: r.ranges, order });
+      });
+      if (found.length) break;
+    }
     found.sort((a, b) => b.score - a.score || a.order - b.order);
     return found.slice(0, limit || 8);
   }
@@ -259,7 +283,7 @@
         const key = keyOf(row);
         items.push({
           page: sec.dataset.page, pageLabel, group: group || "", label: LABELS[key] || label, hint: hint || "",
-          extra: KEYWORDS[key] || "", el: row,
+          extra: KEYWORDS[key] || "", id: key, el: row,
         });
       };
       for (const row of sec.querySelectorAll(".setting, label.field, .card")) {
@@ -283,7 +307,7 @@
     if (sliders) {
       const synthetic = (id, label, hint) => {
         const n = $(id);
-        if (n) items.push({ page: "sliders", pageLabel: "Sliders", group: "", label, hint, extra: KEYWORDS[id] || "", el: n });
+        if (n) items.push({ page: "sliders", pageLabel: "Sliders", group: "", label, hint, extra: KEYWORDS[id] || "", id, el: n });
       };
       synthetic("sliders", "Slider cards", "Select what each slider controls. Give a slider a name.");
       synthetic("slidersView", "Simple or full view", "");
