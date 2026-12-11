@@ -3,7 +3,6 @@ package deej
 import (
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
@@ -159,12 +158,6 @@ func repairAutostart() (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%s -> %s", value, fixed), nil
-}
-
-// markerDecision reports whether the installer marker is new since the last time it was applied.
-// stored is the applied file's text ("" if missing); the old format "1" never matches
-func markerDecision(stored string, markerMtime int64) bool {
-	return strings.TrimSpace(stored) != strconv.FormatInt(markerMtime, 10)
 }
 
 // autostartFlag tells deej that Windows started it, so it can stay in the tray
