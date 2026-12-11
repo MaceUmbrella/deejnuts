@@ -5,7 +5,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 
 ## 1.5.2 (2026-12-10)
 
-- Clean-up release: unused code and styles are removed. deej works the same as in 1.5.1.
+- Clean build: all the code was checked and cleaned up. Unused code and styles are removed. deej works the same as in 1.5.1.
 
 ## 1.5.1 (2026-12-10)
 
