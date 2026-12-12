@@ -61,10 +61,12 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  Call ApplyCleanFlags
 FunctionEnd
 
 Function un.onInit
   SetRegView 64
+  Call un.ApplyRemoveFlags
 FunctionEnd
 
 ; deej can't be replaced while it's running
@@ -185,8 +187,25 @@ SectionEnd
   Delete "$APPDATA\deej\logs\*.log.*"
 !macroend
 
+!macro RemoveLegacyInstallFiles
+  ; deej before 1.0 kept config.yaml and logs next to deej.exe. they were copied to %APPDATA%\deej
+  Delete "$INSTDIR\logs\*.*"
+  RMDir "$INSTDIR\logs"
+  ${If} ${FileExists} "$APPDATA\deej\config.yaml"
+    Delete "$INSTDIR\config.yaml"
+  ${EndIf}
+!macroend
+
 Function CleanBeforeInstall
-  IfSilent clean_done
+  ; the copy comes first, before any other option removes something
+  ${If} ${SectionIsSelected} ${SecCleanSettings}
+  ${AndIf} ${FileExists} "$APPDATA\deej\*.*"
+    ${GetTime} "" "L" $0 $1 $2 $3 $4 $5 $6
+    StrCpy $7 "$APPDATA\deej-backup-$2-$1-$0_$4$5$6"
+    DetailPrint "Copying your settings to $7"
+    CreateDirectory "$7"
+    CopyFiles /SILENT "$APPDATA\deej\*.*" "$7"
+  ${EndIf}
   ${If} ${SectionIsSelected} ${SecCleanFiles}
     DetailPrint "Removing the old program files and caches"
     Delete "$INSTDIR\deej.exe"
@@ -197,6 +216,7 @@ Function CleanBeforeInstall
     Delete "$INSTDIR\deej-installed"
     Delete "$INSTDIR\enable-autostart"
     Delete "$INSTDIR\uninstall.exe"
+    !insertmacro RemoveLegacyInstallFiles
     SetShellVarContext all
     RMDir /r "$SMPROGRAMS\deej"
     Delete "$DESKTOP\deej Settings.lnk"
@@ -206,19 +226,12 @@ Function CleanBeforeInstall
     RMDir /r "$APPDATA\deej\icons"
   ${EndIf}
   ${If} ${SectionIsSelected} ${SecCleanSettings}
-  ${AndIf} ${FileExists} "$APPDATA\deej\*.*"
-    ${GetTime} "" "L" $0 $1 $2 $3 $4 $5 $6
-    StrCpy $7 "$APPDATA\deej-backup-$2-$1-$0_$4$5$6"
-    DetailPrint "Copying your settings to $7"
-    CreateDirectory "$7"
-    CopyFiles /SILENT "$APPDATA\deej\*.*" "$7"
     !insertmacro RemoveSettings
   ${EndIf}
   ${If} ${SectionIsSelected} ${SecCleanLogs}
     DetailPrint "Removing the old logs"
     !insertmacro RemoveLogs
   ${EndIf}
-  clean_done:
 FunctionEnd
 
 ; start deej as the signed-in user, not as admin. explorer.exe hands it to the user's shell
@@ -271,6 +284,11 @@ SectionEnd
 
 ; with every box selected, nothing of deej stays. else only empty folders go
 Section "-un.Tidy"
+  !insertmacro RemoveLegacyInstallFiles
+  ${If} ${SectionIsSelected} ${SecUnSettings}
+    Delete "$INSTDIR\config.yaml"
+  ${EndIf}
+  RMDir "$INSTDIR"
   ${If} ${SectionIsSelected} ${SecUnSettings}
   ${AndIf} ${SectionIsSelected} ${SecUnLogs}
   ${AndIf} ${SectionIsSelected} ${SecUnFirmware}
@@ -286,3 +304,27 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecUnLogs} "Removes the log files and crash logs of deej."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecUnFirmware} "Removes the copies of your board program that deej made before it programmed your board. Keep them if you want to restore the old program later."
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_END
+
+; the same choices from the command line (also for silent runs), e.g. deej-setup.exe /S /CLEANFILES.
+; updates from deej's settings pass none of them, so they never clean
+!macro SelectIfFlag FLAG SEC
+  ClearErrors
+  ${GetOptions} $R0 "${FLAG}" $R1
+  ${IfNot} ${Errors}
+    SectionSetFlags ${SEC} ${SF_SELECTED}
+  ${EndIf}
+!macroend
+
+Function ApplyCleanFlags
+  ${GetParameters} $R0
+  !insertmacro SelectIfFlag "/CLEANFILES" ${SecCleanFiles}
+  !insertmacro SelectIfFlag "/RESETSETTINGS" ${SecCleanSettings}
+  !insertmacro SelectIfFlag "/CLEANLOGS" ${SecCleanLogs}
+FunctionEnd
+
+Function un.ApplyRemoveFlags
+  ${GetParameters} $R0
+  !insertmacro SelectIfFlag "/REMOVESETTINGS" ${SecUnSettings}
+  !insertmacro SelectIfFlag "/REMOVELOGS" ${SecUnLogs}
+  !insertmacro SelectIfFlag "/REMOVEBACKUPS" ${SecUnFirmware}
+FunctionEnd
