@@ -139,7 +139,11 @@
           </div>
           <div class="setting">
             <div class="text"><strong>Look</strong><span class="muted small block" id="overlayLookHint"></span></div>
-            <div class="segmented" id="overlayLook" role="radiogroup" aria-label="Popup look"></div>
+            <div class="dd-slot" id="overlayLook"></div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Show the percent</strong><span class="muted small block">Show the volume as a number, or let the look decide.</span></div>
+            <div class="segmented" id="overlayPercent" role="radiogroup" aria-label="Show the percent"></div>
           </div>
           <div class="setting">
             <div class="text"><strong>Direction</strong><span class="muted small block">Rows have a level bar from left to right. Columns have a level bar from bottom to top.</span></div>
@@ -154,8 +158,8 @@
             <div class="dd-slot" id="overlayMonitor"></div>
           </div>
           <div class="setting">
-            <div class="text"><strong>Position</strong><span class="muted small block">Where the popup shows on the screen.</span>
-              <div class="row" style="margin-top:.7rem"><button class="btn small" id="previewOverlay">Show a preview</button></div>
+            <div class="text"><strong>Position</strong><span class="muted small block">Where the popup shows on the screen. "Like the look" uses the place of the look.</span>
+              <div class="row" style="margin-top:.7rem"><button class="btn small" id="positionAuto" role="radio">Like the look</button><button class="btn small" id="previewOverlay">Show a preview</button></div>
             </div>
             <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>
           </div>

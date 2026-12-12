@@ -3,6 +3,15 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.0 (2026-12-11)
+
+- New: more popup looks. The popup can now look like Windows 11, Windows 10, macOS, classic macOS, GNOME, KDE Plasma, Cinnamon or Steam Gaming Mode. Pick one in Settings > Popup and safety > Look.
+- New: Auto look. This is the default. deej picks the look of your system.
+- New: Position "Like the look". The popup shows where your system shows its own volume popup. The nine positions still work.
+- New: Show the percent. Pick Like the look, Always or Never.
+- New: the accent color can follow the accent color of Windows. This is the default for a new setup.
+- Your earlier look names still work: Mac style is now macOS, Windows style is now Windows 11, and Linux style is now GNOME.
+
 ## 1.8.0 (2026-12-11)
 
 - New: popup looks. Pick deej, Mac style, Windows style or Linux style in Settings > Popup and safety.

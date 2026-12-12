@@ -480,34 +480,54 @@ function renderRemembered() {
 // ---------- popup ----------
 
 const POPUP_LOOKS = [
-  ["deej", "deej", "The deej look: a plain box with a level bar and the percent."],
-  ["mac", "Mac style", "A light, round box with a thick bar and a speaker icon."],
-  ["windows", "Windows style", "A small box with a thin bar in your accent color and a round knob."],
-  ["linux", "Linux style", "A dark, round box with a thin light bar and a speaker icon."],
+  ["auto", "Auto", "Automatic", "The popup copies the look of your system."],
+  ["windows11", "Windows 11", "Windows", "A small flyout at the bottom, with a round knob and a number."],
+  ["windows10", "Windows 10", "Windows", "A dark, square box at the top left, with a flat bar and a number."],
+  ["macos", "macOS", "Mac", "A round, light capsule at the top right with a thin bar."],
+  ["macos-classic", "macOS classic", "Mac", "A dark square with a big speaker and 16 blocks."],
+  ["gnome", "GNOME", "Linux", "A dark pill at the bottom with a thin white bar."],
+  ["kde", "KDE Plasma", "Linux", "A Breeze box at the bottom with an accent bar and a percent."],
+  ["cinnamon", "Cinnamon", "Linux", "A dark, round box at the bottom with a big icon and an accent bar."],
+  ["steam", "Steam Gaming Mode", "Other", "A dark panel with a blue bar, like the Steam Deck."],
+  ["deej", "deej", "Other", "The deej look: a plain box with a level bar and the percent."],
 ];
+const LOOK_NAMES = { windows11: "Windows 11", windows10: "Windows 10", macos: "macOS", "macos-classic": "macOS classic", gnome: "GNOME", kde: "KDE Plasma", cinnamon: "Cinnamon", steam: "Steam Gaming Mode", deej: "deej" };
 
 function renderPopup() {
   const a = draft.config.automations;
   switchRow("volumeOverlay", a.volumeOverlay);
-  const current = a.overlayPosition || "bottom-center";
+  const current = a.overlayPosition || "auto";
+  const autoBtn = $("positionAuto");
+  autoBtn.setAttribute("aria-checked", String(current === "auto"));
+  autoBtn.classList.toggle("primary", current === "auto");
+  autoBtn.onclick = () => { a.overlayPosition = "auto"; renderPopup(); changed(); preview("auto"); };
   $("positionPicker").replaceChildren(...POSITIONS.map((pos) => el("button", {
     role: "radio", "data-pos": pos, "aria-checked": String(pos === current), title: pos.replace("-", " "),
     "aria-label": pos.replace("-", " "),
     onclick: () => { a.overlayPosition = pos; renderPopup(); changed(); preview(pos); },
   }, el("span", { class: "pill" }))));
 
-  const choice = (id, label, key, def, items) => $(id).replaceChildren(...items.map(([value, text]) => el("button", {
+  const choice = (id, label, key, def, items, show) => $(id).replaceChildren(...items.map(([value, text]) => el("button", {
     role: "radio", "aria-checked": String((a[key] || def) === value),
-    onclick: () => { a[key] = value; renderPopup(); changed(); },
+    onclick: () => { a[key] = value; renderPopup(); changed(); if (show) preview(); },
   }, text)));
   choice("overlayShow", "What the popup shows", "overlayShow", "moved", [["moved", "Only the slider that you move"], ["all", "All sliders"]]);
   choice("overlayDirection", "Popup direction", "overlayDirection", "horizontal", [["horizontal", "Rows"], ["vertical", "Columns"]]);
-  const look = a.overlayLook || "deej";
-  $("overlayLook").replaceChildren(...POPUP_LOOKS.map(([value, text]) => el("button", {
-    role: "radio", "aria-checked": String(look === value),
-    onclick: () => { a.overlayLook = value; renderPopup(); changed(); preview(); },
-  }, text)));
-  $("overlayLookHint").textContent = (POPUP_LOOKS.find(([value]) => value === look) || POPUP_LOOKS[0])[2];
+  const look = a.overlayLook || "auto";
+  const lookOptions = POPUP_LOOKS.map(([value, label, group, hint]) => ({
+    value, group, hint,
+    label: value === "auto" ? `Auto (${LOOK_NAMES[state.systemLook] || "your system"})` : label,
+  }));
+  const lookSig = JSON.stringify([look, state.systemLook]);
+  if (renderPopup.lookSig !== lookSig || !$("overlayLook").firstChild) {
+    renderPopup.lookSig = lookSig;
+    mountDropdown("overlayLook", {
+      label: "Popup look", value: look, options: lookOptions,
+      onchange: (v) => { a.overlayLook = v; renderPopup(); changed(); preview(); },
+    });
+  }
+  $("overlayLookHint").textContent = (POPUP_LOOKS.find(([value]) => value === look) || POPUP_LOOKS[0])[3];
+  choice("overlayPercent", "Show the percent", "overlayPercent", "auto", [["auto", "Like the look"], ["on", "Always"], ["off", "Never"]], true);
   const spacing = a.overlaySpacing || 0;
   $("overlaySpacing").value = String(spacing);
   $("overlaySpacingValue").textContent = `${spacing} px`;
@@ -556,12 +576,13 @@ async function loadMonitors() {
 async function preview(pos) {
   const a = draft.config.automations;
   const body = {
-    position: pos || a.overlayPosition || "bottom-center",
+    position: pos || a.overlayPosition || "auto",
     show: a.overlayShow || "moved",
     direction: a.overlayDirection || "horizontal",
     spacing: a.overlaySpacing || 0,
     monitor: a.overlayMonitor || "",
-    look: a.overlayLook || "deej",
+    look: a.overlayLook || "auto",
+    percent: a.overlayPercent || "auto",
   };
   try { await api("/api/overlay-preview", { method: "POST", body: JSON.stringify(body) }); }
   catch (e) { /* the preview is a nicety */ }
@@ -1048,13 +1069,16 @@ function renderAppearance() {
     onclick: () => { a.theme = t.value; appearanceChanged(); },
   }, el("span", { class: `swatch sw-${t.value}` }, el("i"), el("i")), el("span", {}, t.label))));
 
-  const isPreset = ACCENTS.includes(a.accent.toLowerCase());
+  const isPreset = a.accent === "system" || ACCENTS.includes(a.accent.toLowerCase());
   $("accents").replaceChildren(
+    el("button", { class: "accent-dot", role: "radio", style: `background:${a.accentResolved || ACCENTS[0]}`,
+      "aria-checked": String(a.accent === "system"), "aria-label": "Windows color", title: "Use the accent color of Windows",
+      onclick: () => { a.accent = "system"; appearanceChanged(); } }),
     ...ACCENTS.map((c) => el("button", { class: "accent-dot", role: "radio", style: `background:${c}`,
       "aria-checked": String(a.accent.toLowerCase() === c), "aria-label": c,
       onclick: () => { a.accent = c; appearanceChanged(); } })),
     el("label", { class: "accent-pick" + (isPreset ? "" : " on"), title: "Select a color" },
-      el("input", { type: "color", class: "accent-custom", value: a.accent, "aria-label": "Custom accent color",
+      el("input", { type: "color", class: "accent-custom", value: a.accent === "system" ? (a.accentResolved || ACCENTS[0]) : a.accent, "aria-label": "Custom accent color",
         oninput: (e) => { a.accent = e.target.value; applyAppearance(a); changed(); },
         onchange: () => appearanceChanged() }),
       el("span", { class: "small" }, "Custom")));

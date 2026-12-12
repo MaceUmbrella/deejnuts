@@ -313,7 +313,7 @@ function applyAppearance(a) {
   if (typeof paintModeActive === "function") paintModeActive(); // zone order follows the layout
   if (a.touch) root.dataset.touch = "";
   else delete root.dataset.touch;
-  root.style.setProperty("--accent", a.accent);
+  root.style.setProperty("--accent", a.accent === "system" ? (a.accentResolved || DEFAULT_APPEARANCE.accent) : a.accent);
   root.style.setProperty("--user-scale", String((a.scale || 100) / 100));
   syncTitleBar();
 }
