@@ -101,5 +101,8 @@ func SetOnLeftClick(f func()) {}
 // SetOnResume is a no-op outside windows (deej addition)
 func SetOnResume(f func()) {}
 
+// SetOnDeviceChange is a no-op outside windows (deej addition)
+func SetOnDeviceChange(f func()) {}
+
 // SetOnRightClick is a no-op outside windows (deej addition)
 func SetOnRightClick(f func()) {}

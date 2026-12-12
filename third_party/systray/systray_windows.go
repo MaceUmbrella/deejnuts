@@ -40,12 +40,15 @@ var (
 	taskbarCreatedMsg uint32
 	oldWndProc        uintptr
 	onResume          func()
+	onDeviceChange    func()
 )
 
 const (
 	wmPowerBroadcast      = 0x0218
 	pbtAPMResumeSuspend   = 0x0007
 	pbtAPMResumeAutomatic = 0x0012
+	wmDeviceChange        = 0x0219
+	dbtDevNodesChanged    = 0x0007
 	wmNotifyIconCallback  = win.WM_APP // same message id that walk uses for its notify icon
 )
 
@@ -57,6 +60,10 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		readdNotifyIcon(win.HWND(hwnd))
 	case msg == wmPowerBroadcast && (wParam == pbtAPMResumeAutomatic || wParam == pbtAPMResumeSuspend):
 		if f := onResume; f != nil {
+			f()
+		}
+	case msg == wmDeviceChange && wParam == dbtDevNodesChanged:
+		if f := onDeviceChange; f != nil {
 			f()
 		}
 	}
@@ -91,6 +98,13 @@ func readdNotifyIcon(hwnd win.HWND) {
 // send it more than once for one wake-up
 func SetOnResume(f func()) {
 	onResume = f
+}
+
+// SetOnDeviceChange sets a function to run when a device is added or removed (deej addition). Windows
+// sends DBT_DEVNODESCHANGED to every top-level window, so no registration is needed. f runs on the
+// window thread: it must return fast
+func SetOnDeviceChange(f func()) {
+	onDeviceChange = f
 }
 
 func nativeLoop(title string, width int, height int) {

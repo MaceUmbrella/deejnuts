@@ -41,8 +41,9 @@ const (
 	// overlay row for the "Mode: name" message
 	modeOverlayRow = -100
 
-	autoSwitchPoll    = time.Second
-	runningRefreshGap = 5 * time.Second
+	autoSwitchPoll     = time.Second
+	autoSwitchIdlePoll = 4 * time.Second
+	runningRefreshGap  = 5 * time.Second
 )
 
 var modeStateFile = filepath.Join(logDirectory, "mode_state.json")
@@ -550,7 +551,7 @@ type modeManager struct {
 	dismissNow bool
 	runningAt  time.Time
 
-	rememberedFile string // where the remembered volumes go ("" = nowhere)
+	rememberedFile  string // where the remembered volumes go ("" = nowhere)
 	rememberedSaved string // text last written, so an unchanged map is not written again
 
 	outputLock    sync.Mutex
@@ -1407,14 +1408,25 @@ func (mm *modeManager) runningProcesses() map[string]bool {
 	return set
 }
 
+// autoIdlePoll is the wait after a pass that did nothing. when no mode has apps and the default
+// mode is active, nothing can switch on, so the loop only needs to notice a config change
+func autoIdlePoll(usesApps bool, active string) time.Duration {
+	if !usesApps && active == defaultModeName {
+		return autoSwitchIdlePoll
+	}
+	return autoSwitchPoll
+}
+
 // autoLoop switches the mode by the app in focus (Windows only). It does nothing while the user
 // has locked a mode, and while deej is paused
 func (mm *modeManager) autoLoop() {
 	if runtime.GOOS != "windows" {
 		return
 	}
+	delay := autoSwitchPoll
 	for {
-		time.Sleep(autoSwitchPoll)
+		time.Sleep(delay)
+		delay = autoSwitchPoll
 		modes := mm.configModes()
 		usesApps := false
 		for _, m := range modes {
@@ -1425,6 +1437,7 @@ func (mm *modeManager) autoLoop() {
 		active, locked := mm.State()
 		// without apps in any mode nothing can switch on, but an unlocked mode still ends
 		if locked || mm.d.Paused() || (!usesApps && active == defaultModeName) {
+			delay = autoIdlePoll(usesApps, active)
 			continue
 		}
 		focused, err := util.GetCurrentWindowProcessNames()

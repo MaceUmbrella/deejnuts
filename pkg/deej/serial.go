@@ -405,20 +405,27 @@ func (sio *SerialIO) scheduleReconnect() {
 			sio.stateLock.Unlock()
 		}()
 
-		// listing the ports takes a few ms, so check them often and try to connect as soon as
-		// a port is added (the board plugged in again). without a change, try every few seconds
+		// a device-change message wakes the loop at once. after a disconnect or a change, check
+		// the ports often for a short time. after that, check only every few seconds
 		const (
-			pollEvery      = 250 * time.Millisecond
 			retryEvery     = 3 * time.Second
 			afterChangeFor = 2 * time.Second // a new port can need a moment before it opens
 		)
 
 		lastSignature := portListSignature()
 		lastTry := time.Now()
+		trigger := time.Now() // the disconnect, or the last device change
 		var changedAt time.Time
 
 		for {
-			time.Sleep(pollEvery)
+			timer := time.NewTimer(reconnectPollInterval(time.Since(trigger)))
+			select {
+			case <-deviceChangeSignal:
+				timer.Stop()
+				trigger = time.Now()
+				changedAt = trigger // try to open the port even when the list looks the same
+			case <-timer.C:
+			}
 
 			sio.stateLock.Lock()
 			paused := sio.paused
@@ -431,6 +438,7 @@ func (sio *SerialIO) scheduleReconnect() {
 			if signature := portListSignature(); signature != lastSignature {
 				lastSignature = signature
 				changedAt = time.Now()
+				trigger = changedAt
 			}
 
 			recentChange := !changedAt.IsZero() && time.Since(changedAt) < afterChangeFor

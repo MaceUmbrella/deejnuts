@@ -17,4 +17,5 @@ This is getlantern/systray at d3ab4fd25d99 (Apache 2.0, see LICENSE) with one ad
 - Sleep/wake: the same `wndProc` handles WM_POWERBROADCAST (PBT_APMRESUMEAUTOMATIC and
   PBT_APMRESUMESUSPEND) and calls the function from `SetOnResume`. Both messages can arrive for one
   wake-up, so the caller must debounce. `SetOnResume` is a no-op outside Windows.
-
+- Device changes: `wndProc` also handles WM_DEVICECHANGE with DBT_DEVNODESCHANGED and calls the function from
+  `SetOnDeviceChange` (a no-op outside Windows). deej uses it to reconnect the board without polling.

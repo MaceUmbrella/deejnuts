@@ -28,6 +28,11 @@ func (d *Deej) watchPowerResume() {
 	})
 }
 
+// watchDeviceChange tells the reconnect loop when a USB or other device is added or removed
+func (d *Deej) watchDeviceChange() {
+	systray.SetOnDeviceChange(notifyDeviceChange)
+}
+
 func (d *Deej) handleResume() {
 	defer d.recoverFromPanic()
 

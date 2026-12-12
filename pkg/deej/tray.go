@@ -149,6 +149,6 @@ func (d *Deej) updateReviewMenuItem(item *systray.MenuItem) {
 			shown = count
 		}
 
-		time.Sleep(2 * time.Second)
+		time.Sleep(5 * time.Second)
 	}
 }

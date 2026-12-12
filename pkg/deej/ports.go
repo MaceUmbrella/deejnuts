@@ -399,3 +399,29 @@ func describePortError(err error) string {
 
 	return msg
 }
+
+// deviceChangeSignal wakes the reconnect loop when Windows reports a device change
+var deviceChangeSignal = make(chan struct{}, 1)
+
+// notifyDeviceChange is called from the window thread: it never blocks
+func notifyDeviceChange() {
+	select {
+	case deviceChangeSignal <- struct{}{}:
+	default:
+	}
+}
+
+const (
+	reconnectFastEvery  = 250 * time.Millisecond
+	reconnectSlowEvery  = 3 * time.Second
+	reconnectFastWindow = 10 * time.Second
+)
+
+// reconnectPollInterval is how long the reconnect loop waits before it checks the ports again.
+// sinceTrigger is the time since the disconnect or the last device change
+func reconnectPollInterval(sinceTrigger time.Duration) time.Duration {
+	if sinceTrigger < reconnectFastWindow {
+		return reconnectFastEvery
+	}
+	return reconnectSlowEvery
+}
