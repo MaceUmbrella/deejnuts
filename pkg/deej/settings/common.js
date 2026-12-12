@@ -170,14 +170,21 @@ function appTile(t, onRemove, removeTitle) {
 
 function fader(id, attrs = {}, meter = false) {
   return el("div", { class: "fader none", id, ...attrs },
-    el("div", { class: "fader-track" }, el("div", { class: "fader-fill" }), meter ? el("div", { class: "fader-peak" }) : null),
+    el("div", { class: "fader-track" }, el("div", { class: "fader-fill" })),
+    meter ? el("div", { class: "fader-peak" }) : null,
     el("div", { class: "fader-knob" }));
 }
 
-// the sound level (0-1) of a fader made with a meter: a thin line in the track. the CSS transition
-// on --lv makes it fall smoothly, so no animation loop is needed
+// the sound level (0-1 peak) of a fader made with a meter: a bar beside the track, on a decibel
+// scale (-60 dB .. 0 dB) like a VU meter, so normal listening levels (0.02-0.1) show at 40-80 %.
+// the CSS transition on --lv makes it move smoothly, so no animation loop is needed
+const meterFloorDb = 60;
+function meterLevel(v) {
+  if (!(v > 0.001)) return 0;
+  return Math.max(0, Math.min(1, 1 + (20 * Math.log10(v)) / meterFloorDb));
+}
 function setLevel(node, v) {
-  if (node) node.style.setProperty("--lv", String(v || 0));
+  if (node) node.style.setProperty("--lv", meterLevel(v).toFixed(3));
 }
 
 function setFader(node, v) {
