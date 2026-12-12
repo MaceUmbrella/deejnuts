@@ -67,7 +67,7 @@ function renderSliders() {
     box.dataset.sig = sig;
     box.replaceChildren(...Array.from({ length: n }, (_, idx) => el("div", { class: "q-slider" },
       el("span", { class: "name", title: sliderName(idx) }, icon(sliderIcon(idx)), el("span", {}, sliderName(idx))),
-      fader(`level-${idx}`),
+      fader(`level-${idx}`, {}, true),
       el("span", { class: isModeSlider(idx) ? "pct mode-name" : "pct", id: `pct-${idx}` }, "–"))));
   }
 
@@ -75,6 +75,7 @@ function renderSliders() {
   for (let idx = 0; idx < n; idx++) {
     const v = values[idx];
     setFader($(`level-${idx}`), v);
+    setLevel($(`level-${idx}`), live && live.levels && live.levels[idx]);
     const pct = $(`pct-${idx}`);
     // the mode selector shows the active mode, not a volume
     const text = isModeSlider(idx) ? ((live && live.mode && live.mode.active) || "Default")
@@ -255,7 +256,7 @@ async function poll() {
   if (document.hidden || pollBusy) return;
   pollBusy = true;
   try {
-    const next = await api("/api/live");
+    const next = await api("/api/live?levels=1");
     const pendingChanged = !live || JSON.stringify([next.pending, next.approved, next.ignored]) !== JSON.stringify([live.pending, live.approved, live.ignored]);
     live = next;
     renderPower();

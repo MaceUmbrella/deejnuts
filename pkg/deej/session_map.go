@@ -55,6 +55,9 @@ type sessionMap struct {
 
 	lastSessionRefresh time.Time
 	unmappedKeys       []string // app keys without a slider, each once (an app can have many sessions)
+
+	// last meter reading for /api/live, shared by the windows that poll it
+	levels levelCache
 }
 
 const (

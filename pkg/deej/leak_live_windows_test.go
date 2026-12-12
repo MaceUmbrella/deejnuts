@@ -49,6 +49,28 @@ func TestLiveLeak(t *testing.T) {
 				s.Release()
 			}
 		},
+		// the same, and reads every level meter before the release
+		"meters": func() {
+			sessions, err := sf.GetAllSessions()
+			if err != nil {
+				t.Fatal(err)
+			}
+			metered := 0
+			for _, s := range sessions {
+				if p, ok := s.(peaker); ok {
+					if v := p.Peak(); v < 0 || v > 1 {
+						t.Errorf("%s: peak %v out of range", s.Key(), v)
+					}
+					metered++
+				}
+			}
+			if metered == 0 {
+				t.Error("no session has a level meter")
+			}
+			for _, s := range sessions {
+				s.Release()
+			}
+		},
 		"listOutputs": func() {
 			if _, _, err := listOutputs(); err != nil {
 				t.Fatal(err)
@@ -56,7 +78,7 @@ func TestLiveLeak(t *testing.T) {
 		},
 	}
 
-	for _, name := range []string{"sessionFinder", "listOutputs"} {
+	for _, name := range []string{"sessionFinder", "meters", "listOutputs"} {
 		step := steps[name]
 		step() // warm up: COM thread, caches
 		start := takeLeakSample(t)

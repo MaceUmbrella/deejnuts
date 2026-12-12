@@ -406,12 +406,19 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .35);
   transition: transform var(--t2) var(--ease-spring), opacity var(--t2);
 }
+.fader-peak {
+  position: absolute; left: 0; right: 0; top: 50%; height: 0.14rem; margin-top: -0.07rem;
+  background: var(--text); opacity: .7; border-radius: 999px;
+  transform: scaleX(var(--lv, 0)); transform-origin: left;
+  transition: transform var(--t1) linear;
+}
 .fader.none .fader-knob { opacity: 0; transform: scale(.4); }
 .fader.none .fader-fill { opacity: 0; }
 
 :root[data-layout="vertical"] .fader:not(.flat) { height: auto; width: var(--knob-long); flex: 1 1 auto; min-height: 4rem; }
 :root[data-layout="vertical"] .fader:not(.flat) .fader-track { left: 50%; right: auto; top: 0; bottom: 0; height: auto; width: var(--track); transform: translateX(-50%); }
 :root[data-layout="vertical"] .fader:not(.flat) .fader-fill { top: auto; right: 0; width: auto; height: calc(var(--knob) / 2 + var(--v) * (100% - var(--knob))); }
+:root[data-layout="vertical"] .fader:not(.flat) .fader-peak { left: 50%; right: auto; top: auto; bottom: 0; width: 0.14rem; height: 100%; margin: 0 0 0 -0.07rem; transform: scaleY(var(--lv, 0)); transform-origin: bottom; }
 :root[data-layout="vertical"] .fader:not(.flat) .fader-knob { top: auto; left: 50%; bottom: calc(var(--v) * (100% - var(--knob))); width: var(--knob-long); height: var(--knob); margin: 0 0 0 calc(var(--knob-long) / -2); }
 
 /* a fader you can drag (on-screen test sliders) */

@@ -269,7 +269,7 @@ function renderSliders() {
       mode,
       el("div", { class: "slider-main" },
         el("div", { class: "meter" },
-          fader(`level-${idx}`),
+          fader(`level-${idx}`, {}, true),
           el("span", { class: "pct", id: `pct-${idx}`, hidden: isMode }, "–")),
         el("div", { class: "slider-body" },
           !shown.length && !category ? el("span", { class: "empty" }, "Nothing assigned") : null,
@@ -1414,7 +1414,8 @@ async function pollLive() {
   if (document.hidden || liveBusy) return;
   liveBusy = true;
   try {
-    const l = await api("/api/live");
+    // the sound levels are read only while the sliders page is on screen
+    const l = await api(page === "sliders" ? "/api/live?levels=1" : "/api/live");
     const before = JSON.stringify([live.pending, live.approved, live.ignored]);
     const failuresBefore = JSON.stringify(live.hotkeyFailures || []);
     const matchesBefore = JSON.stringify(live.categoryMatches);
@@ -1435,6 +1436,7 @@ async function pollLive() {
     const isBoard = l.connected && l.receiving && !l.virtual;
     if (isBoard !== wasVirtual) renderVirtual();
     paintLevels(values);
+    if (l.levels) l.levels.forEach((v, idx) => setLevel($(`level-${idx}`), v));
     lastValues = values;
   } catch (e) {
     $("status").className = "status bad";

@@ -273,6 +273,7 @@ type liveState struct {
 	Testing         bool                `json:"testing"`
 	HotkeyFailures  []string            `json:"hotkeyFailures"`
 	Mode            modeLive            `json:"mode"`
+	Levels          []float64           `json:"levels,omitempty"` // sound level of each slider, only with ?levels=1
 }
 
 func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
@@ -308,9 +309,18 @@ func (s *settingsServer) handleLive(r *http.Request) (interface{}, error) {
 	approved, ignored := s.deej.sessions.choices.snapshot()
 	activeMode, modeLocked := s.deej.modes.State()
 
+	status := s.deej.serial.Status()
+
+	// the meters are read only for windows that show them
+	var levels []float64
+	if r.URL.Query().Get("levels") == "1" {
+		levels = s.deej.sessions.sliderLevels(len(status.Values))
+	}
+
 	return liveState{
 		Mode:            modeLive{Active: activeMode, Locked: modeLocked},
-		SerialStatus:    s.deej.serial.Status(),
+		SerialStatus:    status,
+		Levels:          levels,
 		CategoryMatches: s.deej.sessions.CategoryMatches(),
 		Pending:         s.deej.sessions.PendingApps(),
 		Approved:        approved,
