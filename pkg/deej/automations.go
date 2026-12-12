@@ -33,6 +33,7 @@ type Automations struct {
 	OverlayShow      string `json:"overlayShow"`      // "moved" (only the moved slider) or "all"
 	OverlayDirection string `json:"overlayDirection"` // "horizontal" (stacked rows) or "vertical" (columns)
 	OverlaySpacing   int    `json:"overlaySpacing"`   // extra gap between rows or columns, 0-24 px
+	OverlayMonitor   string `json:"overlayMonitor"`   // device name of the screen for the popup ("" = the screen with the active window)
 
 	// when Windows switches the default output (headset plugged in, etc.), set it to the slider's position
 	FollowDeviceChange bool `json:"followDeviceChange"`
@@ -103,6 +104,7 @@ func automationsFromMap(raw map[string]string) Automations {
 	if v, err := strconv.Atoi(strings.TrimSpace(raw["volume_overlay_spacing"])); err == nil {
 		a.OverlaySpacing = clampOverlaySpacing(v)
 	}
+	a.OverlayMonitor = strings.TrimSpace(raw["volume_overlay_monitor"])
 
 	return a
 }

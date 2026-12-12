@@ -36,6 +36,27 @@ type volumeOverlay struct {
 	posted int32
 	// layoutKey is what the window was last sized for (UI thread only): a new level alone only repaints
 	layoutKey string
+	// the last placed rectangle and the size of the round region (UI thread only): the region is
+	// made again only when its size changes
+	placed           win.RECT
+	rgnW, rgnH, rgnR int32
+
+	// the monitor chosen in the settings, resolved once (UI thread only). monValid is false after a
+	// display change; the name is looked up again then, not on each slider move
+	monName   string
+	monValid  bool
+	monFound  bool
+	monHandle win.HMONITOR
+
+	// back buffer: everything is drawn here, then copied to the window in one step (UI thread only)
+	backDC       win.HDC
+	backBmp      win.HBITMAP
+	backOld      win.HGDIOBJ
+	backW, backH int32
+
+	// fonts, made once per DPI scale (UI thread only)
+	fonts     map[[2]int32]win.HFONT
+	fontScale int32
 }
 
 type overlayRow struct {
@@ -281,10 +302,9 @@ func (o *volumeOverlay) neededWidth(rows []overlayRow) int32 {
 	defer win.ReleaseDC(o.hwnd, dc)
 	font := o.font(14, win.FW_SEMIBOLD)
 	old := win.SelectObject(dc, win.HGDIOBJ(font))
-	defer func() { win.SelectObject(dc, old); win.DeleteObject(win.HGDIOBJ(font)) }()
+	defer win.SelectObject(dc, old)
 
 	modeFont := o.font(16, win.FW_BOLD)
-	defer win.DeleteObject(win.HGDIOBJ(modeFont))
 
 	w := o.scale(overlayMinWidth)
 	for _, r := range rows {
@@ -343,14 +363,13 @@ func (o *volumeOverlay) columnWidth(rows []overlayRow, maxCol int32) int32 {
 	defer win.ReleaseDC(o.hwnd, dc)
 	font := o.font(12, win.FW_SEMIBOLD)
 	old := win.SelectObject(dc, win.HGDIOBJ(font))
-	defer func() { win.SelectObject(dc, old); win.DeleteObject(win.HGDIOBJ(font)) }()
+	defer win.SelectObject(dc, old)
 
 	line := win.RECT{Right: 4000, Bottom: 100}
 	drawText(dc, "Ag", &line, dtSingleLine|dtNoPrefix|dtCalcRect)
 	lineH := line.Bottom - line.Top
 
 	modeFont := o.font(12, win.FW_BOLD)
-	defer win.DeleteObject(win.HGDIOBJ(modeFont))
 
 	colW := o.scale(overlayColMinW)
 	for ; colW < o.scale(overlayColMaxW); colW += o.scale(6) {
@@ -414,7 +433,7 @@ func (o *volumeOverlay) place() {
 		return
 	}
 
-	monitor := win.MonitorFromWindow(win.GetForegroundWindow(), win.MONITOR_DEFAULTTOPRIMARY)
+	monitor := o.targetMonitor(style.Monitor)
 
 	var info win.MONITORINFO
 	info.CbSize = uint32(unsafe.Sizeof(info))
@@ -424,7 +443,12 @@ func (o *volumeOverlay) place() {
 
 	// same rows, titles, place and look as last time: the size can't change, so skip measuring
 	key := layoutKey(rows, style, monitor, o.scale(100))
-	if key == o.layoutKey && win.IsWindowVisible(o.hwnd) {
+	if key == o.layoutKey {
+		if !win.IsWindowVisible(o.hwnd) {
+			// same size and place as before: show it again, the round region is still right
+			p := o.placed
+			win.SetWindowPos(o.hwnd, win.HWND_TOPMOST, p.Left, p.Top, p.Right-p.Left, p.Bottom-p.Top, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW)
+		}
 		return
 	}
 	o.layoutKey = key
@@ -470,11 +494,35 @@ func (o *volumeOverlay) place() {
 		y = work.Bottom - h - o.scale(56)
 	}
 
-	win.SetWindowPos(o.hwnd, win.HWND_TOPMOST, x, y, w, h, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW)
-
+	// the round region depends on the size only: make it again only when the size changes
 	radius := o.scale(14)
-	rgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(radius), uintptr(radius))
-	procSetWindowRgn.Call(uintptr(o.hwnd), rgn, 1)
+	if w != o.rgnW || h != o.rgnH || radius != o.rgnR {
+		rgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(radius), uintptr(radius))
+		procSetWindowRgn.Call(uintptr(o.hwnd), rgn, 1) // the system owns the region from now on
+		o.rgnW, o.rgnH, o.rgnR = w, h, radius
+	}
+
+	o.placed = win.RECT{Left: x, Top: y, Right: x + w, Bottom: y + h}
+	win.SetWindowPos(o.hwnd, win.HWND_TOPMOST, x, y, w, h, win.SWP_NOACTIVATE|win.SWP_SHOWWINDOW)
+}
+
+// targetMonitor is the monitor for the popup: the one that the user chose in the settings, else
+// (or when it is not connected) the one with the active window. the chosen monitor is looked up
+// once, and again only after a display change
+func (o *volumeOverlay) targetMonitor(name string) win.HMONITOR {
+	if name != "" {
+		if !o.monValid || o.monName != name {
+			o.monName, o.monValid = name, true
+			o.monHandle, o.monFound = 0, false
+			if m, ok := findMonitor(name, listMonitors()); ok {
+				o.monHandle, o.monFound = win.HMONITOR(m.Handle), true
+			}
+		}
+		if o.monFound {
+			return o.monHandle
+		}
+	}
+	return win.MonitorFromWindow(win.GetForegroundWindow(), win.MONITOR_DEFAULTTOPRIMARY)
 }
 
 // layoutKey sums up everything that sets the popup's size and place (not the levels)
@@ -501,11 +549,60 @@ func fillRect(hdc win.HDC, rect *win.RECT, color uintptr) {
 	win.DeleteObject(win.HGDIOBJ(brush))
 }
 
+// font returns a cached font. the fonts are made again only when the DPI scale changes
 func (o *volumeOverlay) font(size int32, weight int32) win.HFONT {
+	if scale := o.scale(100); scale != o.fontScale || o.fonts == nil {
+		o.freeFonts()
+		o.fonts = map[[2]int32]win.HFONT{}
+		o.fontScale = scale
+	}
+	key := [2]int32{size, weight}
+	if f, ok := o.fonts[key]; ok {
+		return f
+	}
 	lf := win.LOGFONT{LfHeight: -o.scale(size), LfWeight: weight, LfQuality: win.CLEARTYPE_QUALITY}
 	face, _ := syscall.UTF16FromString("Segoe UI")
 	copy(lf.LfFaceName[:], face)
-	return win.CreateFontIndirect(&lf)
+	f := win.CreateFontIndirect(&lf)
+	o.fonts[key] = f
+	return f
+}
+
+func (o *volumeOverlay) freeFonts() {
+	for _, f := range o.fonts {
+		win.DeleteObject(win.HGDIOBJ(f))
+	}
+	o.fonts = nil
+}
+
+// freeBackBuffer deletes the back buffer (the next paint makes a new one)
+func (o *volumeOverlay) freeBackBuffer() {
+	if o.backDC != 0 {
+		win.SelectObject(o.backDC, o.backOld)
+		win.DeleteObject(win.HGDIOBJ(o.backBmp))
+		win.DeleteDC(o.backDC)
+	}
+	o.backDC, o.backBmp, o.backOld, o.backW, o.backH = 0, 0, 0, 0, 0
+}
+
+// backBuffer returns a memory DC of the given size. it is kept between paints and made again only
+// when the size changes
+func (o *volumeOverlay) backBuffer(hdc win.HDC, w, h int32) win.HDC {
+	if o.backDC != 0 && o.backW == w && o.backH == h {
+		return o.backDC
+	}
+	o.freeBackBuffer()
+	dc := win.CreateCompatibleDC(hdc)
+	if dc == 0 {
+		return 0
+	}
+	bmp := win.CreateCompatibleBitmap(hdc, w, h)
+	if bmp == 0 {
+		win.DeleteDC(dc)
+		return 0
+	}
+	o.backDC, o.backBmp, o.backOld, o.backW, o.backH = dc, bmp, win.SelectObject(dc, win.HGDIOBJ(bmp)), w, h
+	return dc
 }
 
 func drawText(hdc win.HDC, text string, rect *win.RECT, format uint32) {
@@ -515,7 +612,7 @@ func drawText(hdc win.HDC, text string, rect *win.RECT, format uint32) {
 
 func (o *volumeOverlay) paint() {
 	var ps win.PAINTSTRUCT
-	hdc := win.BeginPaint(o.hwnd, &ps)
+	winDC := win.BeginPaint(o.hwnd, &ps)
 	defer win.EndPaint(o.hwnd, &ps)
 
 	rows := o.sortedRows()
@@ -527,6 +624,15 @@ func (o *volumeOverlay) paint() {
 
 	var client win.RECT
 	win.GetClientRect(o.hwnd, &client)
+	if client.Right <= 0 || client.Bottom <= 0 {
+		return
+	}
+
+	// draw into the back buffer and copy it in one step: the window never shows a half-drawn frame
+	hdc := o.backBuffer(winDC, client.Right, client.Bottom)
+	if hdc == 0 {
+		hdc = winDC
+	}
 
 	fillRect(hdc, &client, colors.background)
 
@@ -541,9 +647,13 @@ func (o *volumeOverlay) paint() {
 		if len(cols) > 0 {
 			o.paintColumns(hdc, cols, client, colors, style, top)
 		}
-		return
+	} else {
+		o.paintRows(hdc, rows, client, colors, style)
 	}
-	o.paintRows(hdc, rows, client, colors, style)
+
+	if hdc != winDC {
+		win.BitBlt(winDC, 0, 0, client.Right, client.Bottom, hdc, 0, 0, win.SRCCOPY)
+	}
 }
 
 // paintRows draws the rows one under the other
@@ -610,9 +720,6 @@ func (o *volumeOverlay) paintRows(hdc win.HDC, rows []overlayRow, client win.REC
 	}
 
 	win.SelectObject(hdc, old)
-	win.DeleteObject(win.HGDIOBJ(titleFont))
-	win.DeleteObject(win.HGDIOBJ(pctFont))
-	win.DeleteObject(win.HGDIOBJ(modeFont))
 }
 
 // paintSteps fills area with equal segments side by side (or one under the other when vertical).
@@ -698,9 +805,6 @@ func (o *volumeOverlay) paintColumns(hdc win.HDC, rows []overlayRow, client win.
 	}
 
 	win.SelectObject(hdc, old)
-	win.DeleteObject(win.HGDIOBJ(titleFont))
-	win.DeleteObject(win.HGDIOBJ(pctFont))
-	win.DeleteObject(win.HGDIOBJ(modeFont))
 }
 
 func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
@@ -736,6 +840,12 @@ func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 
 	case win.WM_ERASEBKGND:
 		return 1
+
+	case win.WM_DISPLAYCHANGE:
+		// monitors came or went, or their size changed: look up the chosen monitor again and place again
+		o.monValid = false
+		o.layoutKey = ""
+		return 0
 	}
 
 	return win.DefWindowProc(hwnd, msg, wParam, lParam)

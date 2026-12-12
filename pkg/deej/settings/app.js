@@ -9,6 +9,7 @@ let live = { approved: {}, ignored: {}, pending: [], categoryMatches: {}, paused
 let classified = {};   // app name (lowercase) -> category, from the server
 let processes = [];
 let ports = [];
+let monitors = [];
 let pickerSlider = -1;
 let pickerCtx = null;   // the picker for something other than a slider: { title, list(), pick?(name), groups }
 let pickerTimer = null;
@@ -141,6 +142,7 @@ function showPage(name) {
   }
   if (changedPage) window.scrollTo({ top: 0 });
   if (name === "connection") pollHealth();
+  if (name === "popup" && changedPage) loadMonitors();
   updateStuck();
   history.replaceState(null, "", location.search + "#" + name);
 }
@@ -497,6 +499,8 @@ function renderPopup() {
   $("overlaySpacing").value = String(spacing);
   $("overlaySpacingValue").textContent = `${spacing} px`;
 
+  renderMonitors();
+
   $("popupSliders").replaceChildren(...draft.config.sliders.map((targets, idx) => {
     const o = opts(idx);
     const box = el("input", { type: "checkbox", "aria-label": `Show ${sliderName(idx)} in the popup` });
@@ -513,6 +517,28 @@ function renderPopup() {
   }).filter(Boolean));
 }
 
+// the list of screens for "Show the popup on". a saved screen that is not connected stays in the list
+function renderMonitors() {
+  const current = draft.config.automations.overlayMonitor || "";
+  const options = [{ value: "", label: "Screen with the active window", hint: "default" }];
+  for (const m of monitors) options.push({ value: m.id, label: m.label, hint: m.detail });
+  if (current && !monitors.some((m) => m.id.toLowerCase() === current.toLowerCase())) {
+    options.push({ value: current, label: "Monitor not connected", hint: current });
+  }
+  const sig = JSON.stringify([options, current]);
+  if (renderMonitors.sig === sig && $("overlayMonitor").firstChild) return;
+  renderMonitors.sig = sig;
+  mountDropdown("overlayMonitor", {
+    label: "Show the popup on", value: current, options,
+    onchange: (v) => { draft.config.automations.overlayMonitor = v; renderMonitors(); changed(); preview(); },
+  });
+}
+
+async function loadMonitors() {
+  try { monitors = await api("/api/monitors"); } catch (e) { monitors = []; }
+  if (draft) renderMonitors();
+}
+
 // shows the popup with the draft settings, so the user sees them before saving
 async function preview(pos) {
   const a = draft.config.automations;
@@ -521,6 +547,7 @@ async function preview(pos) {
     show: a.overlayShow || "moved",
     direction: a.overlayDirection || "horizontal",
     spacing: a.overlaySpacing || 0,
+    monitor: a.overlayMonitor || "",
   };
   try { await api("/api/overlay-preview", { method: "POST", body: JSON.stringify(body) }); }
   catch (e) { /* the preview is a nicety */ }
@@ -1767,7 +1794,7 @@ async function loadChangelog() {
 (async function start() {
   wire();
   try {
-    await Promise.all([loadState(), loadPorts(false)]);
+    await Promise.all([loadState(), loadPorts(false), loadMonitors()]);
     loadChangelog();
     renderPorts();
     $("loading").hidden = true;

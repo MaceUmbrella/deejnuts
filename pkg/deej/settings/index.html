@@ -146,7 +146,11 @@
             <div class="popup-spacing"><input type="range" id="overlaySpacing" min="0" max="24" step="1" aria-label="Space between sliders"><span class="popup-spacing-value" id="overlaySpacingValue">0</span></div>
           </div>
           <div class="setting">
-            <div class="text"><strong>Position</strong><span class="muted small block">The popup shows on the monitor that has your mouse pointer.</span>
+            <div class="text"><strong>Show the popup on</strong><span class="muted small block">Pick a monitor, or let the popup follow the window that you use.</span></div>
+            <div class="dd-slot" id="overlayMonitor"></div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Position</strong><span class="muted small block">Where the popup shows on the screen.</span>
               <div class="row" style="margin-top:.7rem"><button class="btn small" id="previewOverlay">Show a preview</button></div>
             </div>
             <div class="screen" id="positionPicker" role="radiogroup" aria-label="Popup position"></div>

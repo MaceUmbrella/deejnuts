@@ -113,17 +113,23 @@ func (s *settingsServer) handleQuick(r *http.Request) (interface{}, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
+// handleMonitors lists the connected screens, numbered in the order that they sit
+func (s *settingsServer) handleMonitors(r *http.Request) (interface{}, error) {
+	return monitorChoices(listMonitors()), nil
+}
+
 func (s *settingsServer) handleOverlayPreview(r *http.Request) (interface{}, error) {
 	var req struct {
-		Position  string `json:"position"`
-		Show      string `json:"show"`
-		Direction string `json:"direction"`
-		Spacing   *int   `json:"spacing"`
+		Position  string  `json:"position"`
+		Show      string  `json:"show"`
+		Direction string  `json:"direction"`
+		Spacing   *int    `json:"spacing"`
+		Monitor   *string `json:"monitor"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing})
+	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing, Monitor: req.Monitor})
 	return map[string]bool{"ok": true}, nil
 }
 

@@ -98,6 +98,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/choice", s.api(s.handleChoice))
 	mux.HandleFunc("/api/quick", s.api(s.handleQuick))
 	mux.HandleFunc("/api/overlay-preview", s.api(s.handleOverlayPreview))
+	mux.HandleFunc("/api/monitors", s.api(s.handleMonitors))
 	mux.HandleFunc("/api/uninstall", s.api(s.handleUninstall))
 	mux.HandleFunc("/api/health", s.api(s.handleHealth))
 	mux.HandleFunc("/api/virtual", s.api(s.handleVirtual))
@@ -153,6 +154,7 @@ var apiMethods = map[string][]string{
 	"/api/choice":          {http.MethodPost},
 	"/api/quick":           {http.MethodPost},
 	"/api/overlay-preview": {http.MethodPost},
+	"/api/monitors":        {http.MethodGet},
 	"/api/uninstall":       {http.MethodPost},
 	"/api/health":          {http.MethodGet},
 	"/api/virtual":         {http.MethodPost},

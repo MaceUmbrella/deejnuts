@@ -13,6 +13,7 @@ type overlayStyle struct {
 
 	Direction string // overlayDirectionHorizontal (rows) or overlayDirectionVertical (columns)
 	Spacing   int    // extra logical px between rows or columns
+	Monitor   string // device name of the screen to use ("" = the screen with the active window)
 }
 
 // startVolumeOverlay shows the on-screen overlay whenever a slider moves (volume_overlay)
@@ -188,6 +189,7 @@ func (d *Deej) overlayStyle(position string) overlayStyle {
 	return overlayStyle{
 		Position: position, Theme: d.config.Appearance.Theme, Accent: [3]byte{r, g, b},
 		Direction: overlayDirectionOrDefault(a.OverlayDirection), Spacing: clampOverlaySpacing(a.OverlaySpacing),
+		Monitor: strings.TrimSpace(a.OverlayMonitor),
 	}
 }
 
@@ -197,6 +199,7 @@ type OverlayPreviewOptions struct {
 	Show      string
 	Direction string
 	Spacing   *int
+	Monitor   *string // nil = the saved setting, "" = the screen with the active window
 }
 
 // PreviewOverlay shows the volume popup, for the settings window's preview button. the options
@@ -212,6 +215,9 @@ func (d *Deej) PreviewOverlay(opts OverlayPreviewOptions) {
 	}
 	if opts.Spacing != nil {
 		style.Spacing = clampOverlaySpacing(*opts.Spacing)
+	}
+	if opts.Monitor != nil {
+		style.Monitor = strings.TrimSpace(*opts.Monitor)
 	}
 	show := a.OverlayShow
 	if opts.Show != "" {

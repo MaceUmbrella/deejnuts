@@ -8,6 +8,8 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - New: level meters. A thin line on each slider shows how loud its apps are now. You see it on the Sliders page and in the quick popup. deej reads the levels only while one of these windows is open.
 - New: smoothing presets in the Connection card. Pick Instant, Smooth or Heavy to set the noise filter and the ramp time together. Pick Custom to set them yourself.
 - New: Undo last save. After you save, you can put back your earlier settings. When you open the window again within 15 minutes, the Undo bar shows again.
+- New: Settings > Popup and safety > Show the popup on. Pick the monitor for the volume popup, or let it follow the window that you use. If the monitor is not connected, the popup shows on the screen with the active window.
+- Fix: the volume popup does not flicker when you move a slider.
 - Apps with many audio sessions, for example Discord and browsers, show one time in the list of apps that are not on a slider.
 - deej ignores closed audio sessions when it looks for apps again.
 

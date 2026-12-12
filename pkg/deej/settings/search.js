@@ -216,6 +216,7 @@
     overlayDirection: "popup direction horizontal vertical rows columns mixer layout osd overlay",
     overlaySpacing: "popup space spacing gap between sliders rows columns distance osd overlay",
     popupSliders: "popup short name shortname abbreviation letter hide show slider osd overlay",
+    overlayMonitor: "popup show on screen monitor display which second osd overlay active window",
     positionPicker: "place corner top bottom left right center screen monitor location preview",
     comPort: "port com usb serial connect cable device board",
     baudRate: "speed baud serial usb port com",
