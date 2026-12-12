@@ -3,7 +3,7 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
-## 1.9.0 (2026-12-11)
+## 1.9.0 (2026-12-12)
 
 - New: more popup looks. The popup can now look like Windows 11, Windows 10, macOS, classic macOS, GNOME, KDE Plasma, Cinnamon or Steam Gaming Mode. Pick one in Settings > Popup and safety > Look.
 - New: Auto look. This is the default. deej picks the look of your system.
