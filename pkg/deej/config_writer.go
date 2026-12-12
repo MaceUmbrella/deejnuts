@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -204,10 +205,14 @@ func (cc *CanonicalConfig) writeConfig(raw []byte) error {
 	return nil
 }
 
-// CanUndo reports if a copy from before the last save exists
+// undoOfferFor is how long after a save the settings window offers the undo again when it opens
+const undoOfferFor = 15 * time.Minute
+
+// CanUndo reports if a recent copy from before the last save exists, so a reopened window does
+// not show the Undo bar for an old save
 func (cc *CanonicalConfig) CanUndo() bool {
-	_, err := os.Stat(undoConfigFilepath)
-	return err == nil
+	info, err := os.Stat(undoConfigFilepath)
+	return err == nil && time.Since(info.ModTime()) < undoOfferFor
 }
 
 // Undo restores the copy from before the last save, then deletes it
