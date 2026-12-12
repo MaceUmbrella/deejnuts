@@ -13,6 +13,7 @@ import (
 	"time"
 
 	bugserial "go.bug.st/serial"
+	"go.uber.org/zap"
 )
 
 // firmware images, named <board>-<sliders>.hex (see firmware/README.md)
@@ -145,6 +146,9 @@ type flashEnv struct {
 	list     func() ([]string, error)
 	firmware func(board string, sliders int) ([]byte, error)
 	ioWait   time.Duration // how long to wait for an answer from the board
+	// eraseWait is how long to wait for the answer to a chip erase. a Caterina erase of the
+	// whole app area takes about 1.9 s on a real Micro, longer than ioWait
+	eraseWait time.Duration
 	scale    int           // divides every fixed delay (tests use a big number)
 
 	backupDir func() string    // folder for program backups
@@ -170,8 +174,9 @@ func defaultFlashEnv() *flashEnv {
 		firmware: func(board string, sliders int) ([]byte, error) {
 			return loadFirmwareFrom(firmwareFS, board, sliders)
 		},
-		ioWait: 1500 * time.Millisecond,
-		scale:  1,
+		ioWait:    1500 * time.Millisecond,
+		eraseWait: 15 * time.Second,
+		scale:     1,
 
 		backupDir: func() string { return filepath.Join(configDir(), backupFolderName) },
 		now:       time.Now,
@@ -215,9 +220,14 @@ func (f *flashIO) write(b []byte) error {
 }
 
 func (f *flashIO) read(n int) ([]byte, error) {
+	return f.readWait(n, f.timeout)
+}
+
+// readWait reads n bytes and waits at most wait for them
+func (f *flashIO) readWait(n int, wait time.Duration) ([]byte, error) {
 	buf := make([]byte, 0, n)
 	tmp := make([]byte, n)
-	deadline := time.Now().Add(f.timeout)
+	deadline := time.Now().Add(wait)
 	for len(buf) < n {
 		if err := f.ctx.Err(); err != nil {
 			return buf, err
@@ -243,6 +253,14 @@ func (f *flashIO) exchange(b []byte, n int) ([]byte, error) {
 		return nil, err
 	}
 	return f.read(n)
+}
+
+// exchangeWait sends b and waits at most wait for an answer of n bytes
+func (f *flashIO) exchangeWait(b []byte, n int, wait time.Duration) ([]byte, error) {
+	if err := f.write(b); err != nil {
+		return nil, err
+	}
+	return f.readWait(n, wait)
 }
 
 // ---------- progress ----------
@@ -417,6 +435,7 @@ type flashJob struct {
 	prog   *flashProgress
 	cancel context.CancelFunc
 	busy   bool
+	logger *zap.SugaredLogger // optional: one line per finished job
 }
 
 var theFlashJob = &flashJob{prog: newFlashProgress()}
@@ -457,6 +476,11 @@ func (j *flashJob) startSpec(e *flashEnv, spec flashSpec, pause, resume func()) 
 				err = fmt.Errorf("Unexpected error: %v", r)
 			}
 			j.prog.finish(err)
+			if j.logger != nil {
+				st := j.prog.snapshot()
+				j.logger.Infow("Board job finished", "kind", st.Kind, "board", st.Board, "port", st.Port,
+					"state", st.State, "phase", st.Phase, "percent", st.Percent, "error", st.Error)
+			}
 			cancel()
 			j.mu.Lock()
 			j.busy = false

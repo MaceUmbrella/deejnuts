@@ -3,6 +3,12 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.2 (2026-12-12)
+
+- Fix: programming an Arduino Micro, Leonardo or Pro Micro stopped at "Erasing the board" with "The board did not answer". The board needs about 2 seconds to erase, and deej waited only 1.5 seconds. Now deej waits up to 15 seconds for the erase.
+- If this error stopped your board, it waits in its bootloader on a different port. Select that port in Board > Program a board and program it again.
+- Changed: deej writes one log line when a board job stops, with the result.
+
 ## 1.9.1 (2026-12-12)
 
 - Changed: the slider confirm popup shows less. It shows only for the Master volume, and only if the Master volume must go up by 30% or more after the board connects.

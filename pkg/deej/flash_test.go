@@ -97,6 +97,9 @@ type fakeBoard struct {
 	dtr       []bool
 	erases    int
 	writes    int
+	// eraseDelay holds back the answer to 'e' (a real Caterina erase takes about 1.9 s)
+	eraseDelay time.Duration
+	holdUntil  time.Time
 }
 
 func newFakeBoard(protocol string, sig [3]byte) *fakeBoard {
@@ -106,6 +109,9 @@ func newFakeBoard(protocol string, sig [3]byte) *fakeBoard {
 func (f *fakeBoard) Read(p []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if time.Now().Before(f.holdUntil) {
+		return 0, nil
+	}
 	n := copy(p, f.out)
 	f.out = f.out[n:]
 	return n, nil
@@ -147,6 +153,7 @@ func (f *fakeBoard) step() bool {
 			f.reply('\r')
 			if b[0] == 'e' {
 				f.erases++
+				f.holdUntil = time.Now().Add(f.eraseDelay)
 			}
 			if b[0] == 'E' {
 				f.left = true
@@ -258,8 +265,9 @@ func newTestEnv(t *testing.T, image []byte, o fakeEnvOpts) (*flashEnv, *[]int) {
 	silent := newFakeBoard(o.board.protocol, o.board.sig)
 	silent.rejectAll = true
 	env := &flashEnv{
-		ioWait: 20 * time.Millisecond,
-		scale:  1000,
+		ioWait:    20 * time.Millisecond,
+		eraseWait: 500 * time.Millisecond,
+		scale:     1000,
 		firmware: func(board string, n int) ([]byte, error) {
 			return testHex(image), nil
 		},
@@ -333,6 +341,20 @@ func TestFlashAVR109(t *testing.T) {
 	}
 	if st := prog.snapshot(); st.State != flashDone || st.Percent != 100 {
 		t.Fatalf("bad status %+v", st)
+	}
+}
+
+// a real Caterina answers the chip erase after about 1.9 s, longer than the normal answer wait
+func TestFlashAVR109SlowErase(t *testing.T) {
+	image := testImage(1000)
+	fb := newFakeBoard("avr109", sigATmega32u4)
+	env, _ := newTestEnv(t, image, fakeEnvOpts{board: fb})
+	fb.eraseDelay = 3 * env.ioWait
+	if _, err := runFlashTest(t, env, "micro"); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(fb.flash[:len(image)], image) {
+		t.Fatal("flash content differs")
 	}
 }
 

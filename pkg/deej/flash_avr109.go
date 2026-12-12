@@ -107,7 +107,15 @@ func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, p
 	}
 
 	prog.set("Erasing the board", 20)
-	if err := avrExpectCR(io, 'e'); err != nil {
+	eraseWait := e.eraseWait
+	if eraseWait < io.timeout {
+		eraseWait = io.timeout
+	}
+	r, err := io.exchangeWait([]byte{'e'}, 1, eraseWait)
+	if err == nil && r[0] != '\r' {
+		err = fmt.Errorf("unexpected answer 0x%02X", r[0])
+	}
+	if err != nil {
 		return fmt.Errorf("Erase failed: %w", err)
 	}
 

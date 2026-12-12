@@ -76,6 +76,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	}
 	s.url = fmt.Sprintf("http://%s/?token=%s", listener.Addr().String(), s.token)
 	onSettingsWindowClosed = s.showTrayHintOnce
+	theFlashJob.logger = d.logger.Named("flash")
 
 	static, err := fs.Sub(settingsAssets, "settings")
 	if err != nil {
