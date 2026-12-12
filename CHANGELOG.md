@@ -3,6 +3,13 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.6.1 (2026-12-11)
+
+- Fix: deej now remembers the volume of apps that a mode lowered. If you close deej while a mode is on, the apps get their old volume back at the next start.
+- Fix: when deej starts with a mode that sets a sound output, deej now selects that output.
+- Fix: the quick popup shows the slider names of the active mode. It uses the short name first, then the mode name, then the normal name.
+- Fix: in Settings > Popup and safety, the list shows the new slider name at once after you rename a slider.
+
 ## 1.6.0 (2026-12-11)
 
 - New: modes. A mode changes your setup for one task, for example Gaming, Focus, Call or Night. Settings > Modes.

@@ -72,6 +72,8 @@ function setOpt(idx, key, value) {
   else o[key] = value;
   if (Object.keys(o).length) draft.config.sliderOptions[String(idx)] = o;
   else delete draft.config.sliderOptions[String(idx)];
+  // the popup list shows the slider names: show the new name at once
+  if (key === "name") renderPopup();
   changed();
 }
 

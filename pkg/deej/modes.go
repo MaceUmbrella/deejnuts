@@ -47,6 +47,9 @@ const (
 
 var modeStateFile = filepath.Join(logDirectory, "mode_state.json")
 
+// modeRememberedFile keeps the volumes that a mode lowered, so a restart does not lose them
+var modeRememberedFile = filepath.Join(logDirectory, "mode_remembered.json")
+
 // ModeLimit caps the volume of the apps it matches
 type ModeLimit struct {
 	Target string `json:"target"` // app exe name, deej.<category>, system or master
@@ -547,9 +550,79 @@ type modeManager struct {
 	dismissNow bool
 	runningAt  time.Time
 
+	rememberedFile string // where the remembered volumes go ("" = nowhere)
+	rememberedSaved string // text last written, so an unchanged map is not written again
+
 	outputLock    sync.Mutex
 	outputChanged bool
 	outputBefore  string
+}
+
+// rememberedEntry is one remembered volume in the file
+type rememberedEntry struct {
+	Key  string  `json:"key"`
+	Idx  int     `json:"idx"`
+	Orig float32 `json:"orig"`
+	Set  float32 `json:"set"`
+}
+
+// rememberedJSON gives the text for the file, "" when nothing is remembered (entries are sorted)
+func rememberedJSON(m map[rememberKey]*rememberedVolume) string {
+	if len(m) == 0 {
+		return ""
+	}
+	list := make([]rememberedEntry, 0, len(m))
+	for k, r := range m {
+		list = append(list, rememberedEntry{k.key, k.idx, r.orig, r.set})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Key != list[j].Key {
+			return list[i].Key < list[j].Key
+		}
+		return list[i].Idx < list[j].Idx
+	})
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+// parseRemembered reads the text of the file
+func parseRemembered(raw []byte) map[rememberKey]*rememberedVolume {
+	out := map[rememberKey]*rememberedVolume{}
+	var list []rememberedEntry
+	if json.Unmarshal(raw, &list) != nil {
+		return out
+	}
+	for _, e := range list {
+		if e.Key == "" || e.Idx < 0 {
+			continue
+		}
+		out[rememberKey{e.Key, e.Idx}] = &rememberedVolume{orig: e.Orig, set: e.Set}
+	}
+	return out
+}
+
+// saveRemembered writes the remembered volumes when they changed, and deletes the file when
+// nothing is remembered. do not call it with mm.lock held
+func (mm *modeManager) saveRemembered() {
+	if mm.rememberedFile == "" {
+		return
+	}
+	mm.lock.Lock()
+	text := rememberedJSON(mm.remembered)
+	same := text == mm.rememberedSaved
+	mm.rememberedSaved = text
+	mm.lock.Unlock()
+	if same {
+		return
+	}
+	if text == "" {
+		_ = os.Remove(mm.rememberedFile)
+		return
+	}
+	writeLogText(mm.rememberedFile, text)
 }
 
 type modeState struct {
@@ -558,7 +631,11 @@ type modeState struct {
 }
 
 func newModeManager(d *Deej) *modeManager {
-	mm := &modeManager{d: d, active: defaultModeName, sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}}
+	mm := &modeManager{d: d, active: defaultModeName, sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}, rememberedFile: modeRememberedFile}
+	if raw, err := os.ReadFile(mm.rememberedFile); err == nil {
+		mm.remembered = parseRemembered(raw)
+		mm.rememberedSaved = rememberedJSON(mm.remembered)
+	}
 	if raw, err := os.ReadFile(modeStateFile); err == nil {
 		var st modeState
 		if json.Unmarshal(raw, &st) == nil && strings.TrimSpace(st.Active) != "" {
@@ -854,6 +931,17 @@ func (mm *modeManager) EnforceAsync() {
 	}()
 }
 
+// startupApply runs once at start: it puts back volumes that a mode lowered before deej closed,
+// and sets the sound output of a mode that was active at the last exit
+func (mm *modeManager) startupApply() {
+	if !mm.d.Paused() {
+		mm.restoreRememberedOpts(true)
+	}
+	if mode, ok := mm.activeMode(); ok && strings.TrimSpace(mode.Output) != "" {
+		mm.applyOutput(&mode)
+	}
+}
+
 func (mm *modeManager) showOverlay(name string, locked bool) {
 	d := mm.d
 	if d.overlay == nil || !d.config.Automations.VolumeOverlay {
@@ -1082,6 +1170,7 @@ func (mm *modeManager) enforceUnmapped(only map[string]bool) {
 			mm.remembered[rk] = &rememberedVolume{orig: cur, set: max}
 		}
 		mm.lock.Unlock()
+		mm.saveRemembered()
 		mm.d.logger.Debugw("Mode limit lowers an app", "app", key, "from", cur, "to", max)
 		if err := m.setVolume(s, max, false); err != nil {
 			mm.d.logger.Debugw("Mode limit failed", "app", key, "error", err)
@@ -1103,6 +1192,13 @@ func (mm *modeManager) onNewSessions(keys map[string]bool) {
 // restoreRemembered puts back the volume of apps that the previous mode lowered, unless the new
 // mode limits them too or the user changed the volume since
 func (mm *modeManager) restoreRemembered() {
+	mm.restoreRememberedOpts(false)
+}
+
+// restoreRememberedOpts is restoreRemembered. With keepMissing (at start) an entry whose app does
+// not run yet stays in the map, so it can be restored later
+func (mm *modeManager) restoreRememberedOpts(keepMissing bool) {
+	defer mm.saveRemembered()
 	m := mm.d.sessions
 	if m == nil {
 		return
@@ -1132,6 +1228,9 @@ func (mm *modeManager) restoreRemembered() {
 		}
 		if stillLimited && !changed {
 			continue // the new mode limits it too: keep the first volume
+		}
+		if keepMissing && len(sessions) == 0 {
+			continue
 		}
 		mm.lock.Lock()
 		delete(mm.remembered, rk)
@@ -1250,6 +1349,11 @@ func (d *Deej) startModes() {
 	go func() {
 		defer recoverCrash()
 		mm.autoLoop()
+	}()
+	go func() {
+		defer recoverCrash()
+		time.Sleep(2 * time.Second) // the sessions and the sound devices are ready by then
+		mm.startupApply()
 	}()
 }
 

@@ -2,6 +2,7 @@ package deej
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -489,5 +490,57 @@ func TestModeSliderEndsNeverHideEndZones(t *testing.T) {
 	}
 	if z := zoneFromPosition(modeSliderPos(0, 35, 4), 4, -1); z != 3 {
 		t.Errorf("bottom reading: zone %d, want 3", z)
+	}
+}
+
+func TestRememberedVolumesRoundtrip(t *testing.T) {
+	m := map[rememberKey]*rememberedVolume{
+		{"spotify.exe", 0}: {orig: 0.8, set: 0.3},
+		{"spotify.exe", 1}: {orig: 0.6, set: 0.3},
+	}
+	text := rememberedJSON(m)
+	got := parseRemembered([]byte(text))
+	if len(got) != 2 || got[rememberKey{"spotify.exe", 1}].orig != 0.6 || got[rememberKey{"spotify.exe", 0}].set != 0.3 {
+		t.Fatalf("roundtrip lost data: %v", got)
+	}
+	if rememberedJSON(nil) != "" || len(parseRemembered([]byte("not json"))) != 0 {
+		t.Fatal("empty and bad input must give nothing")
+	}
+}
+
+func TestSaveRememberedWritesAndDeletesFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "mode_remembered.json")
+	mm := &modeManager{active: defaultModeName, remembered: map[rememberKey]*rememberedVolume{}, rememberedFile: file}
+	mm.remembered[rememberKey{"a.exe", 0}] = &rememberedVolume{orig: 0.9, set: 0.2}
+	mm.saveRemembered()
+	raw, err := os.ReadFile(file)
+	if err != nil || len(parseRemembered(raw)) != 1 {
+		t.Fatalf("file not written: %v", err)
+	}
+	mm.remembered = map[rememberKey]*rememberedVolume{}
+	mm.saveRemembered()
+	if _, err := os.Stat(file); !os.IsNotExist(err) {
+		t.Fatal("file must go when nothing is remembered")
+	}
+}
+
+func TestPopupTitlePriority(t *testing.T) {
+	m, _, _ := newTestMap(t, false, map[string]*fakeSession{}, map[int]string{0: "spotify.exe"})
+	d := m.deej
+	d.config.SliderOptions = map[int]SliderOption{0: {Name: "Music"}}
+	d.config.Modes = []Mode{{Name: "Gaming", Sliders: map[string]ModeSlider{"0": {Name: "Web"}}}}
+	mm := &modeManager{d: d, active: "Gaming", sliderZone: -1, remembered: map[rememberKey]*rememberedVolume{}}
+	d.modes = mm
+	if got := d.popupTitle(0); got != "Web" {
+		t.Fatalf("mode name must beat the config name, got %q", got)
+	}
+	d.config.SliderOptions[0] = SliderOption{Name: "Music", ShortName: "G"}
+	if got := d.popupTitle(0); got != "G" {
+		t.Fatalf("short name must win, got %q", got)
+	}
+	mm.active = defaultModeName
+	d.config.SliderOptions[0] = SliderOption{Name: "Music"}
+	if got := d.popupTitle(0); got != "Music" {
+		t.Fatalf("Default uses the config name, got %q", got)
 	}
 }
