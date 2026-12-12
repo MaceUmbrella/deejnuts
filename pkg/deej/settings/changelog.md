@@ -9,6 +9,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - Fix: when deej starts with a mode that sets a sound output, deej now selects that output.
 - Fix: the quick popup (click on the tray icon) now shows the slider names and apps of the active mode.
 - Fix: in Settings > Popup and safety, the list shows the new slider name at once after you rename a slider.
+- Start with Windows: deej now writes its startup entry only when you turn the option on (in Settings or in the installer). It does not change the entry by itself at start. This can stop false alarms from Windows Security.
 
 ## 1.6.0 (2026-12-11)
 

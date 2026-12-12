@@ -194,15 +194,10 @@ const installerAutostartMarker = "enable-autostart"
 // (new marker) applies again but turning startup off in the settings window sticks
 const autostartAppliedFile = "autostart-applied"
 
-// applyInstallerAutostart repairs a stale startup entry, then turns on start-with-Windows once
-// per install, if the user picked that option in the installer
+// applyInstallerAutostart turns on start-with-Windows once per install, if the user picked that
+// option in the installer. deej writes the Run key only then and from the settings switch, never
+// by itself at start: Windows Defender's ML flags an unsigned exe that rewrites its own Run value
 func (d *Deej) applyInstallerAutostart() {
-	if changed, err := repairAutostart(); err != nil {
-		d.logger.Warnw("Failed to repair start with Windows entry", "error", err)
-	} else if changed != "" {
-		d.logger.Infow("Repaired start with Windows entry", "change", changed)
-	}
-
 	exe, err := executablePath()
 	if err != nil {
 		return

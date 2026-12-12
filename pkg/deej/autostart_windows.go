@@ -2,7 +2,6 @@ package deej
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
@@ -97,67 +96,6 @@ func markStartupApproved(enabled bool) error {
 		return nil
 	}
 	return key.SetBinaryValue(autostartRegistryName, autostartApprovedOn)
-}
-
-// runValueExe pulls the exe path out of a Run key value
-func runValueExe(value string) string {
-	v := strings.TrimSpace(value)
-	if strings.HasPrefix(v, `"`) {
-		if end := strings.Index(v[1:], `"`); end >= 0 {
-			return v[1 : end+1]
-		}
-		return strings.Trim(v, `"`)
-	}
-	return strings.TrimSpace(strings.TrimSuffix(v, autostartFlag))
-}
-
-// autostartRepair decides what to do with an existing Run value: it returns the new value
-// and true if the value must be rewritten. a different deej.exe that still exists is left alone
-func autostartRepair(value, exe string, exists func(string) bool) (string, bool) {
-	if strings.TrimSpace(value) == "" {
-		return "", false
-	}
-	if autostartValueMatches(value, exe) {
-		if strings.HasSuffix(strings.TrimSpace(value), autostartFlag) {
-			return "", false
-		}
-		return autostartValue(exe), true
-	}
-	if !exists(runValueExe(value)) {
-		return autostartValue(exe), true
-	}
-	return "", false
-}
-
-// repairAutostart fixes a stale Run value. it does not touch the task manager state
-func repairAutostart() (string, error) {
-	exe, err := executablePath()
-	if err != nil {
-		return "", err
-	}
-
-	key, err := registry.OpenKey(registry.CURRENT_USER, autostartRegistryKey, registry.QUERY_VALUE|registry.SET_VALUE)
-	if err != nil {
-		return "", nil
-	}
-	defer key.Close()
-
-	value, _, err := key.GetStringValue(autostartRegistryName)
-	if err != nil {
-		return "", nil
-	}
-
-	fixed, ok := autostartRepair(value, exe, func(p string) bool {
-		_, err := os.Stat(p)
-		return err == nil
-	})
-	if !ok {
-		return "", nil
-	}
-	if err := key.SetStringValue(autostartRegistryName, fixed); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%s -> %s", value, fixed), nil
 }
 
 // autostartFlag tells deej that Windows started it, so it can stay in the tray

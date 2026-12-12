@@ -60,28 +60,3 @@ func TestStartupApprovedEnabled(t *testing.T) {
 		}
 	}
 }
-
-func TestAutostartRepair(t *testing.T) {
-	exe := `C:\New\deej.exe`
-	existing := map[string]bool{`C:\Other\deej.exe`: true, exe: true}
-	exists := func(p string) bool { return existing[p] }
-	cases := []struct {
-		name    string
-		value   string
-		wantNew string
-		wantOk  bool
-	}{
-		{"current with flag", `"C:\New\deej.exe" --autostart`, "", false},
-		{"current without flag", `"C:\New\deej.exe"`, autostartValue(exe), true},
-		{"missing exe", `"C:\Gone\deej.exe" --autostart`, autostartValue(exe), true},
-		{"other exe exists", `"C:\Other\deej.exe" --autostart`, "", false},
-		{"unquoted missing", `C:\Gone\deej.exe`, autostartValue(exe), true},
-		{"empty", ``, "", false},
-	}
-	for _, c := range cases {
-		got, ok := autostartRepair(c.value, exe, exists)
-		if got != c.wantNew || ok != c.wantOk {
-			t.Errorf("%s: got (%q, %v), want (%q, %v)", c.name, got, ok, c.wantNew, c.wantOk)
-		}
-	}
-}
