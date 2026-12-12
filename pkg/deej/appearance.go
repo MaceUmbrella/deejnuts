@@ -9,7 +9,10 @@ import (
 // Appearance holds how the settings window, quick settings and volume popup look
 type Appearance struct {
 	Theme  string `json:"theme"`  // system, light, dark or midnight
-	Accent string `json:"accent"` // #rrggbb
+	Accent string `json:"accent"` // #rrggbb, or "system" for the accent color of Windows
+
+	// AccentResolved is the color that Accent means now (#rrggbb). it is sent to the settings pages, never saved
+	AccentResolved string `json:"accentResolved,omitempty"`
 	Scale  int    `json:"scale"`  // percent, 80-150
 
 	// SliderLayout draws volume sliders "vertical" (like most boards) or "horizontal"
@@ -32,12 +35,16 @@ const (
 
 const configKeyAppearance = "appearance"
 
-const defaultSplashDelay = 2
+const (
+	defaultSplashDelay = 2
+	accentSystem       = "system" // the accent color follows Windows
+	fallbackAccent     = "#3b6cf6"
+)
 
 var hexColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 func defaultAppearance() Appearance {
-	return Appearance{Theme: "system", Accent: "#3b6cf6", Scale: 100, SliderLayout: sliderLayoutVertical, Splash: true, SplashDelay: defaultSplashDelay}
+	return Appearance{Theme: "system", Accent: accentSystem, Scale: 100, SliderLayout: sliderLayoutVertical, Splash: true, SplashDelay: defaultSplashDelay}
 }
 
 func appearanceFromMap(raw map[string]string) Appearance {
@@ -48,8 +55,8 @@ func appearanceFromMap(raw map[string]string) Appearance {
 		a.Theme = t
 	}
 
-	if c := strings.TrimSpace(raw["accent"]); hexColorPattern.MatchString(c) {
-		a.Accent = strings.ToLower(c)
+	if c := strings.ToLower(strings.TrimSpace(raw["accent"])); c == accentSystem || hexColorPattern.MatchString(c) {
+		a.Accent = c
 	}
 
 	if v, err := strconv.Atoi(strings.TrimSpace(raw["scale"])); err == nil {
@@ -88,12 +95,20 @@ func (a Appearance) normalized() Appearance {
 	return n
 }
 
+// accentHex is the accent as #rrggbb: the color of Windows for "system"
+func (a Appearance) accentHex() string {
+	if a.Accent == accentSystem {
+		return systemAccentHex()
+	}
+	if !hexColorPattern.MatchString(a.Accent) {
+		return fallbackAccent
+	}
+	return a.Accent
+}
+
 // accentRGB returns the accent color's components
 func (a Appearance) accentRGB() (byte, byte, byte) {
-	c := a.Accent
-	if !hexColorPattern.MatchString(c) {
-		c = defaultAppearance().Accent
-	}
+	c := a.accentHex()
 	v, _ := strconv.ParseUint(c[1:], 16, 32)
 	return byte(v >> 16), byte(v >> 8), byte(v)
 }
@@ -113,6 +128,8 @@ var overlayPositions = map[string]bool{
 	"top-left": true, "top-center": true, "top-right": true,
 	"middle-left": true, "center": true, "middle-right": true,
 	"bottom-left": true, "bottom-center": true, "bottom-right": true,
+	"auto": true,
 }
 
-const defaultOverlayPosition = "bottom-center"
+// "auto" is the natural place of the popup look
+const defaultOverlayPosition = "auto"

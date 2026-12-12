@@ -111,7 +111,6 @@ func TestChoosePopupTitle(t *testing.T) {
 	}
 }
 
-
 func TestModeRowTextAndTitle(t *testing.T) {
 	if got := modeRowText("Games", false); got != "Games" {
 		t.Fatalf("got %q", got)
@@ -127,16 +126,63 @@ func TestModeRowTextAndTitle(t *testing.T) {
 	}
 }
 
-func TestOverlayLookParsing(t *testing.T) {
-	for in, want := range map[string]string{"": "deej", "deej": "deej", " Mac ": "mac", "WINDOWS": "windows", "linux": "linux", "bogus": "deej"} {
+func TestOverlayLookAliasesAndPercent(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "auto", "bogus": "auto", "AUTO": "auto", "deej": "deej", " Mac ": "macos", "windows": "windows11", "Linux": "gnome",
+		"windows11": "windows11", "windows10": "windows10", "macos": "macos", "macos-classic": "macos-classic",
+		"gnome": "gnome", "kde": "kde", "cinnamon": "cinnamon", "steam": "steam",
+	} {
 		if got := overlayLookOrDefault(in); got != want {
 			t.Errorf("overlayLookOrDefault(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if a := defaultAutomations(); a.OverlayLook != "deej" {
-		t.Errorf("default look = %q", a.OverlayLook)
+	for in, want := range map[string]string{"": "auto", "on": "on", " OFF ": "off", "x": "auto"} {
+		if got := overlayPercentOrDefault(in); got != want {
+			t.Errorf("overlayPercentOrDefault(%q) = %q, want %q", in, got, want)
+		}
 	}
-	if a := automationsFromMap(map[string]string{"volume_overlay_look": "Linux"}); a.OverlayLook != "linux" {
-		t.Errorf("look from config = %q", a.OverlayLook)
+	a := defaultAutomations()
+	if a.OverlayLook != "auto" || a.OverlayPercent != "auto" || a.OverlayPosition != "auto" {
+		t.Errorf("defaults: %+v", a)
+	}
+	b := automationsFromMap(map[string]string{"volume_overlay_percent": "on", "volume_overlay_position": "auto"})
+	if b.OverlayPercent != "on" || b.OverlayPosition != "auto" {
+		t.Errorf("from config: %+v", b)
+	}
+	if overlayPositionOrDefault("nonsense") != "auto" {
+		t.Error("an unknown position must give auto")
+	}
+}
+
+func TestDetectSystemLook(t *testing.T) {
+	const bazzite = "NAME=Bazzite\nID=bazzite\nID_LIKE=\"fedora\"\n"
+	cases := []struct{ goos, rel, xdg, mac, want string }{
+		{"windows", "26100", "", "", "windows11"},
+		{"windows", "22000", "", "", "windows11"},
+		{"windows", "19045", "", "", "windows10"},
+		{"windows", "", "", "", "windows10"},
+		{"darwin", "", "", "15.1", "macos"},
+		{"darwin", "", "", "26.0", "macos"},
+		{"darwin", "", "", "10.15.7", "macos-classic"},
+		{"darwin", "", "", "", "macos"},
+		{"linux", "", "KDE", "", "kde"},
+		{"linux", "", "ubuntu:GNOME", "", "gnome"},
+		{"linux", "", "GNOME", "", "gnome"},
+		{"linux", "", "X-Cinnamon", "", "cinnamon"},
+		{"linux", "", "gamescope", "", "steam"},
+		{"linux", "ID=steamos\n", "", "", "steam"},
+		{"linux", bazzite, "KDE", "", "kde"},
+		{"linux", bazzite, "", "", "kde"},
+		{"linux", bazzite + "VARIANT_ID=silverblue-gnome\n", "GNOME", "", "gnome"},
+		{"linux", "", "XFCE", "", "gnome"},
+		{"linux", "", "", "", "gnome"},
+	}
+	for _, c := range cases {
+		if got := detectSystemLook(c.goos, c.rel, c.xdg, c.mac); got != c.want {
+			t.Errorf("detectSystemLook(%q, %q, %q, %q) = %q, want %q", c.goos, c.rel, c.xdg, c.mac, got, c.want)
+		}
+	}
+	if !overlayLookNames[systemLook()] || systemLook() == overlayLookAuto {
+		t.Errorf("systemLook() = %q", systemLook())
 	}
 }

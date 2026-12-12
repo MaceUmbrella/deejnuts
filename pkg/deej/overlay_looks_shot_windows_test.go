@@ -88,7 +88,7 @@ func TestOverlayLooksScreenshot(t *testing.T) {
 		{"mode", overlayDirectionHorizontal, func(s overlayStyle) { o.ShowMode(0, "Mode", "Gaming", 1, 4, s) }},
 	}
 
-	for _, look := range []string{overlayLookDeej, overlayLookMac, overlayLookWindows, overlayLookLinux} {
+	for _, look := range []string{overlayLookDeej, overlayLookWindows11, overlayLookWindows10, overlayLookMacOS, overlayLookMacClassic, overlayLookGnome, overlayLookKDE, overlayLookCinnamon, overlayLookSteam} {
 		for _, theme := range []string{"dark", "light"} {
 			for _, sc := range scenarios {
 				style := overlayStyle{Position: "center", Theme: theme, Accent: [3]byte{0x4c, 0x8d, 0xff}, Direction: sc.direction, Look: look, Monitor: primary}

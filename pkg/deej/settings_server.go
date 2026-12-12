@@ -268,6 +268,8 @@ type settingsState struct {
 
 	SmoothingPresets []smoothingPreset `json:"smoothingPresets"`
 	CanUndo          bool              `json:"canUndo"` // a copy from before the last save exists
+
+	SystemLook string `json:"systemLook"` // the look that "auto" takes on this system
 }
 
 type liveState struct {
@@ -293,8 +295,12 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 
 	platform := runtime.GOOS
 
+	cfg := s.deej.config.Editable()
+	cfg.Appearance.AccentResolved = cfg.Appearance.accentHex()
+
 	return settingsState{
-		Config:       s.deej.config.Editable(),
+		Config:       cfg,
+		SystemLook:   systemLook(),
 		Serial:       s.deej.serial.Status(),
 		Autostart:    autostart,
 		Platform:     platform,

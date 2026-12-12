@@ -125,12 +125,13 @@ func (s *settingsServer) handleOverlayPreview(r *http.Request) (interface{}, err
 		Direction string  `json:"direction"`
 		Spacing   *int    `json:"spacing"`
 		Look      string  `json:"look"`
+		Percent   string  `json:"percent"`
 		Monitor   *string `json:"monitor"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing, Look: req.Look, Monitor: req.Monitor})
+	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing, Look: req.Look, Percent: req.Percent, Monitor: req.Monitor})
 	return map[string]bool{"ok": true}, nil
 }
 

@@ -14,7 +14,8 @@ type overlayStyle struct {
 	Direction string // overlayDirectionHorizontal (rows) or overlayDirectionVertical (columns)
 	Spacing   int    // extra logical px between rows or columns
 	Monitor   string // device name of the screen to use ("" = the screen with the active window)
-	Look      string // overlayLookDeej, overlayLookMac, overlayLookWindows or overlayLookLinux
+	Look      string // a look name or "auto" (the look of the system)
+	Percent   string // overlayPercentAuto (as the look does it), overlayPercentOn or overlayPercentOff
 }
 
 // startVolumeOverlay shows the on-screen overlay whenever a slider moves (volume_overlay)
@@ -185,12 +186,13 @@ func friendlyTargetName(target string) string {
 }
 
 func (d *Deej) overlayStyle(position string) overlayStyle {
-	r, g, b := d.config.Appearance.accentRGB()
+	r, g, b := d.config.Appearance.accentRGB() // follows Windows when the accent is "system"
 	a := d.config.Automations
 	return overlayStyle{
 		Position: position, Theme: d.config.Appearance.Theme, Accent: [3]byte{r, g, b},
 		Direction: overlayDirectionOrDefault(a.OverlayDirection), Spacing: clampOverlaySpacing(a.OverlaySpacing),
 		Monitor: strings.TrimSpace(a.OverlayMonitor), Look: overlayLookOrDefault(a.OverlayLook),
+		Percent: overlayPercentOrDefault(a.OverlayPercent),
 	}
 }
 
@@ -201,6 +203,7 @@ type OverlayPreviewOptions struct {
 	Direction string
 	Spacing   *int
 	Look      string  // "" = the saved look
+	Percent   string  // "" = the saved setting
 	Monitor   *string // nil = the saved setting, "" = the screen with the active window
 }
 
@@ -220,6 +223,9 @@ func (d *Deej) PreviewOverlay(opts OverlayPreviewOptions) {
 	}
 	if opts.Look != "" {
 		style.Look = overlayLookOrDefault(opts.Look)
+	}
+	if opts.Percent != "" {
+		style.Percent = overlayPercentOrDefault(opts.Percent)
 	}
 	if opts.Monitor != nil {
 		style.Monitor = strings.TrimSpace(*opts.Monitor)

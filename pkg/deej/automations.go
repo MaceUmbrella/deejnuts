@@ -33,7 +33,8 @@ type Automations struct {
 	OverlayShow      string `json:"overlayShow"`      // "moved" (only the moved slider) or "all"
 	OverlayDirection string `json:"overlayDirection"` // "horizontal" (stacked rows) or "vertical" (columns)
 	OverlaySpacing   int    `json:"overlaySpacing"`   // extra gap between rows or columns, 0-24 px
-	OverlayLook      string `json:"overlayLook"`      // "deej", "mac", "windows" or "linux"
+	OverlayLook      string `json:"overlayLook"`      // "auto", "deej", "windows11", "windows10", "macos", "macos-classic", "gnome", "kde", "cinnamon" or "steam"
+	OverlayPercent   string `json:"overlayPercent"`   // "auto" (as the look does it), "on" or "off"
 	OverlayMonitor   string `json:"overlayMonitor"`   // device name of the screen for the popup ("" = the screen with the active window)
 
 	// when Windows switches the default output (headset plugged in, etc.), set it to the slider's position
@@ -54,7 +55,8 @@ func defaultAutomations() Automations {
 		OverlayPosition:  defaultOverlayPosition,
 		OverlayShow:      overlayShowMoved,
 		OverlayDirection: overlayDirectionHorizontal,
-		OverlayLook:      overlayLookDeej,
+		OverlayLook:      overlayLookAuto,
+		OverlayPercent:   overlayPercentAuto,
 	}
 	for _, c := range allCategories {
 		a.Modes[c.ID] = automationAuto
@@ -108,6 +110,7 @@ func automationsFromMap(raw map[string]string) Automations {
 	}
 	a.OverlayMonitor = strings.TrimSpace(raw["volume_overlay_monitor"])
 	a.OverlayLook = overlayLookOrDefault(raw["volume_overlay_look"])
+	a.OverlayPercent = overlayPercentOrDefault(raw["volume_overlay_percent"])
 
 	return a
 }
@@ -118,22 +121,7 @@ const (
 	overlayDirectionHorizontal = "horizontal"
 	overlayDirectionVertical   = "vertical"
 	maxOverlaySpacing          = 24
-
-	// looks of the volume popup
-	overlayLookDeej    = "deej"
-	overlayLookMac     = "mac"
-	overlayLookWindows = "windows"
-	overlayLookLinux   = "linux"
 )
-
-// overlayLookOrDefault returns a known look name, else "deej"
-func overlayLookOrDefault(v string) string {
-	switch v = strings.ToLower(strings.TrimSpace(v)); v {
-	case overlayLookMac, overlayLookWindows, overlayLookLinux:
-		return v
-	}
-	return overlayLookDeej
-}
 
 func overlayShowOrDefault(v string) string {
 	if strings.ToLower(strings.TrimSpace(v)) == overlayShowAll {

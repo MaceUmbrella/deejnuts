@@ -30,13 +30,15 @@ func TestOverlayPaintGDILeak(t *testing.T) {
 	horizontal := vertical
 	horizontal.Direction = overlayDirectionHorizontal
 
-	looks := []string{overlayLookDeej, overlayLookMac, overlayLookWindows, overlayLookLinux}
+	looks := []string{overlayLookAuto, overlayLookDeej, overlayLookWindows11, overlayLookWindows10, overlayLookMacOS, overlayLookMacClassic, overlayLookGnome, overlayLookKDE, overlayLookCinnamon, overlayLookSteam}
 	round := func(i int) {
 		style := horizontal
 		if i%2 == 1 {
 			style = vertical
 		}
 		style.Look = looks[(i/2)%len(looks)] // every look in rows and in columns
+		style.Percent = []string{overlayPercentAuto, overlayPercentOn, overlayPercentOff}[(i/3)%3]
+		style.Position = []string{"auto", "center"}[(i/7)%2]
 		for r := 0; r <= i%3; r++ {
 			o.Show(r, "Slider", float32((i*7+r*13)%101)/100, style)
 		}

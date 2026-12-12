@@ -30,11 +30,12 @@ session_refresh_interval: 0
 # automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps.
 # notify_new_apps: show a message when an app joins a slider. ramp_seconds: 0.5-10.
 # ramp_pickup: a slider that is louder than the volume waits until you move it.
-# volume_overlay_position: top-, middle- or bottom- with left, center or right (or center).
+# volume_overlay_position: auto (the usual place of the look), or top-, middle- or bottom- with left, center or right (or center).
 # volume_overlay_show: moved (only the slider that you move) or all (every slider, when one moves).
 # volume_overlay_direction: horizontal (rows) or vertical (columns). volume_overlay_spacing: 0-24 px
 # between the rows or columns. A slider can have short_name and hide_in_popup in slider_options.
-# volume_overlay_look: deej, mac, windows or linux (the style of the popup).
+# volume_overlay_look: auto (the look of your system), deej, windows11, windows10, macos, macos-classic, gnome, kde, cinnamon or steam.
+# volume_overlay_percent: auto (as the look does it), on or off.
 # volume_overlay_monitor: device name of the screen for the popup, for example \\.\DISPLAY2. Empty = the screen with the active window.
 # follow_default_device: when Windows changes the default output, set it to the slider position
 automations:
@@ -49,20 +50,21 @@ automations:
   ramp_seconds: 2.0
   ramp_pickup: true
   volume_overlay: true
-  volume_overlay_position: bottom-center
+  volume_overlay_position: auto
   volume_overlay_show: moved
   volume_overlay_direction: horizontal
   volume_overlay_spacing: 0
-  volume_overlay_look: deej
+  volume_overlay_look: auto
+  volume_overlay_percent: auto
   volume_overlay_monitor: ""
   follow_default_device: false
 
 # look of the settings window and the volume popup. theme: system, light, dark or midnight.
-# scale: 80-150. slider_layout: vertical or horizontal. touch: bigger buttons for touch screens.
+# accent: system (the accent color of Windows) or a color like "#3b6cf6". scale: 80-150. slider_layout: vertical or horizontal. touch: bigger buttons for touch screens.
 # splash: show a start screen when deej starts slowly. splash_delay: seconds to wait (0-10)
 appearance:
   theme: system
-  accent: "#3b6cf6"
+  accent: "system"
   scale: 100
   slider_layout: vertical
   touch: false

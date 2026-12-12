@@ -425,6 +425,7 @@ func automationsNode(a Automations) *yaml.Node {
 		strNode("volume_overlay_direction"), strNode(overlayDirectionOrDefault(a.OverlayDirection)),
 		strNode("volume_overlay_spacing"), intNode(clampOverlaySpacing(a.OverlaySpacing)),
 		strNode("volume_overlay_look"), strNode(overlayLookOrDefault(a.OverlayLook)),
+		strNode("volume_overlay_percent"), strNode(overlayPercentOrDefault(a.OverlayPercent)),
 		strNode("volume_overlay_monitor"), strNode(strings.TrimSpace(a.OverlayMonitor)),
 		strNode("follow_default_device"), boolNode(a.FollowDeviceChange))
 
