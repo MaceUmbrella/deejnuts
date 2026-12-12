@@ -3,6 +3,14 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.7.0 (2026-12-11)
+
+- New: level meters. A thin line on each slider shows how loud its apps are now. You see it on the Sliders page and in the quick popup. deej reads the levels only while one of these windows is open.
+- New: smoothing presets in the Connection card. Pick Instant, Smooth or Heavy to set the noise filter and the ramp time together. Pick Custom to set them yourself.
+- New: Undo last save. After you save, you can put back your earlier settings. When you open the window again within 15 minutes, the Undo bar shows again.
+- Apps with many audio sessions, for example Discord and browsers, show one time in the list of apps that are not on a slider.
+- deej ignores closed audio sessions when it looks for apps again.
+
 ## 1.6.1 (2026-12-11)
 
 - Fix: deej now remembers the volume of apps that a mode lowered. If you close deej while a mode is on, the apps get their old volume back at the next start. An app that is not open yet gets its volume back when it opens.
