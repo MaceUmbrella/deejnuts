@@ -309,7 +309,7 @@ func (sf *wcaSessionFinder) getMasterSession(mmDevice *wca.IMMDevice, key string
 		return nil, fmt.Errorf("activate master session: %w", err)
 	}
 
-	// create the master session
+	// create the master session. the level meter is optional
 	master, err := newMasterSession(sf.sessionLogger, audioEndpointVolume, sf.eventCtx, key, loggerKey)
 	if err != nil {
 		sf.logger.Warnw("Failed to create master session instance", "error", err)
@@ -549,6 +549,14 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 
 			// update 2020/08/31: this is also the exact case for UWP applications, so we should no longer override the PID.
 			// it will successfully update whenever we call GetProcessId for e.g. Video.UI.exe, despite the error being non-nil.
+		}
+
+		// an expired session is dead (its app closed the stream): leave it out of the map
+		var state uint32
+		if err := audioSessionControl2.GetState(&state); err == nil && state == wca.AudioSessionStateExpired {
+			sf.logger.Debugw("Skipping expired audio session", "pid", pid)
+			audioSessionControl2.Release()
+			continue
 		}
 
 		// get its ISimpleAudioVolume
