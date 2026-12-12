@@ -3,6 +3,12 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.3 (2026-12-12)
+
+- New: Program a board has a pin for each slider. Select the pin that each slider is connected to (A0, A1 and so on). Before, deej always used A0 to A4, and a slider on another pin did not work after you programmed the board.
+- New: before deej erases the board, it reads the pins of the program on the board. If they are different from the pins that you selected, deej stops and writes nothing. Then select "Use the pins of my board" or "Keep my pins".
+- The firmware for 1 slider reads only pin A0.
+
 ## 1.9.2 (2026-12-12)
 
 - Fix: programming an Arduino Micro, Leonardo or Pro Micro stopped at "Erasing the board" with "The board did not answer". The board needs about 2 seconds to erase, and deej waited only 1.5 seconds. Now deej waits up to 15 seconds for the erase.

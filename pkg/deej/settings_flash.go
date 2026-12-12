@@ -88,6 +88,7 @@ func (s *settingsServer) startSpec(e *flashEnv, spec flashSpec) (interface{}, er
 func (e *flashEnv) withBackup(plan flashPlan, board flashBoard, req flashRequest) flashPlan {
 	if !req.NoBackup {
 		plan.save = e.backupSaver(board, req.Port, theFlashJob.prog)
+		plan.check = pinsChecker(board, nil, true, theFlashJob.prog) // only shows the pins
 	}
 	return plan
 }

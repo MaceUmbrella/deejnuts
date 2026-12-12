@@ -101,6 +101,12 @@ func (e *flashEnv) stkAttempt(ctx context.Context, b flashBoard, port string, ba
 			stkCmd(io, []byte{0x51, stkEOP}, 0) // start the old program again
 			return backupFailure(err)
 		}
+		if plan.check != nil {
+			if err := plan.check(data); err != nil {
+				stkCmd(io, []byte{0x51, stkEOP}, 0)
+				return err
+			}
+		}
 	}
 
 	if plan.image == nil {

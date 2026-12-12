@@ -44,6 +44,8 @@ type flashBoard struct {
 	Bauds      []int   `json:"-"` // stk500 speeds to try, in order
 	Signature  [3]byte `json:"-"`
 	FlashBytes int     `json:"-"` // flash space free for the program
+	AnalogBase byte    `json:"-"`          // Arduino pin number of A0
+	AnalogPins int     `json:"analogPins"` // analog pins A0..A(n-1) a slider can use
 }
 
 var (
@@ -52,10 +54,10 @@ var (
 )
 
 var flashBoards = []flashBoard{
-	{ID: "micro", Name: "Arduino Micro or Pro Micro", Protocol: "avr109", Signature: sigATmega32u4, FlashBytes: 28672},
-	{ID: "leonardo", Name: "Arduino Leonardo", Protocol: "avr109", Signature: sigATmega32u4, FlashBytes: 28672},
-	{ID: "uno", Name: "Arduino Uno", Protocol: "stk500", Bauds: []int{115200}, Signature: sigATmega328P, FlashBytes: 32256},
-	{ID: "nano", Name: "Arduino Nano", Protocol: "stk500", Bauds: []int{115200, 57600}, Signature: sigATmega328P, FlashBytes: 30720},
+	{ID: "micro", Name: "Arduino Micro or Pro Micro", Protocol: "avr109", Signature: sigATmega32u4, FlashBytes: 28672, AnalogBase: 18, AnalogPins: 12},
+	{ID: "leonardo", Name: "Arduino Leonardo", Protocol: "avr109", Signature: sigATmega32u4, FlashBytes: 28672, AnalogBase: 18, AnalogPins: 12},
+	{ID: "uno", Name: "Arduino Uno", Protocol: "stk500", Bauds: []int{115200}, Signature: sigATmega328P, FlashBytes: 32256, AnalogBase: 14, AnalogPins: 6},
+	{ID: "nano", Name: "Arduino Nano", Protocol: "stk500", Bauds: []int{115200, 57600}, Signature: sigATmega328P, FlashBytes: 30720, AnalogBase: 14, AnalogPins: 8},
 }
 
 const (
@@ -286,6 +288,10 @@ type flashStatus struct {
 	Backup  string `json:"backup,omitempty"` // file name of the copy saved by this job
 	// BackupFailed is true when the job stopped because it could not save a copy of the program
 	BackupFailed bool `json:"backupFailed,omitempty"`
+	// BoardPins are the slider pins (0 = A0) of the program deej read from the board, when it found them
+	BoardPins []int `json:"boardPins,omitempty"`
+	// PinsDiffer is true when the job stopped because BoardPins differ from the chosen pins
+	PinsDiffer bool `json:"pinsDiffer,omitempty"`
 }
 
 type flashProgress struct {
@@ -324,6 +330,12 @@ func (p *flashProgress) setBackup(name string) {
 	p.st.Backup = name
 }
 
+func (p *flashProgress) setBoardPins(pins []int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.st.BoardPins = pins
+}
+
 func (p *flashProgress) finish(err error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -337,6 +349,7 @@ func (p *flashProgress) finish(err error) {
 	default:
 		p.st.State, p.st.Phase, p.st.Error = flashError, "Stopped", err.Error()
 		p.st.BackupFailed = errors.Is(err, errBackupFailed)
+		p.st.PinsDiffer = errors.Is(err, errPinsDiffer)
 	}
 }
 
@@ -347,6 +360,10 @@ type flashRequest struct {
 	Board    string `json:"board"`
 	Sliders  int    `json:"sliders"`
 	NoBackup bool   `json:"noBackup"` // continue without a copy of the program on the board
+	// Pins are the analog pins of the sliders (0 = A0), one per slider. empty = A0 to A(n-1)
+	Pins []int `json:"pins,omitempty"`
+	// AllowPinChange writes the chosen pins even when the program on the board uses other pins
+	AllowPinChange bool `json:"allowPinChange,omitempty"`
 }
 
 // flashPlan says what a job does after it talks to the bootloader and checks the chip.
@@ -355,6 +372,8 @@ type flashRequest struct {
 type flashPlan struct {
 	image []byte
 	save  func(data []byte) error
+	// check runs after save, before anything is erased. an error stops the job (deej wrote nothing)
+	check func(data []byte) error
 }
 
 // errBackupFailed marks a job that stopped because the copy of the program could not be made
@@ -410,6 +429,14 @@ func (e *flashEnv) prepare(req flashRequest) (flashBoard, []byte, error) {
 	if len(image) > board.FlashBytes {
 		return board, nil, fmt.Errorf("The firmware is too big for this board")
 	}
+	pins, err := checkPins(board, req.Sliders, req.Pins)
+	if err != nil {
+		return board, nil, err
+	}
+	image, err = patchFirmwarePins(image, board, pins)
+	if err != nil {
+		return board, nil, err
+	}
 	return board, image, nil
 }
 
@@ -452,6 +479,8 @@ func (j *flashJob) start(e *flashEnv, req flashRequest, pause, resume func()) er
 	spec := flashSpec{req: req, kind: "flash", board: board, plan: flashPlan{image: image}}
 	if !req.NoBackup {
 		spec.plan.save = e.backupSaver(board, req.Port, j.prog)
+		pins, _ := checkPins(board, req.Sliders, req.Pins) // prepare checked them
+		spec.plan.check = pinsChecker(board, pins, req.AllowPinChange, j.prog)
 	}
 	return j.startSpec(e, spec, pause, resume)
 }

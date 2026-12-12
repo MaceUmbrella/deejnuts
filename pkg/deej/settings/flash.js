@@ -7,7 +7,7 @@
   const host = document.getElementById("flashCard");
   if (!host) return;
 
-  const state = { boards: [], ports: [], port: "", board: "", sliders: 5, status: { state: "idle" }, timer: null, loaded: false, noBackup: false };
+  const state = { boards: [], ports: [], port: "", board: "", sliders: 5, pins: [0, 1, 2, 3, 4], status: { state: "idle" }, timer: null, loaded: false, noBackup: false };
 
   const card = el("div", { class: "card" });
   host.append(card);
@@ -22,11 +22,68 @@
     const b = boardInfo(state.board);
     const have = (b && b.sliders) || [];
     if (!have.includes(state.sliders)) state.sliders = have.includes(5) ? 5 : (have[0] || state.sliders);
+    fixPins();
+  }
+
+  function pinCount() { const b = boardInfo(state.board); return (b && b.analogPins) || 6; }
+
+  function lowestUnused(used) {
+    for (let i = 0; i < pinCount(); i++) if (!used.includes(i)) return i;
+    return used.length;
+  }
+
+  // Make state.pins fit the slider count and the board. Keep the pins that are valid. Fill the rest.
+  function fixPins() {
+    const max = pinCount();
+    const out = [];
+    for (let i = 0; i < state.sliders; i++) {
+      const p = state.pins[i];
+      out.push(Number.isInteger(p) && p >= 0 && p < max ? p : null);
+    }
+    for (let i = 0; i < out.length; i++) if (out[i] === null) out[i] = lowestUnused(out.filter((x) => x !== null));
+    if (state.sliders === 1) out[0] = 0;
+    state.pins = out;
+  }
+
+  // Copy the pins that were found on the board into state.pins.
+  function usePins(found) {
+    const max = pinCount();
+    const out = (found || []).filter((p) => Number.isInteger(p) && p >= 0 && p < max).slice(0, state.sliders);
+    while (out.length < state.sliders) out.push(lowestUnused(out));
+    state.pins = out;
+    fixPins();
+  }
+
+  function pinText(list) { return list.map((p) => "A" + p).join(", "); }
+
+  function samePins() { return new Set(state.pins).size !== state.pins.length; }
+
+  function pinsField() {
+    if (state.sliders === 1) return el("p", { class: "muted small", style: "margin:0 0 .8rem" }, "The firmware for 1 slider reads pin A0.");
+    const max = pinCount();
+    const options = Array.from({ length: max }, (_, i) => ({ value: i, label: "A" + i }));
+    const row = el("div", { class: "row", style: "flex-wrap:wrap;gap:.5rem" });
+    state.pins.forEach((pin, i) => {
+      const slot = el("div", { class: "dd-slot", style: "min-width:6rem" });
+      slot.append(dropdown({
+        value: pin, label: `Slider ${i + 1}`, options,
+        onchange: (v) => { state.pins[i] = Number(v); render(); },
+      }));
+      if (running()) slot.style.pointerEvents = "none", slot.style.opacity = ".6";
+      row.append(el("div", { class: "field", style: "margin:0" }, el("span", { class: "small" }, `Slider ${i + 1}`), slot));
+    });
+    return el("div", { class: "field" }, el("span", {}, "Slider pins"), row,
+      el("span", { class: "muted small" }, "Select the pin that each slider is connected to. Most boards use A0, A1, A2 and so on."));
   }
 
   async function load() {
     try {
       const data = await api("/api/flash/boards");
+      if (!state.loaded) {
+        // the pins of the last job (saved as ui-state "flashPins")
+        const ui = await api("/api/ui-state").catch(() => ({}));
+        if (ui && Array.isArray(ui.flashPins) && ui.flashPins.length) { state.pins = ui.flashPins; state.sliders = ui.flashPins.length; }
+      }
       state.boards = data.boards || [];
       state.ports = data.ports || [];
       state.status = data.status || { state: "idle" };
@@ -83,14 +140,16 @@
     sliderSlot.append(dropdown({
       value: state.sliders, label: "Number of sliders",
       options: [1, 2, 3, 4, 5, 6].map((n) => ({ value: n, label: String(n), disabled: !have.includes(n), hint: have.includes(n) ? "" : "No firmware yet" })),
-      onchange: (v) => { state.sliders = Number(v); render(); },
+      onchange: (v) => { state.sliders = Number(v); fixPins(); render(); },
     }));
     if (running()) for (const s of [portSlot, boardSlot, sliderSlot]) s.style.pointerEvents = "none", s.style.opacity = ".6";
 
     card.append(
       el("label", { class: "field" }, el("span", {}, "Port"), portSlot),
       el("label", { class: "field" }, el("span", {}, "Board"), boardSlot),
-      el("label", { class: "field" }, el("span", {}, "Number of sliders"), sliderSlot));
+      el("label", { class: "field" }, el("span", {}, "Number of sliders"), sliderSlot),
+      pinsField());
+    if (samePins()) card.append(el("p", { class: "small", style: "margin:0 0 .6rem;color:var(--bad)" }, "Two sliders use the same pin. Select a different pin for each slider."));
 
     if (state.loaded && !have.length) {
       card.append(el("p", { class: "muted small" }, "No firmware for this board yet."));
@@ -104,7 +163,17 @@
         el("span", {}, "Flash without a backup")));
     }
 
-    const canStart = !running() && state.port && b && have.includes(state.sliders);
+    if (state.status.pinsDiffer && !running()) {
+      card.append(el("div", { class: "row", style: "flex-wrap:wrap;gap:.5rem;margin:0 0 .6rem" },
+        el("button", { class: "btn", onclick: () => { usePins(state.status.boardPins); render(); start(); } }, "Use the pins of my board"),
+        el("button", { class: "btn", onclick: () => start({ allowPinChange: true }) }, "Keep my pins")));
+    } else if (state.status.boardPins && state.status.boardPins.length && !running()) {
+      card.append(el("div", { class: "row small", style: "flex-wrap:wrap;gap:.5rem;margin:0 0 .6rem" },
+        el("span", { class: "muted" }, `Pins of the program on your board: ${pinText(state.status.boardPins.slice(0, state.sliders))}`),
+        el("button", { class: "btn", onclick: () => { usePins(state.status.boardPins); render(); } }, "Use these pins")));
+    }
+
+    const canStart = !running() && state.port && b && have.includes(state.sliders) && !samePins();
     const actions = el("div", { class: "row", style: "justify-content:flex-end;gap:.5rem" });
     if (running()) actions.append(el("button", { class: "btn", onclick: cancel }, "Stop"));
     actions.append(el("button", { class: "btn primary", disabled: !canStart, onclick: confirmStart }, "Write the program"));
@@ -239,7 +308,7 @@
         el("button", { class: "btn icon ghost", "aria-label": "Close", onclick: close }, icon("x"))),
       el("div", { class: "modal-body", style: "padding-top:.9rem" },
         el("p", { style: "margin:0 0 .6rem" }, el("strong", {}, "This erases the program on the board and writes the deej program. Use it only for a new board or to repair a board.")),
-        el("p", { class: "muted small", style: "margin:0" }, `Port: ${state.port}. Board: ${b ? b.name : state.board}. Sliders: ${state.sliders}. Do not disconnect the board while deej writes.`)),
+        el("p", { class: "muted small", style: "margin:0" }, `Port: ${state.port}. Board: ${b ? b.name : state.board}. Sliders: ${state.sliders}. Pins: ${pinText(state.pins)}. Do not disconnect the board while deej writes.`)),
       el("div", { class: "modal-foot" },
         el("button", { class: "btn ghost", onclick: close }, "Cancel"),
         el("button", { class: "btn primary", onclick: go }, "Erase and write"))));
@@ -250,11 +319,12 @@
     backdrop.querySelector(".btn.ghost:not(.icon)").focus();
   }
 
-  async function start() {
+  async function start(opts = {}) {
+    api("/api/ui-state", { method: "POST", body: JSON.stringify({ key: "flashPins", value: state.pins }) }).catch(() => {});
     try {
       state.status = await api("/api/flash/start", {
         method: "POST",
-        body: JSON.stringify({ port: state.port, board: state.board, sliders: state.sliders, noBackup: state.noBackup }),
+        body: JSON.stringify({ port: state.port, board: state.board, sliders: state.sliders, pins: state.pins, noBackup: state.noBackup, ...(opts.allowPinChange ? { allowPinChange: true } : {}) }),
       });
       state.noBackup = false;
       render();

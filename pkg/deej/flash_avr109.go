@@ -100,6 +100,12 @@ func (e *flashEnv) flashAVR109(ctx context.Context, b flashBoard, port string, p
 			avrLeave(io) // start the old program again
 			return backupFailure(err)
 		}
+		if plan.check != nil {
+			if err := plan.check(data); err != nil {
+				avrLeave(io)
+				return err
+			}
+		}
 	}
 
 	if plan.image == nil {
