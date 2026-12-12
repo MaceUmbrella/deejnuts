@@ -24,16 +24,31 @@ function isModeSlider(idx) {
   return (state.config.sliders[idx] || []).some((t) => t.toLowerCase() === "deej.mode");
 }
 
+// modeSlider gives the active mode's override for a slider ({name, targets}), or {}
+function modeSlider(idx) {
+  const active = (live && live.mode && live.mode.active) || "Default";
+  const m = ((state.config.modes) || []).find((x) => x.name === active);
+  return (m && m.sliders && m.sliders[String(idx)]) || {};
+}
+
+// sliderTargets gives what a slider controls now: the active mode's apps, else the config's
+function sliderTargets(idx) {
+  const t = modeSlider(idx).targets;
+  return t && t.length ? t : (state.config.sliders[idx] || []);
+}
+
 function sliderName(idx) {
+  const mo = modeSlider(idx);
+  if (mo.name) return mo.name;
   const o = (state.config.sliderOptions || {})[String(idx)] || {};
   if (o.name) return o.name;
   if (isModeSlider(idx)) return "Mode";
-  const targets = state.config.sliders[idx] || [];
+  const targets = sliderTargets(idx);
   return targets.length ? sliderSummary(targets) : `Slider ${idx + 1}`;
 }
 
 function sliderIcon(idx) {
-  for (const t of state.config.sliders[idx] || []) {
+  for (const t of sliderTargets(idx)) {
     const i = targetIcon(t);
     if (i) return i;
   }

@@ -1180,7 +1180,26 @@ func (mm *modeManager) enforceUnmapped(only map[string]bool) {
 
 // onNewSessions gives apps that just opened the limit of the active mode
 func (mm *modeManager) onNewSessions(keys map[string]bool) {
-	if mm == nil || len(keys) == 0 || len(mm.activeLimits()) == 0 || mm.d.Paused() {
+	if mm == nil || len(keys) == 0 || mm.d.Paused() {
+		return
+	}
+	// a volume remembered from before a restart: put it back when its app opens
+	mm.lock.Lock()
+	pending := false
+	for rk := range mm.remembered {
+		if keys[rk.key] {
+			pending = true
+			break
+		}
+	}
+	mm.lock.Unlock()
+	if pending {
+		go func() {
+			defer recoverCrash()
+			mm.restoreRememberedOpts(true)
+		}()
+	}
+	if len(mm.activeLimits()) == 0 {
 		return
 	}
 	go func() {
