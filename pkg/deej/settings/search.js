@@ -213,6 +213,7 @@
     followDeviceChange: "hearing safety speakers headset headphones output device switch master",
     volumeOverlay: "osd overlay hud notification on screen hide",
     overlayShow: "popup show all sliders moved only osd overlay every",
+    overlayLook: "popup look style theme skin mac macos windows linux gnome osd overlay appearance design",
     overlayDirection: "popup direction horizontal vertical rows columns mixer layout osd overlay",
     overlaySpacing: "popup space spacing gap between sliders rows columns distance osd overlay",
     popupSliders: "popup short name shortname abbreviation letter hide show slider osd overlay",

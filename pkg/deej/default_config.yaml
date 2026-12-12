@@ -34,6 +34,7 @@ session_refresh_interval: 0
 # volume_overlay_show: moved (only the slider that you move) or all (every slider, when one moves).
 # volume_overlay_direction: horizontal (rows) or vertical (columns). volume_overlay_spacing: 0-24 px
 # between the rows or columns. A slider can have short_name and hide_in_popup in slider_options.
+# volume_overlay_look: deej, mac, windows or linux (the style of the popup).
 # volume_overlay_monitor: device name of the screen for the popup, for example \\.\DISPLAY2. Empty = the screen with the active window.
 # follow_default_device: when Windows changes the default output, set it to the slider position
 automations:
@@ -52,6 +53,7 @@ automations:
   volume_overlay_show: moved
   volume_overlay_direction: horizontal
   volume_overlay_spacing: 0
+  volume_overlay_look: deej
   volume_overlay_monitor: ""
   follow_default_device: false
 

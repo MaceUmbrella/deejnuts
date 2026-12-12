@@ -126,3 +126,17 @@ func TestModeRowTextAndTitle(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestOverlayLookParsing(t *testing.T) {
+	for in, want := range map[string]string{"": "deej", "deej": "deej", " Mac ": "mac", "WINDOWS": "windows", "linux": "linux", "bogus": "deej"} {
+		if got := overlayLookOrDefault(in); got != want {
+			t.Errorf("overlayLookOrDefault(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if a := defaultAutomations(); a.OverlayLook != "deej" {
+		t.Errorf("default look = %q", a.OverlayLook)
+	}
+	if a := automationsFromMap(map[string]string{"volume_overlay_look": "Linux"}); a.OverlayLook != "linux" {
+		t.Errorf("look from config = %q", a.OverlayLook)
+	}
+}

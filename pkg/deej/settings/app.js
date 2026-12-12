@@ -479,6 +479,13 @@ function renderRemembered() {
 
 // ---------- popup ----------
 
+const POPUP_LOOKS = [
+  ["deej", "deej", "The deej look: a plain box with a level bar and the percent."],
+  ["mac", "Mac style", "A light, round box with a thick bar and a speaker icon."],
+  ["windows", "Windows style", "A small box with a thin bar in your accent color and a round knob."],
+  ["linux", "Linux style", "A dark, round box with a thin light bar and a speaker icon."],
+];
+
 function renderPopup() {
   const a = draft.config.automations;
   switchRow("volumeOverlay", a.volumeOverlay);
@@ -495,6 +502,12 @@ function renderPopup() {
   }, text)));
   choice("overlayShow", "What the popup shows", "overlayShow", "moved", [["moved", "Only the slider that you move"], ["all", "All sliders"]]);
   choice("overlayDirection", "Popup direction", "overlayDirection", "horizontal", [["horizontal", "Rows"], ["vertical", "Columns"]]);
+  const look = a.overlayLook || "deej";
+  $("overlayLook").replaceChildren(...POPUP_LOOKS.map(([value, text]) => el("button", {
+    role: "radio", "aria-checked": String(look === value),
+    onclick: () => { a.overlayLook = value; renderPopup(); changed(); preview(); },
+  }, text)));
+  $("overlayLookHint").textContent = (POPUP_LOOKS.find(([value]) => value === look) || POPUP_LOOKS[0])[2];
   const spacing = a.overlaySpacing || 0;
   $("overlaySpacing").value = String(spacing);
   $("overlaySpacingValue").textContent = `${spacing} px`;
@@ -548,6 +561,7 @@ async function preview(pos) {
     direction: a.overlayDirection || "horizontal",
     spacing: a.overlaySpacing || 0,
     monitor: a.overlayMonitor || "",
+    look: a.overlayLook || "deej",
   };
   try { await api("/api/overlay-preview", { method: "POST", body: JSON.stringify(body) }); }
   catch (e) { /* the preview is a nicety */ }

@@ -33,6 +33,7 @@ type Automations struct {
 	OverlayShow      string `json:"overlayShow"`      // "moved" (only the moved slider) or "all"
 	OverlayDirection string `json:"overlayDirection"` // "horizontal" (stacked rows) or "vertical" (columns)
 	OverlaySpacing   int    `json:"overlaySpacing"`   // extra gap between rows or columns, 0-24 px
+	OverlayLook      string `json:"overlayLook"`      // "deej", "mac", "windows" or "linux"
 	OverlayMonitor   string `json:"overlayMonitor"`   // device name of the screen for the popup ("" = the screen with the active window)
 
 	// when Windows switches the default output (headset plugged in, etc.), set it to the slider's position
@@ -53,6 +54,7 @@ func defaultAutomations() Automations {
 		OverlayPosition:  defaultOverlayPosition,
 		OverlayShow:      overlayShowMoved,
 		OverlayDirection: overlayDirectionHorizontal,
+		OverlayLook:      overlayLookDeej,
 	}
 	for _, c := range allCategories {
 		a.Modes[c.ID] = automationAuto
@@ -105,6 +107,7 @@ func automationsFromMap(raw map[string]string) Automations {
 		a.OverlaySpacing = clampOverlaySpacing(v)
 	}
 	a.OverlayMonitor = strings.TrimSpace(raw["volume_overlay_monitor"])
+	a.OverlayLook = overlayLookOrDefault(raw["volume_overlay_look"])
 
 	return a
 }
@@ -115,7 +118,22 @@ const (
 	overlayDirectionHorizontal = "horizontal"
 	overlayDirectionVertical   = "vertical"
 	maxOverlaySpacing          = 24
+
+	// looks of the volume popup
+	overlayLookDeej    = "deej"
+	overlayLookMac     = "mac"
+	overlayLookWindows = "windows"
+	overlayLookLinux   = "linux"
 )
+
+// overlayLookOrDefault returns a known look name, else "deej"
+func overlayLookOrDefault(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case overlayLookMac, overlayLookWindows, overlayLookLinux:
+		return v
+	}
+	return overlayLookDeej
+}
 
 func overlayShowOrDefault(v string) string {
 	if strings.ToLower(strings.TrimSpace(v)) == overlayShowAll {

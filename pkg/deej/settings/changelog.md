@@ -3,6 +3,10 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.8.0 (2026-12-11)
+
+- New: popup looks. Pick deej, Mac style, Windows style or Linux style in Settings > Popup and safety.
+
 ## 1.7.1 (2026-12-11)
 
 - Fix: the level meters were too thin and too faint to see. Now each slider has a green bar next to it. The bar uses a decibel scale, like a VU meter, so normal listening levels show clearly.

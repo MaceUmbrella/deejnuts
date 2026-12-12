@@ -18,7 +18,7 @@ func gdiObjects(t testing.TB) uintptr {
 	return n
 }
 
-// TestOverlayPaintGDILeak paints the popup 500 times (rows and columns, 1 to 3 rows) and checks
+// TestOverlayPaintGDILeak paints the popup 500 times (all looks, rows and columns, 1 to 3 rows, a mode row) and checks
 // that the process does not gain GDI objects. It shows the popup on the screen for a moment.
 // Run: DEEJ_LEAK_LIVE=1 go test ./pkg/deej -run TestOverlayPaintGDILeak -v -count=1
 func TestOverlayPaintGDILeak(t *testing.T) {
@@ -30,13 +30,18 @@ func TestOverlayPaintGDILeak(t *testing.T) {
 	horizontal := vertical
 	horizontal.Direction = overlayDirectionHorizontal
 
+	looks := []string{overlayLookDeej, overlayLookMac, overlayLookWindows, overlayLookLinux}
 	round := func(i int) {
 		style := horizontal
 		if i%2 == 1 {
 			style = vertical
 		}
+		style.Look = looks[(i/2)%len(looks)] // every look in rows and in columns
 		for r := 0; r <= i%3; r++ {
 			o.Show(r, "Slider", float32((i*7+r*13)%101)/100, style)
+		}
+		if i%5 == 0 {
+			o.ShowMode(5, "Mode", "Gaming", i%4, 4, style)
 		}
 		time.Sleep(2 * time.Millisecond) // let the window thread place the popup
 		win.SendMessage(o.hwnd, win.WM_PAINT, 0, 0)
