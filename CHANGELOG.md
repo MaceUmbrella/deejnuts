@@ -22,6 +22,8 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - A mode can start when one of its apps is in focus, for example a game. When all its apps close, deej goes back to Default. When you select a mode yourself, it stays locked until you select Default.
 - When a mode makes an app louder, the volume goes up slowly. A lower volume applies at once.
 - New: switch the sound output (for example speakers and headphones) from the tray menu or with a shortcut. Windows only. Settings > Keyboard.
+- Installer: new Clean install options. Remove the old program files and caches, reset your settings (deej keeps a copy first) or remove the old logs. All are off unless you select them, so a normal install keeps your setup.
+- Uninstaller: select what to remove: your settings, the logs, or the board program backups. Your settings stay unless you select them.
 - New: Copy diagnostics in General > Help. It copies a report for bug reports. Your user name and folders are hidden.
 - New: Board lights in Board. Turn off the lights on the board, or let the L light blink to show the mode. Put the new board program on your board first (Program a board).
 - Program a board now saves a copy of the program on your board first. You can restore it later, or put your own .hex file on the board.

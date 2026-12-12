@@ -36,7 +36,7 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !define MUI_UNICON "..\pkg\deej\assets\logo.ico"
 !define MUI_ABORTWARNING
 
-!define MUI_WELCOMEPAGE_TEXT "This will install deej on your computer.$\r$\n$\r$\ndeej turns your Arduino sliders into a volume mixer. After installing, right-click the deej icon in the system tray and open Settings to pick your COM port and the apps for each slider.$\r$\n$\r$\nYour settings are kept in your user folder (%APPDATA%\deej), so updating or reinstalling keeps them."
+!define MUI_WELCOMEPAGE_TEXT "This will install deej on your computer.$\r$\n$\r$\ndeej turns your Arduino sliders into a volume mixer. After installing, right-click the deej icon in the system tray and open Settings to pick your COM port and the apps for each slider.$\r$\n$\r$\nYour settings are kept in your user folder (%APPDATA%\deej), so updating or reinstalling keeps them. For a clean install, select the options under Clean install on the next pages."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Start deej now"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchDeej
@@ -48,7 +48,7 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
-!define MUI_UNCOMPONENTSPAGE_TEXT_TOP "deej will be removed from this computer. Tick the box below for a completely clean uninstall."
+!define MUI_UNCOMPONENTSPAGE_TEXT_TOP "deej will be removed from this computer. Your settings stay, so a new install starts with your setup. For a completely clean removal, select all the boxes."
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -77,6 +77,7 @@ FunctionEnd
 Section "deej" SecMain
   SectionIn RO
   !insertmacro StopDeej
+  Call CleanBeforeInstall
 
   SetOutPath "$INSTDIR"
   File "..\build\deej.exe"
@@ -134,6 +135,17 @@ Section /o "Desktop shortcut" SecDesktop
   desktop_done:
 SectionEnd
 
+; clean install: all off by default, so a normal install keeps everything. the work is done in
+; CleanBeforeInstall (called first by the main section). silent installs (updates) never clean
+SectionGroup "Clean install" SecClean
+  Section /o "Remove old program files and caches" SecCleanFiles
+  SectionEnd
+  Section /o "Reset my settings (a copy is kept)" SecCleanSettings
+  SectionEnd
+  Section /o "Remove old logs" SecCleanLogs
+  SectionEnd
+SectionGroupEnd
+
 ; updates from deej's settings run "deej-setup.exe /S /RELAUNCH": start deej again once installed
 Section "-Relaunch"
   IfSilent 0 relaunch_done
@@ -149,7 +161,65 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "deej itself, Start Menu shortcuts and an uninstaller."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Run deej in the tray when you sign in. You can change this later in deej's settings."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "A desktop shortcut that opens deej's settings."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecClean} "Start fresh. Each option is off until you select it. Board program backups are always kept."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanFiles} "Removes the old deej program files, shortcuts, the settings window cache and saved app icons. Then the new files are installed."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanSettings} "Removes your slider setup, modes, look and remembered app choices. A copy of %APPDATA%\deej goes to %APPDATA%\deej-backup-(date) first."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCleanLogs} "Removes the log files and crash logs of deej."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; the settings files (not the logs, not the board program backups)
+!macro RemoveSettings
+  Delete "$APPDATA\deej\config.yaml"
+  Delete "$APPDATA\deej\config.yaml.*"
+  Delete "$APPDATA\deej\legacy-config-migrated"
+  Delete "$APPDATA\deej\logs\app_choices.json"
+  Delete "$APPDATA\deej\logs\mode_state.json"
+  Delete "$APPDATA\deej\logs\ui_state.json"
+  Delete "$APPDATA\deej\logs\tray-hint-shown"
+  Delete "$APPDATA\deej\logs\autostart-applied"
+  RMDir /r "$APPDATA\deej\icons"
+!macroend
+
+!macro RemoveLogs
+  Delete "$APPDATA\deej\logs\*.log"
+  Delete "$APPDATA\deej\logs\*.log.*"
+!macroend
+
+Function CleanBeforeInstall
+  IfSilent clean_done
+  ${If} ${SectionIsSelected} ${SecCleanFiles}
+    DetailPrint "Removing the old program files and caches"
+    Delete "$INSTDIR\deej.exe"
+    Delete "$INSTDIR\LICENSE"
+    Delete "$INSTDIR\README.md"
+    Delete "$INSTDIR\deej.ico"
+    Delete "$INSTDIR\deej-small.ico"
+    Delete "$INSTDIR\deej-installed"
+    Delete "$INSTDIR\enable-autostart"
+    Delete "$INSTDIR\uninstall.exe"
+    SetShellVarContext all
+    RMDir /r "$SMPROGRAMS\deej"
+    Delete "$DESKTOP\deej Settings.lnk"
+    SetShellVarContext current
+    Delete "$DESKTOP\deej Settings.lnk"
+    RMDir /r "$LOCALAPPDATA\deej"
+    RMDir /r "$APPDATA\deej\icons"
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${SecCleanSettings}
+  ${AndIf} ${FileExists} "$APPDATA\deej\*.*"
+    ${GetTime} "" "L" $0 $1 $2 $3 $4 $5 $6
+    StrCpy $7 "$APPDATA\deej-backup-$2-$1-$0_$4$5$6"
+    DetailPrint "Copying your settings to $7"
+    CreateDirectory "$7"
+    CopyFiles /SILENT "$APPDATA\deej\*.*" "$7"
+    !insertmacro RemoveSettings
+  ${EndIf}
+  ${If} ${SectionIsSelected} ${SecCleanLogs}
+    DetailPrint "Removing the old logs"
+    !insertmacro RemoveLogs
+  ${EndIf}
+  clean_done:
+FunctionEnd
 
 ; start deej as the signed-in user, not as admin. explorer.exe hands it to the user's shell
 Function LaunchDeej
@@ -186,11 +256,33 @@ Section "-un.deej" SecUnMain
   DeleteRegKey HKLM "${UNINSTKEY}"
 SectionEnd
 
-; off by default, so reinstalling later brings your sliders back
-Section /o "un.Also remove my settings and logs" SecUnData
-  RMDir /r "$APPDATA\deej"
+; all off by default, so reinstalling later brings your sliders back
+Section /o "un.Remove my settings" SecUnSettings
+  !insertmacro RemoveSettings
+SectionEnd
+
+Section /o "un.Remove logs and crash logs" SecUnLogs
+  !insertmacro RemoveLogs
+SectionEnd
+
+Section /o "un.Remove board program backups" SecUnFirmware
+  RMDir /r "$APPDATA\deej\firmware-backups"
+SectionEnd
+
+; with every box selected, nothing of deej stays. else only empty folders go
+Section "-un.Tidy"
+  ${If} ${SectionIsSelected} ${SecUnSettings}
+  ${AndIf} ${SectionIsSelected} ${SecUnLogs}
+  ${AndIf} ${SectionIsSelected} ${SecUnFirmware}
+    RMDir /r "$APPDATA\deej"
+  ${Else}
+    RMDir "$APPDATA\deej\logs"
+    RMDir "$APPDATA\deej"
+  ${EndIf}
 SectionEnd
 
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecUnData} "Deletes %APPDATA%\deej: your slider setup, COM port, look and remembered app choices. Backups you saved to Downloads are kept."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecUnSettings} "Removes your slider setup, modes, COM port, look and remembered app choices. Backups that you saved to Downloads stay."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecUnLogs} "Removes the log files and crash logs of deej."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecUnFirmware} "Removes the copies of your board program that deej made before it programmed your board. Keep them if you want to restore the old program later."
 !insertmacro MUI_UNFUNCTION_DESCRIPTION_END
