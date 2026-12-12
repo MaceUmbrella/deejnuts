@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
@@ -30,6 +31,11 @@ type volumeOverlay struct {
 	rows  map[int]*overlayRow // by slider index
 	style overlayStyle
 	shown int // rows the window is sized for
+
+	// posted is 1 while a show message waits in the queue: many slider moves make one redraw
+	posted int32
+	// layoutKey is what the window was last sized for (UI thread only): a new level alone only repaints
+	layoutKey string
 }
 
 type overlayRow struct {
@@ -107,11 +113,24 @@ func (o *volumeOverlay) Show(idx int, title string, value float32, style overlay
 		o.lock.Unlock()
 		return
 	}
+	if existing := o.rows[idx]; existing != nil && existing.title == title && existing.value == value && o.style == style {
+		// nothing to draw again: only keep the row on the screen
+		existing.at = time.Now()
+		o.lock.Unlock()
+		return
+	}
 	o.rows[idx] = &overlayRow{title: title, value: value, at: time.Now()}
 	o.style = style
 	o.lock.Unlock()
 
-	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
+	o.post()
+}
+
+// post asks the window thread to place and draw the popup, once for all changes since the last time
+func (o *volumeOverlay) post() {
+	if atomic.CompareAndSwapInt32(&o.posted, 0, 1) {
+		win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
+	}
 }
 
 // ShowPinned shows (or updates) a prompt row for one slider. it stays until Remove is called
@@ -128,7 +147,7 @@ func (o *volumeOverlay) ShowPinned(idx int, title string, text string, style ove
 	o.style = style
 	o.lock.Unlock()
 
-	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
+	o.post()
 }
 
 // Remove takes the row of one slider away. the window hides when no row is left
@@ -141,7 +160,7 @@ func (o *volumeOverlay) Remove(idx int) {
 	delete(o.rows, idx)
 	o.lock.Unlock()
 
-	win.PostMessage(o.hwnd, overlayShowMsg, 0, 0)
+	o.post()
 }
 
 func (o *volumeOverlay) run() {
@@ -310,6 +329,10 @@ func (o *volumeOverlay) verticalSize(rows []overlayRow, style overlayStyle, avai
 	}
 	colW = o.columnWidth(rows, maxCol)
 	w = n*colW + gap*(n-1) + 2*padX
+	if limit := availW + 2*o.scale(32); w > limit && limit > 0 {
+		// very many sliders on a small screen: never wider than the screen (columns get narrower when drawn)
+		w = limit
+	}
 	return colW, w, o.scale(overlayColH)
 }
 
@@ -332,6 +355,13 @@ func (o *volumeOverlay) place() {
 	if !win.GetMonitorInfo(monitor, &info) {
 		return
 	}
+
+	// same rows, titles, place and look as last time: the size can't change, so skip measuring
+	key := layoutKey(rows, style, monitor, o.scale(100))
+	if key == o.layoutKey && win.IsWindowVisible(o.hwnd) {
+		return
+	}
+	o.layoutKey = key
 
 	work := info.RcWork
 	margin := o.scale(32)
@@ -365,6 +395,16 @@ func (o *volumeOverlay) place() {
 	radius := o.scale(14)
 	rgn, _, _ := procCreateRoundRectRgn.Call(0, 0, uintptr(w+1), uintptr(h+1), uintptr(radius), uintptr(radius))
 	procSetWindowRgn.Call(uintptr(o.hwnd), rgn, 1)
+}
+
+// layoutKey sums up everything that sets the popup's size and place (not the levels)
+func layoutKey(rows []overlayRow, style overlayStyle, monitor win.HMONITOR, scale int32) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "%d|%d|%s|%s|%d", monitor, scale, style.Position, style.Direction, style.Spacing)
+	for _, r := range rows {
+		fmt.Fprintf(&sb, "\x00%t\x00%s\x00%s", r.pinned, r.title, r.text)
+	}
+	return sb.String()
 }
 
 func rgb(r, g, b byte) uintptr {
@@ -499,6 +539,7 @@ func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 
 	switch msg {
 	case overlayShowMsg:
+		atomic.StoreInt32(&o.posted, 0)
 		o.place()
 		win.InvalidateRect(hwnd, nil, false)
 		win.SetTimer(hwnd, overlayTimerID, overlayTick, 0)

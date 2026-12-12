@@ -50,7 +50,8 @@ func (d *Deej) startVolumeOverlay() {
 				// every slider shows with its level. the moved slider uses the event value
 				values := d.serial.CurrentValues()
 				for idx, v := range values {
-					if idx == event.SliderID || v < 0 || d.modes.isModeSlider(idx) || d.popupHidden(idx) {
+					// a slider with nothing on it has no row
+					if idx == event.SliderID || v < 0 || d.modes.isModeSlider(idx) || d.popupHidden(idx) || len(d.sliderTargets(idx)) == 0 {
 						continue
 					}
 					overlay.Show(idx, d.popupTitle(idx), v, style)
