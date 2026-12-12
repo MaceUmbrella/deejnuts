@@ -706,3 +706,40 @@ func TestBackupPruneKeepsNewAndSortsNumeric(t *testing.T) {
 		t.Fatal("old backup was kept")
 	}
 }
+
+// the result shows while resume still runs (resume can scan all ports for ~30 s), and the job
+// stays busy until resume returns
+func TestFlashJobShowsResultBeforeResume(t *testing.T) {
+	image := testImage(500)
+	fb := newFakeBoard("avr109", sigATmega32u4)
+	env, _ := newTestEnv(t, image, fakeEnvOpts{board: fb})
+	j := &flashJob{prog: newFlashProgress()}
+	release := make(chan struct{})
+	inResume := make(chan struct{})
+	req := flashRequest{Port: "COM3", Board: "micro", Sliders: 5, NoBackup: true}
+	if err := j.start(env, req, func() {}, func() { close(inResume); <-release }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-inResume:
+	case <-time.After(10 * time.Second):
+		t.Fatal("resume not called")
+	}
+	if st := j.status(); st.State != flashDone {
+		t.Fatalf("status during resume = %+v, want done", st)
+	}
+	if err := j.start(env, req, func() {}, func() {}); err == nil {
+		t.Fatal("a second job started while resume runs")
+	}
+	close(release)
+	for i := 0; i < 200; i++ {
+		j.mu.Lock()
+		busy := j.busy
+		j.mu.Unlock()
+		if !busy {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("job still busy after resume")
+}

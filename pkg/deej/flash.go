@@ -470,26 +470,36 @@ func (j *flashJob) startSpec(e *flashEnv, spec flashSpec, pause, resume func()) 
 	j.mu.Unlock()
 
 	go func() {
-		var err error
 		defer func() {
-			if r := recover(); r != nil {
-				err = fmt.Errorf("Unexpected error: %v", r)
-			}
-			j.prog.finish(err)
-			if j.logger != nil {
-				st := j.prog.snapshot()
-				j.logger.Infow("Board job finished", "kind", st.Kind, "board", st.Board, "port", st.Port,
-					"state", st.State, "phase", st.Phase, "percent", st.Percent, "error", st.Error)
-			}
+			recover() // a panic in resume must not stop deej
 			cancel()
 			j.mu.Lock()
 			j.busy = false
 			j.mu.Unlock()
 		}()
-		j.prog.set("Freeing the port", 1)
-		pause()
-		defer resume()
-		err = e.run(ctx, spec.board, spec.req.Port, spec.plan, j.prog)
+		paused := false
+		err := func() (err error) {
+			defer func() {
+				if r := recover(); r != nil {
+					err = fmt.Errorf("Unexpected error: %v", r)
+				}
+			}()
+			j.prog.set("Freeing the port", 1)
+			pause()
+			paused = true
+			return e.run(ctx, spec.board, spec.req.Port, spec.plan, j.prog)
+		}()
+		// show the result now: resume can take long (it looks for the board on all ports).
+		// the job stays busy until resume returns, so no other job takes the port meanwhile
+		j.prog.finish(err)
+		if j.logger != nil {
+			st := j.prog.snapshot()
+			j.logger.Infow("Board job finished", "kind", st.Kind, "board", st.Board, "port", st.Port,
+				"state", st.State, "phase", st.Phase, "percent", st.Percent, "error", st.Error)
+		}
+		if paused {
+			resume()
+		}
 	}()
 	return nil
 }

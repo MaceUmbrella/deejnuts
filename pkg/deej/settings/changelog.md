@@ -8,6 +8,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - Fix: programming an Arduino Micro, Leonardo or Pro Micro stopped at "Erasing the board" with "The board did not answer". The board needs about 2 seconds to erase, and deej waited only 1.5 seconds. Now deej waits up to 15 seconds for the erase.
 - If this error stopped your board, it waits in its bootloader on a different port. Select that port in Board > Program a board and program it again.
 - Changed: deej writes one log line when a board job stops, with the result.
+- Changed: Program a board shows the result immediately. Before, it showed "running" for up to 30 seconds more while deej looked for the board.
 
 ## 1.9.1 (2026-12-12)
 
