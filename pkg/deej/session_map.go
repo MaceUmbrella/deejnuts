@@ -54,7 +54,10 @@ type sessionMap struct {
 	sessionFinder SessionFinder
 
 	lastSessionRefresh time.Time
-	unmappedSessions   []Session
+	unmappedKeys       []string // app keys without a slider, each once (an app can have many sessions)
+
+	// last meter reading for /api/live, shared by the windows that poll it
+	levels levelCache
 }
 
 const (
@@ -144,7 +147,7 @@ func (m *sessionMap) getAndAddSessions() error {
 
 	// mark that we're refreshing before anything else
 	m.lastSessionRefresh = time.Now()
-	m.unmappedSessions = nil
+	m.unmappedKeys = nil
 
 	sessions, err := m.sessionFinder.GetAllSessions()
 	if err != nil {
@@ -158,9 +161,10 @@ func (m *sessionMap) getAndAddSessions() error {
 
 		if !m.sessionMapped(session) {
 			m.logger.Debugw("Tracking unmapped session", "session", session)
-			m.unmappedSessions = append(m.unmappedSessions, session)
+			m.unmappedKeys = append(m.unmappedKeys, session.Key())
 		}
 	}
+	m.unmappedKeys = mergeKeys(m.unmappedKeys)
 
 	m.logger.Debugw("Got all audio sessions successfully", "sessionMap", m)
 
@@ -417,12 +421,7 @@ func (m *sessionMap) applyTargetTransform(specialTargetName string) []string {
 
 	// get currently unmapped sessions
 	case specialTargetAllUnmapped:
-		targetKeys := make([]string, len(m.unmappedSessions))
-		for sessionIdx, session := range m.unmappedSessions {
-			targetKeys[sessionIdx] = session.Key()
-		}
-
-		return targetKeys
+		return m.unmappedKeys
 	}
 
 	return nil

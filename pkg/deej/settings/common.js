@@ -168,10 +168,16 @@ function appTile(t, onRemove, removeTitle) {
 // a volume slider like the app icon: track, accent fill and a white pill knob. setFader moves it (a
 // CSS transition on --v, so it glides and can be turned around mid-way)
 
-function fader(id, attrs = {}) {
+function fader(id, attrs = {}, meter = false) {
   return el("div", { class: "fader none", id, ...attrs },
-    el("div", { class: "fader-track" }, el("div", { class: "fader-fill" })),
+    el("div", { class: "fader-track" }, el("div", { class: "fader-fill" }), meter ? el("div", { class: "fader-peak" }) : null),
     el("div", { class: "fader-knob" }));
+}
+
+// the sound level (0-1) of a fader made with a meter: a thin line in the track. the CSS transition
+// on --lv makes it fall smoothly, so no animation loop is needed
+function setLevel(node, v) {
+  if (node) node.style.setProperty("--lv", String(v || 0));
 }
 
 function setFader(node, v) {

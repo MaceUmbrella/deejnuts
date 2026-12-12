@@ -21,6 +21,7 @@ type wcaSession struct {
 
 	control *wca.IAudioSessionControl2
 	volume  *wca.ISimpleAudioVolume
+	meter   *audioMeter // nil when the session has no level meter
 
 	eventCtx *ole.GUID
 }
@@ -29,6 +30,7 @@ type masterSession struct {
 	baseSession
 
 	volume *wca.IAudioEndpointVolume
+	meter  *audioMeter // nil when the device has no level meter
 
 	eventCtx *ole.GUID
 
@@ -39,6 +41,7 @@ func newWCASession(
 	logger *zap.SugaredLogger,
 	control *wca.IAudioSessionControl2,
 	volume *wca.ISimpleAudioVolume,
+	meter *audioMeter,
 	pid uint32,
 	eventCtx *ole.GUID,
 	processNames map[int]string,
@@ -47,6 +50,7 @@ func newWCASession(
 	s := &wcaSession{
 		control:  control,
 		volume:   volume,
+		meter:    meter,
 		pid:      pid,
 		eventCtx: eventCtx,
 	}
@@ -82,6 +86,7 @@ func newWCASession(
 func newMasterSession(
 	logger *zap.SugaredLogger,
 	volume *wca.IAudioEndpointVolume,
+	meter *audioMeter,
 	eventCtx *ole.GUID,
 	key string,
 	loggerKey string,
@@ -89,6 +94,7 @@ func newMasterSession(
 
 	s := &masterSession{
 		volume:   volume,
+		meter:    meter,
 		eventCtx: eventCtx,
 	}
 
@@ -139,8 +145,19 @@ func (s *wcaSession) SetVolume(v float32) error {
 func (s *wcaSession) Release() {
 	s.logger.Debug("Releasing audio session")
 
+	if s.meter != nil {
+		s.meter.Release()
+	}
 	s.volume.Release()
 	s.control.Release()
+}
+
+// Peak gives the level (0-1) of the sound this session plays now
+func (s *wcaSession) Peak() float32 {
+	if s.meter == nil {
+		return 0
+	}
+	return s.meter.peak()
 }
 
 func (s *wcaSession) String() string {
@@ -179,7 +196,18 @@ func (s *masterSession) SetVolume(v float32) error {
 func (s *masterSession) Release() {
 	s.logger.Debug("Releasing audio session")
 
+	if s.meter != nil {
+		s.meter.Release()
+	}
 	s.volume.Release()
+}
+
+// Peak gives the level (0-1) of the sound this device plays or records now
+func (s *masterSession) Peak() float32 {
+	if s.meter == nil {
+		return 0
+	}
+	return s.meter.peak()
 }
 
 func (s *masterSession) String() string {
