@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -162,6 +163,7 @@ func (cc *CanonicalConfig) Save(ec EditableConfig) error {
 	}
 
 	raw, err := os.ReadFile(userConfigFilepath)
+	existed := err == nil
 	if os.IsNotExist(err) {
 		raw = defaultConfigTemplate
 	} else if err != nil {
@@ -178,15 +180,51 @@ func (cc *CanonicalConfig) Save(ec EditableConfig) error {
 		return nil
 	}
 
-	// our own file watcher reloads after this write, without the "loaded again" toast
+	// keep the old file for one undo (not when there was no file before)
+	if existed {
+		if err := os.WriteFile(undoConfigFilepath, raw, 0644); err != nil {
+			return fmt.Errorf("write undo copy: %w", err)
+		}
+	}
+
+	return cc.writeConfig(out)
+}
+
+// undoConfigFilepath holds config.yaml as it was before the last settings save
+const undoConfigFilepath = userConfigFilepath + ".undo"
+
+// writeConfig replaces config.yaml. our own file watcher reloads after this write, without the
+// "loaded again" toast
+func (cc *CanonicalConfig) writeConfig(raw []byte) error {
 	cc.ExpectOwnWrite()
 
 	// write in place (not via rename) so the file watcher sees a write event
-	if err := os.WriteFile(userConfigFilepath, out, 0644); err != nil {
+	if err := os.WriteFile(userConfigFilepath, raw, 0644); err != nil {
 		return fmt.Errorf("write config: %w", err)
 	}
-
 	return nil
+}
+
+// undoOfferFor is how long after a save the settings window offers the undo again when it opens
+const undoOfferFor = 15 * time.Minute
+
+// CanUndo reports if a recent copy from before the last save exists, so a reopened window does
+// not show the Undo bar for an old save
+func (cc *CanonicalConfig) CanUndo() bool {
+	info, err := os.Stat(undoConfigFilepath)
+	return err == nil && time.Since(info.ModTime()) < undoOfferFor
+}
+
+// Undo restores the copy from before the last save, then deletes it
+func (cc *CanonicalConfig) Undo() error {
+	raw, err := os.ReadFile(undoConfigFilepath)
+	if err != nil {
+		return fmt.Errorf("nothing to undo")
+	}
+	if err := cc.writeConfig(raw); err != nil {
+		return err
+	}
+	return os.Remove(undoConfigFilepath)
 }
 
 func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {

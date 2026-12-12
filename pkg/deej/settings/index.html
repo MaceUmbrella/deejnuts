@@ -189,6 +189,10 @@
           <label class="setting"><div class="text"><strong>Connect again automatically</strong></div>
             <input type="checkbox" class="switch-input" id="autoReconnect"><span class="switch"></span></label>
           <div class="setting">
+            <div class="text"><strong>Smoothing</strong><span class="muted small block" id="smoothingText"></span></div>
+            <div class="segmented" role="radiogroup" id="smoothing" aria-label="Smoothing"></div>
+          </div>
+          <div class="setting" id="noiseRow">
             <div class="text"><strong>Noise reduction</strong><span class="muted small block">Increase it if the levels move when nobody touches the sliders.</span></div>
             <div class="segmented" role="radiogroup" id="noiseReduction" aria-label="Noise reduction">
               <button role="radio" data-value="low">Low</button><button role="radio" data-value="default">Normal</button><button role="radio" data-value="high">High</button>
@@ -423,6 +427,11 @@
       </section>
     </main>
   </div>
+</div>
+
+<div class="savebar" id="undoBar">
+  <span>Your changes are saved</span>
+  <div><button class="btn ghost" id="undoDismiss">Close</button><button class="btn" id="undoSave">Undo last save</button></div>
 </div>
 
 <div class="savebar" id="saveBar">
