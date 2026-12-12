@@ -12,7 +12,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - Mode slider: set a slider to "Mode selector". Each part of its travel selects one mode. The top is Default. The quick popup shows the active mode next to this slider. The top and bottom parts are shorter, because most sliders reach their end value before the end of their travel. You can change how much on the slider card.
 - The mode slider card shows each part of the slider as a step next to the slider. The step that the slider is in is highlighted.
 - All slider cards on the Sliders page are now the same size.
-- Volume popup: show all sliders when you move one, or only the slider that you move. Show the sliders in rows or in columns, and set the space between them. Settings > Popup and safety.
+- Volume popup: show all sliders when you move one, or only the slider that you move. Show the sliders in rows or in columns, and set the space between them. If you have a mode slider, the popup shows the active mode and its steps. Settings > Popup and safety.
 - Each slider can have a short name for the popup, for example G for Gaming. You can also hide a slider from the popup.
 - Change the mode from the tray menu, the quick popup or a shortcut per mode.
 - New shortcuts for the next mode and the previous mode. They go round: Default, each mode, then Default again. Settings > Keyboard.

@@ -859,6 +859,15 @@ func (mm *modeManager) showOverlay(name string, locked bool) {
 	if d.overlay == nil || !d.config.Automations.VolumeOverlay {
 		return
 	}
+	style := d.overlayStyle(d.config.Automations.OverlayPosition)
+	// with a mode selector in the popup, the mode is a normal row (it never changes the layout)
+	if d.showModeRow(style) {
+		d.overlay.Remove(modeOverlayRow)
+		if d.config.Automations.OverlayShow == overlayShowAll {
+			d.showVolumeRows(style, -1)
+		}
+		return
+	}
 	text := "Your normal slider setup"
 	if name != defaultModeName {
 		text = "Switched by an app"
@@ -871,7 +880,7 @@ func (mm *modeManager) showOverlay(name string, locked bool) {
 	gen := mm.overlayGen
 	mm.lock.Unlock()
 
-	d.overlay.ShowPinned(modeOverlayRow, "Mode: "+name, text, d.overlayStyle(d.config.Automations.OverlayPosition))
+	d.overlay.ShowPinned(modeOverlayRow, "Mode: "+name, text, style)
 	time.AfterFunc(2*time.Second, func() {
 		defer recoverCrash()
 		mm.lock.Lock()

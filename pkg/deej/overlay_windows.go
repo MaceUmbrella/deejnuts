@@ -46,6 +46,12 @@ type overlayRow struct {
 	// a pinned row is a prompt: it shows text instead of a level bar and stays until removed
 	pinned bool
 	text   string
+
+	// a mode row shows the active mode name and a bar of steps (0 = Default) instead of a level
+	mode     bool
+	modeName string
+	step     int
+	steps    int
 }
 
 const (
@@ -120,6 +126,35 @@ func (o *volumeOverlay) Show(idx int, title string, value float32, style overlay
 		return
 	}
 	o.rows[idx] = &overlayRow{title: title, value: value, at: time.Now()}
+	o.style = style
+	o.lock.Unlock()
+
+	o.post()
+}
+
+// ShowMode displays (or updates) the row of the mode selector: the mode name and a bar of
+// steps (step 0 = Default). it is a timed row, like Show. safe to call from any goroutine
+func (o *volumeOverlay) ShowMode(idx int, title, modeName string, step, steps int, style overlayStyle) {
+	o.once.Do(func() { go o.run() })
+	<-o.ready
+
+	if o.hwnd == 0 {
+		return
+	}
+
+	o.lock.Lock()
+	existing := o.rows[idx]
+	if existing != nil && existing.pinned {
+		o.lock.Unlock()
+		return
+	}
+	if existing != nil && existing.mode && existing.title == title && existing.modeName == modeName &&
+		existing.step == step && existing.steps == steps && o.style == style {
+		existing.at = time.Now()
+		o.lock.Unlock()
+		return
+	}
+	o.rows[idx] = &overlayRow{title: title, at: time.Now(), mode: true, modeName: modeName, step: step, steps: steps}
 	o.style = style
 	o.lock.Unlock()
 
@@ -248,10 +283,24 @@ func (o *volumeOverlay) neededWidth(rows []overlayRow) int32 {
 	old := win.SelectObject(dc, win.HGDIOBJ(font))
 	defer func() { win.SelectObject(dc, old); win.DeleteObject(win.HGDIOBJ(font)) }()
 
+	modeFont := o.font(16, win.FW_BOLD)
+	defer win.DeleteObject(win.HGDIOBJ(modeFont))
+
 	w := o.scale(overlayMinWidth)
 	for _, r := range rows {
 		rect := win.RECT{Right: 4000, Bottom: 100}
 		drawText(dc, r.title, &rect, dtSingleLine|dtNoPrefix|dtCalcRect)
+		if r.mode {
+			// the mode name takes the place of the percent: title, a gap, the name
+			win.SelectObject(dc, win.HGDIOBJ(modeFont))
+			nameRect := win.RECT{Right: 4000, Bottom: 100}
+			drawText(dc, r.modeName, &nameRect, dtSingleLine|dtNoPrefix|dtCalcRect)
+			win.SelectObject(dc, win.HGDIOBJ(font))
+			if need := rect.Right + nameRect.Right + o.scale(18*2+16); need > w {
+				w = need
+			}
+			continue
+		}
 		if need := rect.Right + o.scale(18*2+72); need > w {
 			w = need
 		}
@@ -269,18 +318,22 @@ func (o *volumeOverlay) neededWidth(rows []overlayRow) int32 {
 	return w
 }
 
-// isVertical tells if the rows draw as columns. a prompt (pinned row) always uses the horizontal
-// layout, so while one shows, the whole popup is horizontal
+// isVertical tells if the rows draw as columns. only the direction setting decides: a prompt
+// (pinned row) never changes it. in the vertical layout, prompts draw as strips above the columns
 func isVertical(rows []overlayRow, style overlayStyle) bool {
-	if style.Direction != overlayDirectionVertical || len(rows) == 0 {
-		return false
-	}
+	return style.Direction == overlayDirectionVertical && len(rows) > 0
+}
+
+// splitPinned separates the prompts (pinned rows, kept in order) from the other rows
+func splitPinned(rows []overlayRow) (pinned, others []overlayRow) {
 	for _, r := range rows {
 		if r.pinned {
-			return false
+			pinned = append(pinned, r)
+		} else {
+			others = append(others, r)
 		}
 	}
-	return true
+	return pinned, others
 }
 
 // columnWidth finds one width for all columns: wide enough that no title needs more than two
@@ -296,6 +349,9 @@ func (o *volumeOverlay) columnWidth(rows []overlayRow, maxCol int32) int32 {
 	drawText(dc, "Ag", &line, dtSingleLine|dtNoPrefix|dtCalcRect)
 	lineH := line.Bottom - line.Top
 
+	modeFont := o.font(12, win.FW_BOLD)
+	defer win.DeleteObject(win.HGDIOBJ(modeFont))
+
 	colW := o.scale(overlayColMinW)
 	for ; colW < o.scale(overlayColMaxW); colW += o.scale(6) {
 		fits := true
@@ -305,6 +361,16 @@ func (o *volumeOverlay) columnWidth(rows []overlayRow, maxCol int32) int32 {
 			if rect.Bottom-rect.Top > lineH*2 {
 				fits = false
 				break
+			}
+			if r.mode {
+				win.SelectObject(dc, win.HGDIOBJ(modeFont))
+				nameRect := win.RECT{Right: colW, Bottom: 1000}
+				drawText(dc, r.modeName, &nameRect, dtCenter|dtWordBreak|dtNoPrefix|dtCalcRect)
+				win.SelectObject(dc, win.HGDIOBJ(font))
+				if nameRect.Bottom-nameRect.Top > lineH*2 {
+					fits = false
+					break
+				}
 			}
 		}
 		if fits {
@@ -368,7 +434,21 @@ func (o *volumeOverlay) place() {
 
 	var w, h int32
 	if isVertical(rows, style) {
-		_, w, h = o.verticalSize(rows, style, work.Right-work.Left-2*margin)
+		pinned, cols := splitPinned(rows)
+		stripsH := int32(0)
+		if n := int32(len(pinned)); n > 0 {
+			stripsH = o.scale(overlayPadY+overlayRowH*n) + o.scale(int32(style.Spacing)*(n-1))
+			w = o.neededWidth(pinned)
+		}
+		if len(cols) > 0 {
+			_, colsW, colsH := o.verticalSize(cols, style, work.Right-work.Left-2*margin)
+			if colsW > w {
+				w = colsW
+			}
+			h = stripsH + colsH
+		} else {
+			h = stripsH + o.scale(overlayPadY)
+		}
 	} else {
 		w = o.neededWidth(rows)
 		h = o.scale(overlayPadY*2+overlayRowH*int32(len(rows))) + o.scale(int32(style.Spacing)*int32(len(rows)-1))
@@ -403,6 +483,10 @@ func layoutKey(rows []overlayRow, style overlayStyle, monitor win.HMONITOR, scal
 	fmt.Fprintf(&sb, "%d|%d|%s|%s|%d", monitor, scale, style.Position, style.Direction, style.Spacing)
 	for _, r := range rows {
 		fmt.Fprintf(&sb, "\x00%t\x00%s\x00%s", r.pinned, r.title, r.text)
+		if r.mode {
+			// the size depends on the name and the number of steps, not on the active step
+			fmt.Fprintf(&sb, "\x00mode\x00%s\x00%d", r.modeName, r.steps)
+		}
 	}
 	return sb.String()
 }
@@ -447,14 +531,28 @@ func (o *volumeOverlay) paint() {
 	fillRect(hdc, &client, colors.background)
 
 	if isVertical(rows, style) {
-		o.paintColumns(hdc, rows, client, colors, style)
+		pinned, cols := splitPinned(rows)
+		top := int32(0)
+		if len(pinned) > 0 {
+			o.paintRows(hdc, pinned, client, colors, style)
+			n := int32(len(pinned))
+			top = o.scale(overlayPadY+overlayRowH*n) + o.scale(int32(style.Spacing)*(n-1))
+		}
+		if len(cols) > 0 {
+			o.paintColumns(hdc, cols, client, colors, style, top)
+		}
 		return
 	}
+	o.paintRows(hdc, rows, client, colors, style)
+}
 
+// paintRows draws the rows one under the other
+func (o *volumeOverlay) paintRows(hdc win.HDC, rows []overlayRow, client win.RECT, colors overlayColors, style overlayStyle) {
 	pad := o.scale(18)
 	win.SetBkMode(hdc, win.TRANSPARENT)
 	titleFont := o.font(14, win.FW_SEMIBOLD)
 	pctFont := o.font(20, win.FW_BOLD)
+	modeFont := o.font(16, win.FW_BOLD)
 	old := win.SelectObject(hdc, win.HGDIOBJ(titleFont))
 	win.SetTextColor(hdc, win.COLORREF(colors.text))
 
@@ -467,6 +565,27 @@ func (o *volumeOverlay) paint() {
 			drawText(hdc, r.title, &titleRect, dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
 			textRect := win.RECT{Left: pad, Top: top + o.scale(32), Right: client.Right - pad, Bottom: top + o.scale(56)}
 			drawText(hdc, r.text, &textRect, dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
+			continue
+		}
+
+		if r.mode {
+			// title on the left, mode name on the right, a bar of steps (Default on the left)
+			win.SelectObject(hdc, win.HGDIOBJ(modeFont))
+			nameRect := win.RECT{Right: 4000, Bottom: 100}
+			drawText(hdc, r.modeName, &nameRect, dtSingleLine|dtNoPrefix|dtCalcRect)
+			nameW := nameRect.Right - nameRect.Left
+			nameBox := win.RECT{Left: client.Right - pad - nameW - o.scale(2), Top: top + o.scale(6), Right: client.Right - pad, Bottom: top + o.scale(38)}
+			if nameBox.Left < pad {
+				nameBox.Left = pad
+			}
+			drawText(hdc, r.modeName, &nameBox, dtRight|dtVCenter|dtSingleLine|dtNoPrefix)
+
+			win.SelectObject(hdc, win.HGDIOBJ(titleFont))
+			titleRect := win.RECT{Left: pad, Top: top + o.scale(8), Right: nameBox.Left - o.scale(12), Bottom: top + o.scale(36)}
+			drawText(hdc, r.title, &titleRect, dtLeft|dtVCenter|dtSingleLine|dtNoPrefix)
+
+			barTop := top + o.scale(44)
+			o.paintSteps(hdc, win.RECT{Left: pad, Top: barTop, Right: client.Right - pad, Bottom: barTop + o.scale(8)}, r, colors, false)
 			continue
 		}
 
@@ -493,13 +612,53 @@ func (o *volumeOverlay) paint() {
 	win.SelectObject(hdc, old)
 	win.DeleteObject(win.HGDIOBJ(titleFont))
 	win.DeleteObject(win.HGDIOBJ(pctFont))
+	win.DeleteObject(win.HGDIOBJ(modeFont))
 }
 
-// paintColumns draws the rows side by side: percent on top, a vertical level bar, the title under it
-func (o *volumeOverlay) paintColumns(hdc win.HDC, rows []overlayRow, client win.RECT, colors overlayColors, style overlayStyle) {
+// paintSteps fills area with equal segments side by side (or one under the other when vertical).
+// the first segment (Default) is on the left or at the top. the active one has the accent color
+func (o *volumeOverlay) paintSteps(hdc win.HDC, area win.RECT, r overlayRow, colors overlayColors, vertical bool) {
+	if r.steps < 1 {
+		return
+	}
+	n := int32(r.steps)
+	gap := o.scale(3)
+	if vertical {
+		gap = o.scale(2)
+	}
+	total := area.Right - area.Left
+	if vertical {
+		total = area.Bottom - area.Top
+	}
+	seg := (total - gap*(n-1)) / n
+	if seg < 1 {
+		seg = 1
+	}
+	for i := int32(0); i < n; i++ {
+		start := i * (seg + gap)
+		cell := area
+		if vertical {
+			cell.Top = area.Top + start
+			cell.Bottom = cell.Top + seg
+		} else {
+			cell.Left = area.Left + start
+			cell.Right = cell.Left + seg
+		}
+		color := colors.track
+		if int(i) == r.step {
+			color = colors.accent
+		}
+		fillRect(hdc, &cell, color)
+	}
+}
+
+// paintColumns draws the rows side by side: percent on top, a vertical level bar, the title under it.
+// top is how far down the columns start (prompt strips can be above them)
+func (o *volumeOverlay) paintColumns(hdc win.HDC, rows []overlayRow, client win.RECT, colors overlayColors, style overlayStyle, top int32) {
 	win.SetBkMode(hdc, win.TRANSPARENT)
 	titleFont := o.font(12, win.FW_SEMIBOLD)
 	pctFont := o.font(18, win.FW_BOLD)
+	modeFont := o.font(12, win.FW_BOLD)
 	old := win.SelectObject(hdc, win.HGDIOBJ(titleFont))
 	win.SetTextColor(hdc, win.COLORREF(colors.text))
 
@@ -511,27 +670,37 @@ func (o *volumeOverlay) paintColumns(hdc win.HDC, rows []overlayRow, client win.
 	for i, r := range rows {
 		left := padX + int32(i)*(colW+gap)
 
-		win.SelectObject(hdc, win.HGDIOBJ(pctFont))
-		pctRect := win.RECT{Left: left, Top: o.scale(10), Right: left + colW, Bottom: o.scale(34)}
-		drawText(hdc, fmt.Sprintf("%d%%", int(r.value*100+0.5)), &pctRect, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
+		if r.mode {
+			// mode name on top (may wrap to two lines), a stack of steps (Default at the top)
+			win.SelectObject(hdc, win.HGDIOBJ(modeFont))
+			nameRect := win.RECT{Left: left, Top: top + o.scale(4), Right: left + colW, Bottom: top + o.scale(36)}
+			drawText(hdc, r.modeName, &nameRect, dtCenter|dtVCenter|dtWordBreak|dtNoPrefix)
+			barW := o.scale(18)
+			o.paintSteps(hdc, win.RECT{Left: left + (colW-barW)/2, Top: top + o.scale(40), Right: left + (colW+barW)/2, Bottom: top + o.scale(104)}, r, colors, true)
+		} else {
+			win.SelectObject(hdc, win.HGDIOBJ(pctFont))
+			pctRect := win.RECT{Left: left, Top: top + o.scale(10), Right: left + colW, Bottom: top + o.scale(34)}
+			drawText(hdc, fmt.Sprintf("%d%%", int(r.value*100+0.5)), &pctRect, dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
 
-		barW := o.scale(10)
-		track := win.RECT{Left: left + (colW-barW)/2, Top: o.scale(40), Right: left + (colW+barW)/2, Bottom: o.scale(104)}
-		fillRect(hdc, &track, colors.track)
-		fill := track
-		fill.Top = track.Bottom - int32(float32(track.Bottom-track.Top)*r.value)
-		if fill.Top < fill.Bottom {
-			fillRect(hdc, &fill, colors.accent)
+			barW := o.scale(10)
+			track := win.RECT{Left: left + (colW-barW)/2, Top: top + o.scale(40), Right: left + (colW+barW)/2, Bottom: top + o.scale(104)}
+			fillRect(hdc, &track, colors.track)
+			fill := track
+			fill.Top = track.Bottom - int32(float32(track.Bottom-track.Top)*r.value)
+			if fill.Top < fill.Bottom {
+				fillRect(hdc, &fill, colors.accent)
+			}
 		}
 
 		win.SelectObject(hdc, win.HGDIOBJ(titleFont))
-		titleRect := win.RECT{Left: left, Top: o.scale(110), Right: left + colW, Bottom: o.scale(overlayColH - 6)}
+		titleRect := win.RECT{Left: left, Top: top + o.scale(110), Right: left + colW, Bottom: top + o.scale(overlayColH-6)}
 		drawText(hdc, r.title, &titleRect, dtCenter|dtWordBreak|dtNoPrefix)
 	}
 
 	win.SelectObject(hdc, old)
 	win.DeleteObject(win.HGDIOBJ(titleFont))
 	win.DeleteObject(win.HGDIOBJ(pctFont))
+	win.DeleteObject(win.HGDIOBJ(modeFont))
 }
 
 func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {

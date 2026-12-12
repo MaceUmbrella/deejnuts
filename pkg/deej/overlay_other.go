@@ -17,3 +17,6 @@ func (o *volumeOverlay) ShowPinned(idx int, title string, text string, style ove
 
 // Remove does nothing on linux
 func (o *volumeOverlay) Remove(idx int) {}
+
+// ShowMode does nothing on linux
+func (o *volumeOverlay) ShowMode(idx int, title, modeName string, step, steps int, style overlayStyle) {}

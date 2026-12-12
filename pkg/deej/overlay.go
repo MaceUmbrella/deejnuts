@@ -38,28 +38,70 @@ func (d *Deej) startVolumeOverlay() {
 			if !d.config.Automations.VolumeOverlay || d.serial.Settling() || d.Paused() {
 				continue
 			}
-			// the mode selector shows "Mode: name" when the mode changes, not a volume bar
-			if d.modes.isModeSlider(event.SliderID) {
-				continue
-			}
 			if d.popupHidden(event.SliderID) {
 				continue
 			}
 			style := d.overlayStyle(d.config.Automations.OverlayPosition)
-			if d.config.Automations.OverlayShow == overlayShowAll {
-				// every slider shows with its level. the moved slider uses the event value
-				values := d.serial.CurrentValues()
-				for idx, v := range values {
-					// a slider with nothing on it has no row
-					if idx == event.SliderID || v < 0 || d.modes.isModeSlider(idx) || d.popupHidden(idx) || len(d.sliderTargets(idx)) == 0 {
-						continue
-					}
-					overlay.Show(idx, d.popupTitle(idx), v, style)
+			all := d.config.Automations.OverlayShow == overlayShowAll
+			if all {
+				// every slider shows, the moved one with the event value (below)
+				d.showVolumeRows(style, event.SliderID)
+				d.showModeRow(style)
+			}
+			if d.modes.isModeSlider(event.SliderID) {
+				// the mode selector shows the mode and its steps, not a volume bar
+				if !all {
+					d.showModeRow(style)
 				}
+				continue
 			}
 			overlay.Show(event.SliderID, d.popupTitle(event.SliderID), event.PercentValue, style)
 		}
 	}()
+}
+
+// showVolumeRows shows a volume row for each slider that has something on it, except the mode
+// selector, hidden sliders and the slider "skip" (-1 = none)
+func (d *Deej) showVolumeRows(style overlayStyle, skip int) {
+	if d.overlay == nil || d.serial == nil {
+		return
+	}
+	for idx, v := range d.serial.CurrentValues() {
+		// a slider with nothing on it has no row
+		if idx == skip || v < 0 || d.modes.isModeSlider(idx) || d.popupHidden(idx) || len(d.sliderTargets(idx)) == 0 {
+			continue
+		}
+		d.overlay.Show(idx, d.popupTitle(idx), v, style)
+	}
+}
+
+// modeRowText is the mode name in the popup: "(locked)" is added when the user locked the mode
+func modeRowText(name string, locked bool) string {
+	if locked {
+		return name + " (locked)"
+	}
+	return name
+}
+
+// modeRowTitle is the title of the mode row: the short name of the mode slider, else "Mode"
+func modeRowTitle(opt SliderOption) string {
+	return choosePopupTitle(opt, "Mode")
+}
+
+// showModeRow shows the mode row (the active mode and its steps) when there is a mode selector
+// that is not hidden in the popup. it returns true when it showed the row
+func (d *Deej) showModeRow(style overlayStyle) bool {
+	if d.overlay == nil || d.modes == nil || d.config == nil || d.config.SliderMapping == nil {
+		return false
+	}
+	idx := d.modes.modeSliderIndex()
+	if idx < 0 || d.popupHidden(idx) {
+		return false
+	}
+	modes := d.modes.configModes()
+	name, locked := d.modes.State()
+	d.overlay.ShowMode(idx, modeRowTitle(d.config.SliderOptions[idx]), modeRowText(name, locked), d.modes.activeZone(modes), 1+len(modes), style)
+	return true
 }
 
 // popupHidden tells if a slider is set to never show in the volume popup
@@ -184,6 +226,9 @@ func (d *Deej) PreviewOverlay(opts OverlayPreviewOptions) {
 				continue
 			}
 			d.overlay.Show(idx, d.popupTitle(idx), samples[shown], style)
+			shown++
+		}
+		if d.showModeRow(style) {
 			shown++
 		}
 		if shown > 0 {

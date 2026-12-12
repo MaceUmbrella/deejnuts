@@ -111,3 +111,18 @@ func TestChoosePopupTitle(t *testing.T) {
 	}
 }
 
+
+func TestModeRowTextAndTitle(t *testing.T) {
+	if got := modeRowText("Games", false); got != "Games" {
+		t.Fatalf("got %q", got)
+	}
+	if got := modeRowText("Games", true); got != "Games (locked)" {
+		t.Fatalf("got %q", got)
+	}
+	if got := modeRowTitle(SliderOption{}); got != "Mode" {
+		t.Fatalf("got %q", got)
+	}
+	if got := modeRowTitle(SliderOption{ShortName: "M1"}); got != "M1" {
+		t.Fatalf("got %q", got)
+	}
+}

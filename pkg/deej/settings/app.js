@@ -495,14 +495,13 @@ function renderPopup() {
   $("overlaySpacingValue").textContent = `${spacing} px`;
 
   $("popupSliders").replaceChildren(...draft.config.sliders.map((targets, idx) => {
-    if (targets.some(isModeSliderTarget)) return null;
     const o = opts(idx);
     const box = el("input", { type: "checkbox", "aria-label": `Show ${sliderName(idx)} in the popup` });
     box.checked = !o.hideInPopup;
     box.addEventListener("change", () => setOpt(idx, "hideInPopup", box.checked ? undefined : true));
     const short = el("input", {
       type: "text", class: "popup-short", value: o.shortName || "", maxlength: "12",
-      placeholder: Array.from(sliderName(idx))[0] || "", "aria-label": `Short name for ${sliderName(idx)}`,
+      placeholder: targets.some(isModeSliderTarget) ? "M" : (Array.from(sliderName(idx))[0] || ""), "aria-label": `Short name for ${sliderName(idx)}`,
     });
     short.addEventListener("input", () => setOpt(idx, "shortName", short.value.trim()));
     return el("div", { class: "popup-slider-row" },
