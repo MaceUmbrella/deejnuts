@@ -3,7 +3,7 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
-## 1.6.0 (2026-12-10)
+## 1.6.0 (2026-12-11)
 
 - New: modes. A mode changes your setup for one task, for example Gaming, Focus, Call or Night. Settings > Modes.
 - A mode can set a maximum volume for apps and app groups. For example, Gaming keeps music at 30% or less, and Focus keeps chat and system sounds low. The limits also work for apps that are not on a slider. When the mode stops, these apps get their old volume back.
