@@ -90,6 +90,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/ports", s.api(s.handlePorts))
 	mux.HandleFunc("/api/detect", s.api(s.handleDetect))
 	mux.HandleFunc("/api/save", s.api(s.handleSave))
+	mux.HandleFunc("/api/undo", s.api(s.handleUndo))
 	mux.HandleFunc("/api/autostart", s.api(s.handleAutostart))
 	mux.HandleFunc("/api/rescan", s.api(s.handleRescan))
 	mux.HandleFunc("/api/classify", s.api(s.handleClassify))
@@ -144,6 +145,7 @@ var apiMethods = map[string][]string{
 	"/api/ports":           {http.MethodGet},
 	"/api/detect":          {http.MethodPost},
 	"/api/save":            {http.MethodPost},
+	"/api/undo":            {http.MethodPost},
 	"/api/autostart":       {http.MethodGet},
 	"/api/rescan":          {http.MethodPost},
 	"/api/classify":        {http.MethodPost},
@@ -263,6 +265,7 @@ type settingsState struct {
 	SliderKeys   [][4]string    `json:"sliderKeys"` // keyboard columns, e.g. "1qaz"
 
 	SmoothingPresets []smoothingPreset `json:"smoothingPresets"`
+	CanUndo          bool              `json:"canUndo"` // a copy from before the last save exists
 }
 
 type liveState struct {
@@ -305,6 +308,7 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 		SliderKeys:   keyboardSliderColumns,
 
 		SmoothingPresets: smoothingPresets,
+		CanUndo:          s.deej.config.CanUndo(),
 	}, nil
 }
 
@@ -525,6 +529,22 @@ func (s *settingsServer) handleSave(r *http.Request) (interface{}, error) {
 
 	s.logger.Info("Saved settings from the settings window")
 
+	return map[string]bool{"ok": true}, nil
+}
+
+// handleUndo puts back config.yaml as it was before the last save (one level, no redo)
+func (s *settingsServer) handleUndo(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, fmt.Errorf("use POST")
+	}
+
+	hashBefore := configFileHash()
+	if err := s.deej.config.Undo(); err != nil {
+		return nil, err
+	}
+	s.waitForConfigReload(hashBefore)
+
+	s.logger.Info("Undid the last save from the settings window")
 	return map[string]bool{"ok": true}, nil
 }
 

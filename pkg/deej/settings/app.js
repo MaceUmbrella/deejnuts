@@ -116,6 +116,7 @@ let lastDirtySent = null;
 function changed() {
   const dirty = isDirty();
   $("saveBar").classList.toggle("show", dirty);
+  $("undoBar").classList.toggle("show", canUndo && !dirty);
   // the window's X button asks about unsaved changes (the Go side cannot see the page state)
   if (dirty !== lastDirtySent && window.deejSetDirty) { lastDirtySent = dirty; window.deejSetDirty(dirty); }
   // refused shortcuts are only shown for saved settings
@@ -1392,6 +1393,7 @@ async function loadState() {
   saved = { config: clone(c), autostart: state.autostart };
   draft = clone(saved);
   lastValues = state.serial.values || [];
+  canUndo = !!state.canUndo;
   smoothingCustom = false;
   applyAppearance(c.appearance);
 
@@ -1413,8 +1415,8 @@ async function save() {
   try {
     await api("/api/save", { method: "POST", body: JSON.stringify({ config: normalized(draft.config), autostart: draft.autostart }) });
     saved = clone(draft);
-    changed();
     toast("Saved. deej nuts uses your changes now.");
+    showUndo(true);
     return true;
   } catch (e) {
     toast(e.message, true);
@@ -1422,6 +1424,23 @@ async function save() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// the Undo bar shows while a copy from before the last save exists (and nothing is unsaved)
+let canUndo = false;
+
+function showUndo(on) {
+  canUndo = on;
+  changed();
+}
+
+async function undoSave() {
+  try {
+    await api("/api/undo", { method: "POST" });
+    showUndo(false);
+    await loadState();
+    toast("Undone. deej nuts uses your earlier settings again.");
+  } catch (e) { toast(e.message, true); }
 }
 
 function revert() {
@@ -1580,6 +1599,8 @@ function wire() {
   });
   $("overlaySpacing").addEventListener("change", () => preview());
 
+  $("undoSave").onclick = undoSave;
+  $("undoDismiss").onclick = () => showUndo(false);
   $("refreshPorts").onclick = () => loadPorts(true);
   $("detect").onclick = detect;
   bindSwitch("autoReconnect", (v) => { draft.config.autoReconnect = v; });
