@@ -113,11 +113,11 @@ func TestWiggle(t *testing.T) {
 }
 
 func TestLockedSliderWaitsForWiggle(t *testing.T) {
-	music := &fakeSession{key: "spotify.exe", vol: 0.2}
+	music := &fakeSession{key: masterSessionName, vol: 0.2}
 	quiet := &fakeSession{key: "discord.exe", vol: 0.9}
 	m, ui, _ := newTestMap(t, true,
 		map[string]*fakeSession{"a": music, "b": quiet},
-		map[int]string{0: "spotify.exe", 1: "discord.exe"})
+		map[int]string{0: masterSessionName, 1: "discord.exe"})
 
 	// the board connects: slider 0 would be much louder, slider 1 quieter
 	settle(m, true)
@@ -168,8 +168,8 @@ func TestLockTimeoutKeepsLowVolume(t *testing.T) {
 	lockTimeout = 40 * time.Millisecond
 	defer func() { lockTimeout = old }()
 
-	s := &fakeSession{key: "spotify.exe", vol: 0.2}
-	m, ui, _ := newTestMap(t, true, map[string]*fakeSession{"a": s}, map[int]string{0: "spotify.exe"})
+	s := &fakeSession{key: masterSessionName, vol: 0.2}
+	m, ui, _ := newTestMap(t, true, map[string]*fakeSession{"a": s}, map[int]string{0: masterSessionName})
 
 	settle(m, true)
 	m.handleSliderMoveEvent(SliderMoveEvent{SliderID: 0, PercentValue: 1})
@@ -186,6 +186,30 @@ func TestLockTimeoutKeepsLowVolume(t *testing.T) {
 	m.handleSliderMoveEvent(SliderMoveEvent{SliderID: 0, PercentValue: 0.1})
 	if s.GetVolume() != 0.1 {
 		t.Fatalf("a quieter slider was not followed: %v", s.GetVolume())
+	}
+}
+
+// only a big master jump locks: app sliders and small master jumps just ramp
+func TestOnlyBigMasterJumpLocks(t *testing.T) {
+	master := &fakeSession{key: masterSessionName, vol: 0.5}
+	app := &fakeSession{key: "spotify.exe", vol: 0.1}
+	m, ui, _ := newTestMap(t, true,
+		map[string]*fakeSession{"a": master, "b": app},
+		map[int]string{0: masterSessionName, 1: "spotify.exe"})
+
+	settle(m, true)
+	m.handleSliderMoveEvent(SliderMoveEvent{SliderID: 0, PercentValue: 0.7}) // +20 points
+	m.handleSliderMoveEvent(SliderMoveEvent{SliderID: 1, PercentValue: 1})   // +90 points, app
+	settle(m, false)
+	if m.isLocked(0) || m.isLocked(1) || ui.get(0) != "" || ui.get(1) != "" {
+		t.Fatal("a small master jump or an app slider locked")
+	}
+	time.Sleep(900 * time.Millisecond)
+	if v := master.GetVolume(); v < 0.69 {
+		t.Fatalf("master did not ramp to the slider: %v", v)
+	}
+	if v := app.GetVolume(); v < 0.99 {
+		t.Fatalf("app did not ramp to the slider: %v", v)
 	}
 }
 

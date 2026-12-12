@@ -6,12 +6,16 @@ import (
 )
 
 // Hearing protection. After the board (re)connects, every slider jumps to its position at once.
-// A slider that would make a session much louder is locked: its sessions stay as they are and
-// a popup asks the user to move the slider up and down (a "wiggle") to confirm.
+// A slider that would make the master volume much louder (lockJump or more) is locked: its sessions
+// stay as they are and a popup asks the user to move the slider up and down (a "wiggle") to confirm.
+// App sliders never lock: an app can only be as loud as the master, so they just ramp.
 
 const (
 	// a volume increase smaller than this is not ramped and does not lock a slider
 	rampThreshold = 0.1
+
+	// a master volume increase this large (or larger) locks the slider until it is confirmed
+	lockJump = 0.3
 
 	// the slider must move this far one way and then this far back to confirm
 	wiggleDistance = 0.03
@@ -91,11 +95,14 @@ func (m *sessionMap) lockTitle(slider int) string {
 func (m *sessionMap) gateSlider(slider int, value float32, sessions []Session, settling bool) gateDecision {
 	auto := m.deej.config.Automations
 
-	louder := false
+	louder, bigMasterJump := false, false
 	for _, session := range sessions {
-		if m.limited(session, value)-session.GetVolume() >= rampThreshold {
+		rise := m.limited(session, value) - session.GetVolume()
+		if rise >= rampThreshold {
 			louder = true
-			break
+		}
+		if rise >= lockJump && session.Key() == masterSessionName {
+			bigMasterJump = true
 		}
 	}
 
@@ -124,7 +131,7 @@ func (m *sessionMap) gateSlider(slider int, value float32, sessions []Session, s
 	switch {
 	case lock == nil && settling:
 		delete(m.capped, slider)
-		if louder {
+		if bigMasterJump {
 			lock = &sliderLock{title: m.lockTitle(slider), value: value, anchor: value, pct: percentOf(value)}
 			lock.timer = time.AfterFunc(lockTimeout, func() { m.expireLock(slider, lock) })
 			m.locks[slider] = lock

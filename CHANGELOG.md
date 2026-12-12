@@ -3,6 +3,11 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.1 (2026-12-12)
+
+- Changed: the slider confirm popup shows less. It shows only for the Master volume, and only if the Master volume must go up by 30% or more after the board connects.
+- Changed: app sliders do not ask for a confirm. An app cannot be louder than the Master volume, so app sliders go up slowly.
+
 ## 1.9.0 (2026-12-12)
 
 - New: more popup looks. The popup can now look like Windows 11, Windows 10, macOS, classic macOS, GNOME, KDE Plasma, Cinnamon or Steam Gaming Mode. Pick one in Settings > Popup and safety > Look.
