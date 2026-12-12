@@ -54,9 +54,3 @@ func deviceMeter(device *wca.IMMDevice) *audioMeter {
 	}
 	return meter
 }
-
-func releaseMeter(m *audioMeter) {
-	if m != nil {
-		m.Release()
-	}
-}

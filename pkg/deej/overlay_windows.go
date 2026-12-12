@@ -823,6 +823,7 @@ func overlayWndProc(hwnd win.HWND, msg uint32, wParam, lParam uintptr) uintptr {
 		if left == 0 {
 			win.KillTimer(hwnd, overlayTimerID)
 			win.ShowWindow(hwnd, win.SW_HIDE)
+			o.freeBackBuffer() // hidden most of the time: do not keep the bitmap
 			return 0
 		}
 		o.lock.Lock()

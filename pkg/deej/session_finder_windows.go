@@ -309,9 +309,11 @@ func (sf *wcaSessionFinder) getMasterSession(mmDevice *wca.IMMDevice, key string
 		return nil, fmt.Errorf("activate master session: %w", err)
 	}
 
-	// create the master session. the level meter is optional
-	master, err := newMasterSession(sf.sessionLogger, audioEndpointVolume, deviceMeter(mmDevice), sf.eventCtx, key, loggerKey)
+	// create the master session. it keeps the device to get the level meter when a window asks
+	mmDevice.AddRef()
+	master, err := newMasterSession(sf.sessionLogger, audioEndpointVolume, mmDevice, sf.eventCtx, key, loggerKey)
 	if err != nil {
+		mmDevice.Release()
 		sf.logger.Warnw("Failed to create master session instance", "error", err)
 		return nil, fmt.Errorf("create master session: %w", err)
 	}
@@ -573,11 +575,8 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 		// make it useful, again
 		simpleAudioVolume := (*wca.ISimpleAudioVolume)(unsafe.Pointer(dispatch))
 
-		// its level meter is optional
-		meter := sessionMeter(audioSessionControl2)
-
 		// create the deej session object
-		newSession, err := newWCASession(sf.sessionLogger, audioSessionControl2, simpleAudioVolume, meter, pid, sf.eventCtx, sf.processNames)
+		newSession, err := newWCASession(sf.sessionLogger, audioSessionControl2, simpleAudioVolume, pid, sf.eventCtx, sf.processNames)
 		if err != nil {
 
 			// this could just mean this process is already closed by now, and the session will be cleaned up later by the OS
@@ -586,7 +585,6 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 					"error", err,
 					"sessionIdx", sessionIdx)
 
-				releaseMeter(meter)
 				audioSessionControl2.Release()
 				simpleAudioVolume.Release()
 				return fmt.Errorf("create wca session for session %d: %w", sessionIdx, err)
@@ -595,7 +593,6 @@ func (sf *wcaSessionFinder) enumerateAndAddProcessSessions(
 			// in this case, log it and release the session's handles, then skip to the next one
 			sf.logger.Debugw("Process already exited, skipping session and releasing handles", "pid", pid)
 
-			releaseMeter(meter)
 			audioSessionControl2.Release()
 			simpleAudioVolume.Release()
 
