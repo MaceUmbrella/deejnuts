@@ -935,7 +935,7 @@ func (mm *modeManager) EnforceAsync() {
 // and sets the sound output of a mode that was active at the last exit
 func (mm *modeManager) startupApply() {
 	if !mm.d.Paused() {
-		mm.restoreRememberedOpts(true)
+		mm.restoreRemembered()
 	}
 	if mode, ok := mm.activeMode(); ok && strings.TrimSpace(mode.Output) != "" {
 		mm.applyOutput(&mode)
@@ -1196,7 +1196,7 @@ func (mm *modeManager) onNewSessions(keys map[string]bool) {
 	if pending {
 		go func() {
 			defer recoverCrash()
-			mm.restoreRememberedOpts(true)
+			mm.restoreRemembered()
 		}()
 	}
 	if len(mm.activeLimits()) == 0 {
@@ -1209,14 +1209,10 @@ func (mm *modeManager) onNewSessions(keys map[string]bool) {
 }
 
 // restoreRemembered puts back the volume of apps that the previous mode lowered, unless the new
-// mode limits them too or the user changed the volume since
+// mode limits them too or the user changed the volume since. An app that is not open keeps its
+// entry: Windows keeps its low volume, so it is put back when the app opens (onNewSessions), also
+// after a pause, a resume or a restart
 func (mm *modeManager) restoreRemembered() {
-	mm.restoreRememberedOpts(false)
-}
-
-// restoreRememberedOpts is restoreRemembered. With keepMissing (at start) an entry whose app does
-// not run yet stays in the map, so it can be restored later
-func (mm *modeManager) restoreRememberedOpts(keepMissing bool) {
 	defer mm.saveRemembered()
 	m := mm.d.sessions
 	if m == nil {
@@ -1248,13 +1244,13 @@ func (mm *modeManager) restoreRememberedOpts(keepMissing bool) {
 		if stillLimited && !changed {
 			continue // the new mode limits it too: keep the first volume
 		}
-		if keepMissing && len(sessions) == 0 {
+		if len(sessions) == 0 {
 			continue
 		}
 		mm.lock.Lock()
 		delete(mm.remembered, rk)
 		mm.lock.Unlock()
-		if stillLimited || len(sessions) == 0 {
+		if stillLimited {
 			continue
 		}
 		for _, s := range sessions {
