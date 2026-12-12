@@ -444,14 +444,14 @@ function renderAutomations() {
   switchRow("rampPickup", a.rampPickup !== false);
   const smooth = !!a.smoothVolume;
   $("smoothWarn").hidden = smooth;
-  $("rampRow").hidden = !smooth;
+  $("rampRow").hidden = !smooth || smoothingName() !== "custom";
   const secs = a.rampSeconds || 2;
   const times = [0.5, 1, 2, 3, 5, 10];
   if (!times.includes(secs)) times.push(secs);
   mountDropdown("rampSeconds", {
     label: "Ramp time", value: String(secs),
     options: times.sort((x, y) => x - y).map((n) => ({ value: String(n), label: `${n} s`, hint: n === 2 ? "default" : "" })),
-    onchange: (v) => { a.rampSeconds = parseFloat(v); renderAutomations(); changed(); },
+    onchange: (v) => { a.rampSeconds = parseFloat(v); smoothingCustom = true; renderAutomations(); changed(); },
   });
   renderRemembered();
 }
@@ -570,7 +570,36 @@ function renderConnection() {
   for (const b of $("noiseReduction").querySelectorAll("button")) {
     b.setAttribute("aria-checked", String(b.dataset.value === c.noiseReduction));
   }
+  renderSmoothing();
   renderPorts();
+}
+
+// smoothing presets set noise reduction and ramp time together. the preset is not saved: the one
+// that matches the values shows, else Custom. "Custom" (clicked) also shows the raw controls
+let smoothingCustom = false;
+
+function smoothingName() {
+  const c = draft.config;
+  const secs = c.automations.rampSeconds || 2;
+  const p = (state.smoothingPresets || []).find((x) => x.noiseReduction === c.noiseReduction && x.rampSeconds === secs);
+  return smoothingCustom || !p ? "custom" : p.name;
+}
+
+function renderSmoothing() {
+  const name = smoothingName();
+  const presets = [...(state.smoothingPresets || []), { name: "custom", label: "Custom", text: "Set the noise reduction and the ramp time yourself." }];
+  $("smoothing").replaceChildren(...presets.map((p) => el("button", {
+    role: "radio", "aria-checked": String(p.name === name),
+    onclick: () => {
+      smoothingCustom = p.name === "custom";
+      if (!smoothingCustom) { draft.config.noiseReduction = p.noiseReduction; draft.config.automations.rampSeconds = p.rampSeconds; }
+      renderConnection();
+      renderAutomations();
+      changed();
+    },
+  }, p.label)));
+  $("smoothingText").textContent = presets.find((p) => p.name === name).text;
+  $("noiseRow").hidden = name !== "custom";
 }
 
 async function detect() {
@@ -1363,6 +1392,7 @@ async function loadState() {
   saved = { config: clone(c), autostart: state.autostart };
   draft = clone(saved);
   lastValues = state.serial.values || [];
+  smoothingCustom = false;
   applyAppearance(c.appearance);
 
   $("version").textContent = state.versionTag || state.version || "";
@@ -1557,6 +1587,7 @@ function wire() {
     const v = e.target.dataset && e.target.dataset.value;
     if (!v) return;
     draft.config.noiseReduction = v;
+    smoothingCustom = true;
     renderConnection();
     changed();
   };

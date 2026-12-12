@@ -261,6 +261,8 @@ type settingsState struct {
 	Update       UpdateInfo     `json:"update"`
 	Downloads    string         `json:"downloads"`
 	SliderKeys   [][4]string    `json:"sliderKeys"` // keyboard columns, e.g. "1qaz"
+
+	SmoothingPresets []smoothingPreset `json:"smoothingPresets"`
 }
 
 type liveState struct {
@@ -301,6 +303,8 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 		Update:       s.deej.LastUpdateCheck(),
 		Downloads:    downloadsDir(),
 		SliderKeys:   keyboardSliderColumns,
+
+		SmoothingPresets: smoothingPresets,
 	}, nil
 }
 
