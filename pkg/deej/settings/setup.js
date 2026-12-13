@@ -478,7 +478,7 @@
         el("div", { class: "chips" }, chips));
     })));
     if (S.path === "none" && n > 0 && !lists[n - 1].length) {
-      box.append(note("The last slider has nothing assigned. deej nuts removes a last slider with nothing assigned."));
+      box.append(note("The last slider has no apps. When you finish, deej nuts removes it."));
     }
   }
 
