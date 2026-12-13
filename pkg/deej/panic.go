@@ -3,7 +3,6 @@ package deej
 import (
 	"bytes"
 	"fmt"
-	"io/ioutil"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -67,7 +66,7 @@ func (d *Deej) handlePanic(r any) {
 		d.logger.Errorw("Failed to create the crashlog directory", "error", err)
 	} else {
 		crashlogBytes := bytes.NewBufferString(fmt.Sprintf(crashMessage, now.Format(crashlogTimestampFormat), fmt.Sprint(r), stack))
-		if err := ioutil.WriteFile(crashlogPath, crashlogBytes.Bytes(), os.ModePerm); err != nil {
+		if err := os.WriteFile(crashlogPath, crashlogBytes.Bytes(), os.ModePerm); err != nil {
 			d.logger.Errorw("Failed to write the crashlog file", "error", err)
 		} else {
 			pruneCrashlogs(crashlogKeep)
@@ -101,4 +100,3 @@ func pruneCrashlogs(keep int) {
 		os.Remove(old)
 	}
 }
-

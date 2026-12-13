@@ -26,9 +26,6 @@ var serialOpen = serial.Open
 
 // SerialIO provides a deej-aware abstraction layer to managing serial I/O
 type SerialIO struct {
-	comPort  string
-	baudRate uint
-
 	deej   *Deej
 	logger *zap.SugaredLogger
 
@@ -41,9 +38,9 @@ type SerialIO struct {
 
 	// lastProbeSummary is the last "Board not found" answer that was logged
 	lastProbeSummary string
-	connected   bool
-	connOptions serial.OpenOptions
-	conn        io.ReadWriteCloser
+	connected        bool
+	connOptions      serial.OpenOptions
+	conn             io.ReadWriteCloser
 
 	// the com_port value this connection was made for ("auto" or a port name)
 	configuredPort string
@@ -621,50 +618,47 @@ func (sio *SerialIO) setupOnConfigReload() {
 
 	go func() {
 		defer recoverCrash()
-		for {
-			select {
-			case <-configReloadedChannel:
+		for range configReloadedChannel {
 
-				// make any config reload unset our slider number to ensure process volumes are being re-set
-				// (the next read line will emit SliderMoveEvent instances for all sliders)\
-				// this needs to happen after a small delay, because the session map will also re-acquire sessions
-				// whenever the config file is reloaded, and we don't want it to receive these move events while the map
-				// is still cleared. this is kind of ugly, but shouldn't cause any issues
-				go func() {
-					defer recoverCrash()
-					sio.deej.syncBoardLights()
-				}()
+			// make any config reload unset our slider number to ensure process volumes are being re-set
+			// (the next read line will emit SliderMoveEvent instances for all sliders)\
+			// this needs to happen after a small delay, because the session map will also re-acquire sessions
+			// whenever the config file is reloaded, and we don't want it to receive these move events while the map
+			// is still cleared. this is kind of ugly, but shouldn't cause any issues
+			go func() {
+				defer recoverCrash()
+				sio.deej.syncBoardLights()
+			}()
 
-				go func() {
-					<-time.After(stopDelay)
-					// the re-applied sliders get the same hearing protection as a reconnect
-					sio.stateLock.Lock()
-					sio.justConnected = true
-					sio.stateLock.Unlock()
-					sio.lastKnownNumSliders = 0
-				}()
+			go func() {
+				<-time.After(stopDelay)
+				// the re-applied sliders get the same hearing protection as a reconnect
+				sio.stateLock.Lock()
+				sio.justConnected = true
+				sio.stateLock.Unlock()
+				sio.lastKnownNumSliders = 0
+			}()
 
-				// no board mode: close the port when it turns on, look for the board when it turns off
-				if sio.applyNoBoard() {
-					continue
-				}
+			// no board mode: close the port when it turns on, look for the board when it turns off
+			if sio.applyNoBoard() {
+				continue
+			}
 
-				// if connection params have changed, attempt to stop and start the connection
-				if sio.deej.config.ConnectionInfo.COMPort != sio.configuredPort ||
-					uint(sio.deej.config.ConnectionInfo.BaudRate) != sio.connOptions.BaudRate {
+			// if connection params have changed, attempt to stop and start the connection
+			if sio.deej.config.ConnectionInfo.COMPort != sio.configuredPort ||
+				uint(sio.deej.config.ConnectionInfo.BaudRate) != sio.connOptions.BaudRate {
 
-					sio.logger.Info("Detected change in connection parameters, attempting to renew connection")
-					sio.Stop()
+				sio.logger.Info("Detected change in connection parameters, attempting to renew connection")
+				sio.Stop()
 
-					// let the connection close
-					<-time.After(stopDelay)
+				// let the connection close
+				<-time.After(stopDelay)
 
-					if err := sio.Start(); err != nil {
-						sio.logger.Warnw("Failed to renew connection after parameter change", "error", err)
-						sio.scheduleReconnect()
-					} else {
-						sio.logger.Debug("Renewed connection successfully")
-					}
+				if err := sio.Start(); err != nil {
+					sio.logger.Warnw("Failed to renew connection after parameter change", "error", err)
+					sio.scheduleReconnect()
+				} else {
+					sio.logger.Debug("Renewed connection successfully")
 				}
 			}
 		}

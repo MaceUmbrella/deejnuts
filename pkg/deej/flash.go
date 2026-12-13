@@ -43,7 +43,7 @@ type flashBoard struct {
 	Protocol   string  `json:"-"` // "avr109" or "stk500"
 	Bauds      []int   `json:"-"` // stk500 speeds to try, in order
 	Signature  [3]byte `json:"-"`
-	FlashBytes int     `json:"-"` // flash space free for the program
+	FlashBytes int     `json:"-"`          // flash space free for the program
 	AnalogBase byte    `json:"-"`          // Arduino pin number of A0
 	AnalogPins int     `json:"analogPins"` // analog pins A0..A(n-1) a slider can use
 }
@@ -151,7 +151,7 @@ type flashEnv struct {
 	// eraseWait is how long to wait for the answer to a chip erase. a Caterina erase of the
 	// whole app area takes about 1.9 s on a real Micro, longer than ioWait
 	eraseWait time.Duration
-	scale    int           // divides every fixed delay (tests use a big number)
+	scale     int // divides every fixed delay (tests use a big number)
 
 	backupDir func() string    // folder for program backups
 	now       func() time.Time // clock for backup names

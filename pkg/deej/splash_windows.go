@@ -23,10 +23,8 @@ type splashScreen struct {
 	hwnd   win.HWND
 	done   chan struct{}
 
-	dark, accent          bool
 	light                 bool
 	bg, text, muted, line uintptr
-	logo                  *image.NRGBA
 	bitmap                win.HBITMAP
 	logoSize              int32
 }

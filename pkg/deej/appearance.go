@@ -13,7 +13,7 @@ type Appearance struct {
 
 	// AccentResolved is the color that Accent means now (#rrggbb). it is sent to the settings pages, never saved
 	AccentResolved string `json:"accentResolved,omitempty"`
-	Scale  int    `json:"scale"`  // percent, 80-150
+	Scale          int    `json:"scale"` // percent, 80-150
 
 	// SliderLayout draws volume sliders "vertical" (like most boards) or "horizontal"
 	SliderLayout string `json:"sliderLayout"`

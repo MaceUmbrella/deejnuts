@@ -201,12 +201,9 @@ func (m *sessionMap) setupOnConfigReload() {
 
 	go func() {
 		defer recoverCrash()
-		for {
-			select {
-			case <-configReloadedChannel:
-				m.logger.Info("Detected config reload, attempting to re-acquire all audio sessions")
-				m.refreshSessions(false)
-			}
+		for range configReloadedChannel {
+			m.logger.Info("Detected config reload, attempting to re-acquire all audio sessions")
+			m.refreshSessions(false)
 		}
 	}()
 }
@@ -216,11 +213,8 @@ func (m *sessionMap) setupOnSliderMove() {
 
 	go func() {
 		defer recoverCrash()
-		for {
-			select {
-			case event := <-sliderEventsChannel:
-				m.handleSliderMoveEvent(event)
-			}
+		for event := range sliderEventsChannel {
+			m.handleSliderMoveEvent(event)
 		}
 	}()
 }

@@ -30,7 +30,7 @@ type wcaSession struct {
 type masterSession struct {
 	baseSession
 
-	volume *wca.IAudioEndpointVolume
+	volume  *wca.IAudioEndpointVolume
 	device  *wca.IMMDevice // kept (AddRef) to get the level meter on the first Peak call
 	meter   *audioMeter    // nil until then, or when the device has none
 	metered bool
