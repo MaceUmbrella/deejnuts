@@ -3,6 +3,10 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.6 (2026-12-12)
+
+- Changed: the level meter is now a darker shadow inside each slider, not a green bar next to it. The shadow fills the colored part of the slider from the bottom. Its height shows how loud the apps of the slider are now.
+
 ## 1.9.5 (2026-12-12)
 
 - Fix: when you connected the board to a different USB port, deej found it only after about 1 minute. Now deej finds it in a few seconds. The cause: Windows shows the new port a moment before the port can open. deej tried once, could not open the port, and then waited 1 minute before it tried again.

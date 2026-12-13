@@ -397,7 +397,7 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
 .fader-fill {
   position: absolute; left: 0; top: 0; bottom: 0;
   width: calc(var(--knob) / 2 + var(--v) * (100% - var(--knob)));
-  background: var(--accent); border-radius: 999px;
+  background: var(--accent); border-radius: 999px; overflow: hidden;
 }
 .fader-knob {
   position: absolute; top: 50%; left: calc(var(--v) * (100% - var(--knob)));
@@ -406,10 +406,10 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .35);
   transition: transform var(--t2) var(--ease-spring), opacity var(--t2);
 }
-/* the sound level: its own bar beside the track (not on the fill, which hides it at 100 %) */
+/* the sound level: a darker shadow inside the fill: level x volume (1.9.6; was a green bar beside it) */
 .fader-peak {
-  position: absolute; left: 0; right: 0; top: calc(50% + var(--track) / 2 + 0.15rem); height: 0.22rem;
-  background: var(--good); border-radius: 999px;
+  position: absolute; inset: 0;
+  background: rgba(0, 0, 0, .38); pointer-events: none;
   transform: scaleX(var(--lv, 0)); transform-origin: left;
   transition: transform var(--t1) linear;
 }
@@ -419,7 +419,7 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
 :root[data-layout="vertical"] .fader:not(.flat) { height: auto; width: var(--knob-long); flex: 1 1 auto; min-height: 4rem; }
 :root[data-layout="vertical"] .fader:not(.flat) .fader-track { left: 50%; right: auto; top: 0; bottom: 0; height: auto; width: var(--track); transform: translateX(-50%); }
 :root[data-layout="vertical"] .fader:not(.flat) .fader-fill { top: auto; right: 0; width: auto; height: calc(var(--knob) / 2 + var(--v) * (100% - var(--knob))); }
-:root[data-layout="vertical"] .fader:not(.flat) .fader-peak { left: calc(50% + var(--track) / 2 + 0.15rem); right: auto; top: 0; bottom: 0; width: 0.22rem; height: auto; transform: scaleY(var(--lv, 0)); transform-origin: bottom; }
+:root[data-layout="vertical"] .fader:not(.flat) .fader-peak { transform: scaleY(var(--lv, 0)); transform-origin: bottom; }
 :root[data-layout="vertical"] .fader:not(.flat) .fader-knob { top: auto; left: 50%; bottom: calc(var(--v) * (100% - var(--knob))); width: var(--knob-long); height: var(--knob); margin: 0 0 0 calc(var(--knob-long) / -2); }
 
 /* a fader you can drag (on-screen test sliders) */
