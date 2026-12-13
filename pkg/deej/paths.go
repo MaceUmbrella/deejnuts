@@ -19,11 +19,12 @@ const instanceFile = "instance.json"
 
 // PrepareWorkingDirectory picks the folder deej keeps config.yaml and logs in, and moves there.
 //
-//   - a config.yaml in the current folder wins, as it always has (except an installed deej's own
-//     folder: a shortcut that starts there must not switch to a leftover config)
-//   - an installed deej (installer marker, or running from Program Files) uses %APPDATA%\deej, and
-//     carries over a config.yaml left next to the exe by an older deej
-//   - otherwise deej is portable and uses its own folder
+//   - an installed deej (installer marker, or running from Program Files) always uses
+//     %APPDATA%\deej, and carries over a config.yaml left next to the exe by an older deej. a
+//     config.yaml in the current folder does not count: started from a folder that has one (a
+//     shortcut's "Start in", a terminal in the source folder), it used that config instead of the user's
+//   - a portable or development deej uses a config.yaml in the current folder, as it always has
+//   - otherwise it uses its own folder
 func PrepareWorkingDirectory() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -35,11 +36,9 @@ func PrepareWorkingDirectory() (string, error) {
 	exeDir := filepath.Dir(exe)
 	installed := isInstalledLocation(exeDir)
 
-	if _, err := os.Stat(userConfigFilepath); err == nil {
-		cwd, err := os.Getwd()
-		if err != nil || !installed || !sameDir(cwd, exeDir) {
-			return cwd, err
-		}
+	_, statErr := os.Stat(userConfigFilepath)
+	if useCurrentFolder(installed, statErr == nil) {
+		return os.Getwd()
 	}
 
 	dir := exeDir
@@ -61,6 +60,12 @@ func PrepareWorkingDirectory() (string, error) {
 	}
 
 	return dir, nil
+}
+
+// useCurrentFolder says if deej keeps its files in the current folder: only a deej that is not
+// installed, and only when that folder has a config.yaml
+func useCurrentFolder(installed, currentHasConfig bool) bool {
+	return !installed && currentHasConfig
 }
 
 // legacyConfigMigratedMarker, in the AppData folder, records that the install folder's config.yaml
@@ -113,10 +118,6 @@ func copyFile(from, to string) error {
 		return err
 	}
 	return os.WriteFile(to, data, 0644)
-}
-
-func sameDir(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
 func isInstalledLocation(exeDir string) bool {

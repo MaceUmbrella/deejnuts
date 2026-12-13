@@ -25,6 +25,11 @@ if ($NoBoard) { Add-Content "$dir\config.yaml" "`nno_board: true" }
 # same app choices so automations behave the same
 if (Test-Path "$env:APPDATA\deej\logs\app_choices.json") { New-Item -ItemType Directory "$dir\logs" | Out-Null; Copy-Item "$env:APPDATA\deej\logs\app_choices.json" "$dir\logs\" }
 
+# own WebView2 data folder (os.UserCacheDir): with the shared one, the settings page runs in the
+# installed deej's browser processes and this script does not see them
+New-Item -ItemType Directory "$dir\local" | Out-Null
+$env:LOCALAPPDATA = "$dir\local"
+
 function Tree($rootId) {
   $all = Get-CimInstance Win32_Process
   $ids = @($rootId); $grew = $true

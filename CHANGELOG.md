@@ -3,6 +3,10 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.0.2 (2026-12-13)
+
+- Fix: an installed deej that started in a folder with a config.yaml (for example from a terminal or a shortcut with "Start in" set) used that config, not your settings. Now an installed deej always uses your settings in %APPDATA%\deej. A portable deej works as before.
+
 ## 2.0.1 (2026-12-13)
 
 - Fix: on the Sliders page (Full view), the box that suggests to follow all games, music players and so on was too narrow. Long app names were cut off, and the button went out of the card. Now the box uses the full width of the card.
