@@ -224,6 +224,13 @@ func (m *sessionMap) isLocked(slider int) bool {
 	return m.locks[slider] != nil
 }
 
+// isCapped tells if a slider's lock timed out: it may only make its sessions quieter
+func (m *sessionMap) isCapped(slider int) bool {
+	m.rampLock.Lock()
+	defer m.rampLock.Unlock()
+	return m.capped[slider]
+}
+
 // anyRamping tells if one of the sessions is still ramping up. a small move of the slider then
 // must not cut the ramp short and jump to the target
 func (m *sessionMap) anyRamping(sessions []Session) bool {

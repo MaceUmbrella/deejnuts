@@ -3,6 +3,11 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.1.1 (2026-12-13)
+
+- New: Board > Program a board finds a board that waits in its bootloader (an Arduino Micro or Leonardo with no program). A note tells you the port, the port shows "(bootloader)", and deej selects it for you. Program it to use it with deej.
+- Fix: hearing protection. When an app opens, deej sets it to its slider's position. Before, deej did this also for a slider that waits for you to confirm it, so a new app could get too loud. Now a slider that waits does not change new apps, and a slider that was not confirmed in time can only make new apps quieter.
+
 ## 2.1.0 (2026-12-13)
 
 - New: the deej board program (Board > Program a board) sends data only when a slider moves. When no slider moves, it sends the values one time each second. This makes deej use less processor time. Program your board again to get this. Older board programs continue to work.

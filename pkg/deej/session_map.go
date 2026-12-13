@@ -822,6 +822,13 @@ func (m *sessionMap) matchSessionsToSliders(keys map[string]bool) {
 			continue
 		}
 
+		// hearing protection: a slider that waits for its wiggle sets nothing, and a capped
+		// slider (lock timed out) only makes new apps quieter, never louder
+		if m.isLocked(sliderIdx) {
+			continue
+		}
+		capped := m.isCapped(sliderIdx)
+
 		for _, target := range targets {
 			for _, resolved := range m.resolveTarget(target) {
 				if !keys[resolved] {
@@ -834,6 +841,9 @@ func (m *sessionMap) matchSessionsToSliders(keys map[string]bool) {
 				}
 
 				for _, session := range sessions {
+					if capped && m.limited(session, value) > session.GetVolume() {
+						continue
+					}
 					m.logger.Debugw("Matching new app to its slider", "session", resolved, "slider", sliderIdx, "volume", value)
 					if err := m.setVolume(session, value, false); err != nil {
 						m.logger.Debugw("Failed to match app volume", "error", err)

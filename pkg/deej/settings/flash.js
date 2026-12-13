@@ -15,7 +15,8 @@
   function boardInfo(id) { return state.boards.find((b) => b.id === id); }
 
   function portLabel(p) {
-    return p.product ? `${p.name} (${p.product})` : p.name;
+    const t = p.product ? `${p.name} (${p.product})` : p.name;
+    return p.bootloader ? t + " (bootloader)" : t;
   }
 
   function pickSliders() {
@@ -87,6 +88,11 @@
       state.boards = data.boards || [];
       state.ports = data.ports || [];
       state.status = data.status || { state: "idle" };
+      // a board that waits in its bootloader: select it when it is new, or when the user chose no port
+      const boot = state.ports.find((p) => p.bootloader);
+      const bootName = boot ? boot.name : "";
+      if (boot && (bootName !== state.bootName || !state.ports.some((p) => p.name === state.port))) state.port = bootName;
+      state.bootName = bootName;
       if (!state.ports.some((p) => p.name === state.port)) {
         const likely = state.ports.find((p) => p.guess) || state.ports[0];
         state.port = likely ? likely.name : "";
@@ -112,6 +118,12 @@
       el("button", { class: "btn icon", title: "Refresh the port list", "aria-label": "Refresh the port list", disabled: running(), onclick: load }, icon("refresh"))));
     card.append(el("p", { class: "muted small", style: "margin-bottom:.8rem" },
       "Use this for a new board or to repair a board. It writes the deej program to the board. You do not need the Arduino IDE."));
+
+    const waiting = state.ports.find((p) => p.bootloader);
+    if (waiting) {
+      card.append(el("p", { class: "small", style: "margin:0 0 .8rem;color:var(--accent)", role: "status" },
+        `A board waits in its bootloader on ${waiting.name}. It has no program now. Program it to use it with deej.`));
+    }
 
     const b = boardInfo(state.board);
     const have = (b && b.sliders) || [];

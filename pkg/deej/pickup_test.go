@@ -315,3 +315,50 @@ func TestFloatNodeIsPlainNumber(t *testing.T) {
 		t.Fatalf("parse: %v %v", err, back)
 	}
 }
+
+func TestMatchNewAppsRespectsLocks(t *testing.T) {
+	app := &fakeSession{key: "spotify.exe", vol: 0.2}
+	m, _, _ := newTestMap(t, true,
+		map[string]*fakeSession{"a": app},
+		map[int]string{0: "spotify.exe"})
+	setValues := func(v float32) {
+		m.deej.serial.stateLock.Lock()
+		m.deej.serial.liveValues = []float32{v}
+		m.deej.serial.lastLineAt = time.Now()
+		m.deej.serial.stateLock.Unlock()
+	}
+	keys := map[string]bool{"spotify.exe": true}
+
+	// locked slider: the new app keeps its volume
+	m.rampLock.Lock()
+	m.locks[0] = &sliderLock{timer: time.NewTimer(time.Hour)}
+	m.rampLock.Unlock()
+	setValues(0.9)
+	m.matchSessionsToSliders(keys)
+	if got := app.GetVolume(); got != 0.2 {
+		t.Fatalf("locked slider changed the new app: %v", got)
+	}
+
+	// capped slider: never louder, but quieter is fine
+	m.dropLock(0)
+	m.rampLock.Lock()
+	m.capped[0] = true
+	m.rampLock.Unlock()
+	m.matchSessionsToSliders(keys)
+	if got := app.GetVolume(); got != 0.2 {
+		t.Fatalf("capped slider made the new app louder: %v", got)
+	}
+	setValues(0.1)
+	m.matchSessionsToSliders(keys)
+	if got := app.GetVolume(); got < 0.08 || got > 0.12 {
+		t.Fatalf("capped slider did not make the new app quieter: %v", got)
+	}
+
+	// free slider: the new app follows
+	m.dropLock(0)
+	setValues(0.7)
+	m.matchSessionsToSliders(keys)
+	if got := app.GetVolume(); got < 0.68 || got > 0.72 {
+		t.Fatalf("free slider did not set the new app: %v", got)
+	}
+}

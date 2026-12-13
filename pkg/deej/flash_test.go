@@ -460,6 +460,17 @@ func TestGuessFlashBoard(t *testing.T) {
 	}
 }
 
+func TestIsBootloaderPort(t *testing.T) {
+	for _, c := range []struct {
+		vid, pid string
+		want     bool
+	}{{"2341", "0037", true}, {"2a03", "0036", true}, {"2341", "8037", false}, {"1a86", "7523", false}} {
+		if g := isBootloaderPort(c.vid, c.pid); g != c.want {
+			t.Errorf("%s:%s = %v, want %v", c.vid, c.pid, g, c.want)
+		}
+	}
+}
+
 // ---------- backup and restore ----------
 
 func runPlanTest(t *testing.T, env *flashEnv, board string, plan flashPlan) error {

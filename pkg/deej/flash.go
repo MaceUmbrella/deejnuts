@@ -74,6 +74,12 @@ func findFlashBoard(id string) (flashBoard, bool) {
 	return flashBoard{}, false
 }
 
+// isBootloaderPort reports whether the USB ids are those of a Caterina bootloader (Leonardo or Micro)
+func isBootloaderPort(vid, pid string) bool {
+	vid, pid = strings.ToUpper(vid), strings.ToUpper(pid)
+	return (vid == "2341" || vid == "2A03") && (pid == "0036" || pid == "0037")
+}
+
 // guessFlashBoard picks a board from the USB ids of a port. it returns "" when it does not know
 func guessFlashBoard(vid, pid string) string {
 	vid, pid = strings.ToUpper(vid), strings.ToUpper(pid)

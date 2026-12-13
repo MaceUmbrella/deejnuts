@@ -31,7 +31,8 @@ type flashBoardInfo struct {
 
 type flashPortInfo struct {
 	PortInfo
-	Guess string `json:"guess"`
+	Guess      string `json:"guess"`
+	Bootloader bool   `json:"bootloader"`
 }
 
 func (s *settingsServer) handleFlashBoards(r *http.Request) (interface{}, error) {
@@ -45,7 +46,7 @@ func (s *settingsServer) handleFlashBoards(r *http.Request) (interface{}, error)
 		return nil, fmt.Errorf("Cannot read the port list: %w", err)
 	}
 	for _, p := range list {
-		ports = append(ports, flashPortInfo{p, guessFlashBoard(p.VID, p.PID)})
+		ports = append(ports, flashPortInfo{p, guessFlashBoard(p.VID, p.PID), isBootloaderPort(p.VID, p.PID)})
 	}
 	return map[string]interface{}{"boards": boards, "ports": ports, "status": theFlashJob.status()}, nil
 }
