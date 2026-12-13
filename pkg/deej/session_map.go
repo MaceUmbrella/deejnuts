@@ -530,9 +530,9 @@ func (m *sessionMap) startAutoRefresh() {
 	}()
 }
 
-// refreshIdleWait is the wait when auto refresh is off. only a config reload can turn it on, and
-// a reload wakes the loop, so this is only a safety limit
-const refreshIdleWait = time.Hour
+// refreshIdleWait is the wait when auto refresh is off. a mode switch can give a slider a category
+// (no config reload then), so look again every 10 seconds. a wait without a scan costs nothing
+const refreshIdleWait = 10 * time.Second
 
 // refreshWait is how long the auto refresh waits before the next scan
 func refreshWait(interval int) time.Duration {
