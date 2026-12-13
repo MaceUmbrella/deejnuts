@@ -57,24 +57,57 @@ function sliderIcon(idx) {
 
 // ---------- sliders ----------
 
+// without a board the faders are draggable: they act as virtual sliders
+function canDrag() {
+  const kb = !!(state.config.hotkeys && state.config.hotkeys.keyboardSliders);
+  return !!(live && (live.noBoard || (kb && !live.connected)));
+}
+
+// one request per 50 ms for each slider. the last value is always sent
+const dragSend = {};
+const dragHold = {};
+
+function sendVirtual(idx, v) {
+  dragHold[idx] = Date.now() + 600;
+  const t = dragSend[idx] || (dragSend[idx] = { last: 0, timer: 0, value: 0 });
+  t.value = v;
+  const fire = () => {
+    t.timer = 0;
+    t.last = Date.now();
+    api("/api/virtual", { method: "POST", body: JSON.stringify({ slider: idx, value: t.value }) }).catch((e) => toast(e.message, true));
+  };
+  if (t.timer) return;
+  const wait = 50 - (Date.now() - t.last);
+  if (wait <= 0) fire(); else t.timer = setTimeout(fire, wait);
+}
+
 function renderSliders() {
   const n = Math.max(state.config.sliders.length, (live && live.values || []).length);
   const box = $("sliders");
 
   // rebuild only when what's shown changes: a rebuild resets the faders and the window height
-  const sig = JSON.stringify([n, Array.from({ length: n }, (_, i) => [sliderName(i), sliderIcon(i), isModeSlider(i)])]);
+  const drag = canDrag();
+  const sig = JSON.stringify([n, drag, Array.from({ length: n }, (_, i) => [sliderName(i), sliderIcon(i), isModeSlider(i)])]);
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
     box.replaceChildren(...Array.from({ length: n }, (_, idx) => el("div", { class: "q-slider" },
       el("span", { class: "name", title: sliderName(idx) }, icon(sliderIcon(idx)), el("span", {}, sliderName(idx))),
-      fader(`level-${idx}`, {}, true),
+      drag
+        ? draggableFader(fader(`level-${idx}`, {}, true), `Move ${sliderName(idx)}`, ((live && live.values) || [])[idx] ?? 0, (v) => {
+          const p = $(`pct-${idx}`);
+          if (p && !isModeSlider(idx)) p.textContent = Math.round(v * 100) + "%";
+          sendVirtual(idx, v);
+        })
+        : fader(`level-${idx}`, {}, true),
       el("span", { class: isModeSlider(idx) ? "pct mode-name" : "pct", id: `pct-${idx}` }, "–"))));
   }
 
   const values = (live && live.values) || [];
   for (let idx = 0; idx < n; idx++) {
     const v = values[idx];
-    setFader($(`level-${idx}`), v);
+    const f = $(`level-${idx}`);
+    // do not move a fader the user holds: the board value comes back a little late
+    if (!(drag && (f.classList.contains("dragging") || Date.now() < (dragHold[idx] || 0)))) setFader(f, v);
     setLevel($(`level-${idx}`), live && live.levels && live.levels[idx]);
     const pct = $(`pct-${idx}`);
     // the mode selector shows the active mode, not a volume
