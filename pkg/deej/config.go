@@ -323,7 +323,10 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	)
 
 	// get the rest of the config fields - viper saves us a lot of effort here
-	cc.ConnectionInfo.COMPort = cc.userConfig.GetString(configKeyCOMPort)
+	cc.ConnectionInfo.COMPort = strings.TrimSpace(cc.userConfig.GetString(configKeyCOMPort))
+	if cc.ConnectionInfo.COMPort == "" {
+		cc.ConnectionInfo.COMPort = autoCOMPort
+	}
 
 	cc.ConnectionInfo.BaudRate = cc.userConfig.GetInt(configKeyBaudRate)
 	if cc.ConnectionInfo.BaudRate <= 0 {
@@ -336,7 +339,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	}
 
 	cc.InvertSliders = cc.userConfig.GetBool(configKeyInvertSliders)
-	cc.NoiseReductionLevel = cc.userConfig.GetString(configKeyNoiseReductionLevel)
+	cc.NoiseReductionLevel = normalizeNoiseReduction(cc.userConfig.GetString(configKeyNoiseReductionLevel))
 	cc.AutoReconnect = cc.userConfig.GetBool(configKeyAutoReconnect)
 	cc.NoBoard = cc.userConfig.GetBool(configKeyNoBoard)
 	cc.StartInTray = cc.userConfig.GetBool(configKeyStartInTray)
@@ -384,4 +387,14 @@ func (cc *CanonicalConfig) onConfigReloaded() {
 	for _, consumer := range cc.reloadConsumers {
 		consumer <- true
 	}
+}
+
+// normalizeNoiseReduction returns low, default or high (anything else, such as "High " or a typo,
+// is "default"), so the settings window can always save the value back
+func normalizeNoiseReduction(s string) string {
+	switch s = strings.ToLower(strings.TrimSpace(s)); s {
+	case "low", "default", "high":
+		return s
+	}
+	return "default"
 }
