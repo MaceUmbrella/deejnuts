@@ -51,6 +51,10 @@ func overlayLookOrDefault(v string) string {
 // overlayPercentOrDefault returns auto, on or off
 func overlayPercentOrDefault(v string) string {
 	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case "true": // viper reads an unquoted on/off as a yes/no value
+		return overlayPercentOn
+	case "false":
+		return overlayPercentOff
 	case overlayPercentOn, overlayPercentOff:
 		return v
 	}

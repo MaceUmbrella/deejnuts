@@ -69,6 +69,8 @@ func automationsFromMap(raw map[string]string) Automations {
 
 	for _, c := range allCategories {
 		switch strings.ToLower(strings.TrimSpace(raw[c.ID])) {
+		case "false": // viper reads an unquoted off as a yes/no value
+			a.Modes[c.ID] = automationOff
 		case automationAsk:
 			a.Modes[c.ID] = automationAsk
 		case automationOff:
