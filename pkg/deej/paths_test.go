@@ -99,3 +99,35 @@ func TestMigrateLegacyConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestMigrateLegacyFreshFlag(t *testing.T) {
+	old := time.Now().Add(-2 * time.Hour)
+	newer := time.Now().Add(-1 * time.Hour)
+
+	t.Run("new folder sets the flag", func(t *testing.T) {
+		exeDir, dataDir := t.TempDir(), t.TempDir()
+		writeAt(t, filepath.Join(exeDir, userConfigFilepath), "legacy", old)
+
+		legacyMigratedFresh = false
+		if err := migrateLegacyConfig(exeDir, dataDir); err != nil {
+			t.Fatal(err)
+		}
+		if !legacyMigratedFresh {
+			t.Fatal("legacyMigratedFresh = false, want true")
+		}
+	})
+
+	t.Run("replacing an older config does not set the flag", func(t *testing.T) {
+		exeDir, dataDir := t.TempDir(), t.TempDir()
+		writeAt(t, filepath.Join(dataDir, userConfigFilepath), "default", old)
+		writeAt(t, filepath.Join(exeDir, userConfigFilepath), "legacy", newer)
+
+		legacyMigratedFresh = false
+		if err := migrateLegacyConfig(exeDir, dataDir); err != nil {
+			t.Fatal(err)
+		}
+		if legacyMigratedFresh {
+			t.Fatal("legacyMigratedFresh = true, want false")
+		}
+	})
+}

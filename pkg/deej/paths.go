@@ -67,6 +67,9 @@ func PrepareWorkingDirectory() (string, error) {
 // was already looked at, so it's only ever carried over once
 const legacyConfigMigratedMarker = "legacy-config-migrated"
 
+// legacyMigratedFresh is true when this start copied an old config into a folder that had none (a new user: the setup guide still shows)
+var legacyMigratedFresh bool
+
 // migrateLegacyConfig copies a config.yaml left in the install folder (upstream deej and early
 // fork versions kept it next to the exe) to dataDir, if it's newer than the one there.
 // the config it replaces is kept as config.yaml.before-migration
@@ -83,7 +86,9 @@ func migrateLegacyConfig(exeDir, dataDir string) error {
 	}
 
 	current := filepath.Join(dataDir, userConfigFilepath)
-	if currentInfo, err := os.Stat(current); err == nil {
+	currentInfo, err := os.Stat(current)
+	hadCurrent := err == nil
+	if hadCurrent {
 		if !legacyInfo.ModTime().After(currentInfo.ModTime()) {
 			return os.WriteFile(marker, []byte("kept the newer config already here\n"), 0644)
 		}
@@ -94,6 +99,9 @@ func migrateLegacyConfig(exeDir, dataDir string) error {
 
 	if err := copyFile(legacy, current); err != nil {
 		return err
+	}
+	if !hadCurrent {
+		legacyMigratedFresh = true
 	}
 
 	return os.WriteFile(marker, []byte("copied from "+legacy+"\n"), 0644)

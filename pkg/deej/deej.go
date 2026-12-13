@@ -119,7 +119,7 @@ func (d *Deej) Initialize() error {
 	// first run without a config file: write a starter one and open the settings window once we're up
 	firstRun := false
 	configExisted := util.FileExists(userConfigFilepath)
-	applySetupMarkerAtStart(configExisted)
+	applySetupMarkerAtStart(configExisted && !legacyMigratedFresh)
 	if !configExisted {
 		d.logger.Info("No config file found, creating a default one")
 		if err := d.config.Save(defaultEditableConfig()); err != nil {
