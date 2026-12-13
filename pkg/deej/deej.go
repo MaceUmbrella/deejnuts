@@ -118,7 +118,9 @@ func (d *Deej) Initialize() error {
 
 	// first run without a config file: write a starter one and open the settings window once we're up
 	firstRun := false
-	if !util.FileExists(userConfigFilepath) {
+	configExisted := util.FileExists(userConfigFilepath)
+	applySetupMarkerAtStart(configExisted)
+	if !configExisted {
 		d.logger.Info("No config file found, creating a default one")
 		if err := d.config.Save(defaultEditableConfig()); err != nil {
 			d.logger.Warnw("Failed to create default config", "error", err)
@@ -226,7 +228,7 @@ func (d *Deej) run() {
 	d.startKeyboardPositions()
 
 	if d.firstRun {
-		d.notifier.Notify("Welcome to deej nuts", "In the settings window, select your apps for each slider.")
+		d.notifier.Notify("Welcome to deej nuts", "Follow the steps in the settings window to set up deej.")
 	}
 	if d.openSettingsOnStart {
 		go d.OpenSettings()

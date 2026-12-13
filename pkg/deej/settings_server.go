@@ -91,6 +91,10 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/ports", s.api(s.handlePorts))
 	mux.HandleFunc("/api/detect", s.api(s.handleDetect))
 	mux.HandleFunc("/api/save", s.api(s.handleSave))
+	mux.HandleFunc("/api/setup", s.api(s.handleSetup))
+	mux.HandleFunc("/api/setup/read", s.api(s.handleSetupRead))
+	mux.HandleFunc("/api/setup/finish", s.api(s.handleSetupFinish))
+	mux.HandleFunc("/api/setup/skip", s.api(s.handleSetupSkip))
 	mux.HandleFunc("/api/undo", s.api(s.handleUndo))
 	mux.HandleFunc("/api/autostart", s.api(s.handleAutostart))
 	mux.HandleFunc("/api/rescan", s.api(s.handleRescan))
@@ -147,6 +151,10 @@ var apiMethods = map[string][]string{
 	"/api/ports":           {http.MethodGet},
 	"/api/detect":          {http.MethodPost},
 	"/api/save":            {http.MethodPost},
+	"/api/setup":           {http.MethodGet},
+	"/api/setup/read":      {http.MethodPost},
+	"/api/setup/finish":    {http.MethodPost},
+	"/api/setup/skip":      {http.MethodPost},
 	"/api/undo":            {http.MethodPost},
 	"/api/autostart":       {http.MethodGet},
 	"/api/rescan":          {http.MethodPost},
@@ -269,6 +277,7 @@ type settingsState struct {
 
 	SmoothingPresets []smoothingPreset `json:"smoothingPresets"`
 	CanUndo          bool              `json:"canUndo"` // a copy from before the last save exists
+	SetupDone        bool              `json:"setupDone"`
 
 	SystemLook string `json:"systemLook"` // the look that "auto" takes on this system
 }
@@ -319,6 +328,7 @@ func (s *settingsServer) handleState(r *http.Request) (interface{}, error) {
 
 		SmoothingPresets: smoothingPresets,
 		CanUndo:          s.deej.config.CanUndo(),
+		SetupDone:        setupDone(),
 	}, nil
 }
 
@@ -530,25 +540,33 @@ func (s *settingsServer) handleSave(r *http.Request) (interface{}, error) {
 		return nil, err
 	}
 
+	if err := s.applyConfig(req.Config, req.Autostart); err != nil {
+		return nil, err
+	}
+
+	s.logger.Info("Saved settings from the settings window")
+
+	return map[string]bool{"ok": true}, nil
+}
+
+// applyConfig saves the config, waits for the reload and sets start with Windows. the caller validated it
+func (s *settingsServer) applyConfig(ec EditableConfig, autostart bool) error {
 	hashBefore := configFileHash()
 
-	if err := s.deej.config.Save(req.Config); err != nil {
-		return nil, err
+	if err := s.deej.config.Save(ec); err != nil {
+		return err
 	}
 
 	// the file watcher reloads the config about 300 ms after the write: wait for it, so a state
 	// request right after this call shows the new values
 	s.waitForConfigReload(hashBefore)
 
-	if current, _ := AutostartEnabled(); current != req.Autostart {
-		if err := SetAutostart(req.Autostart); err != nil {
-			return nil, fmt.Errorf("config saved, but changing start with Windows failed: %w", err)
+	if current, _ := AutostartEnabled(); current != autostart {
+		if err := SetAutostart(autostart); err != nil {
+			return fmt.Errorf("config saved, but changing start with Windows failed: %w", err)
 		}
 	}
-
-	s.logger.Info("Saved settings from the settings window")
-
-	return map[string]bool{"ok": true}, nil
+	return nil
 }
 
 // handleUndo puts back config.yaml as it was before the last save (one level, no redo)
