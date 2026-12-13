@@ -1,5 +1,9 @@
-// deej firmware: sends "v0|v1|...|vN" on the serial port every 10 ms.
-// The number of sliders comes from DEEJ_SLIDERS (build with -DDEEJ_SLIDERS=N). Pins are A0 to A(N-1).
+// deej firmware: sends "v0|v1|...|vN" on the serial port when a slider moves, and once a second
+// when nothing moves (so deej knows that the board is there and gets the exact rest values).
+// It reads the sliders every 10 ms. A line goes out when a slider moved by SEND_STEP or more since
+// the last line, or reached an end (0 or 1023). deej's smallest noise threshold is ~15 steps, so
+// deej misses no move. The number of sliders comes from DEEJ_SLIDERS (build with -DDEEJ_SLIDERS=N).
+// Pins are A0 to A(N-1); deej nuts can write other pins into analogInputs when it programs a board.
 //
 // Board lights (optional, from deej nuts): deej sends short lines that end with a newline.
 //   L0 / L1 / L2   lights: 0 = normal (sketch does nothing), 1 = off, 2 = show modes
@@ -15,6 +19,12 @@ const int NUM_SLIDERS = DEEJ_SLIDERS;
 const int analogInputs[6] = {A0, A1, A2, A3, A4, A5};
 
 int analogSliderValues[NUM_SLIDERS];
+int sentSliderValues[NUM_SLIDERS];   // the values of the last line
+bool sentOnce = false;
+unsigned long lastSentAt = 0;
+bool hostWasOpen = false;                      // Micro/Leonardo: deej had the port open
+const int SEND_STEP = 4;                       // of 1023
+const unsigned long HEARTBEAT_MS = 1000;       // deej treats 2 s without a line as "no data"
 
 // board lights state
 const byte CMD_MAX = 16;
@@ -40,7 +50,14 @@ void setup() {
 
 void loop() {
   updateSliderValues();
-  sendSliderValues();
+  if (shouldSend()) {
+    sendSliderValues();
+    for (int i = 0; i < NUM_SLIDERS; i++) {
+      sentSliderValues[i] = analogSliderValues[i];
+    }
+    sentOnce = true;
+    lastSentAt = millis();
+  }
   handleSerialInput();
   updateLights();
   delay(10);
@@ -50,6 +67,29 @@ void updateSliderValues() {
   for (int i = 0; i < NUM_SLIDERS; i++) {
     analogSliderValues[i] = analogRead(analogInputs[i]);
   }
+}
+
+// true when a slider moved enough, reached an end, or the heartbeat is due
+bool shouldSend() {
+  // Micro/Leonardo: Serial is true while a program has the port open. send at once when deej
+  // opens it, so deej does not wait for the heartbeat (Uno/Nano reset on open and send at start)
+  bool hostOpen = (bool)Serial;
+  bool justOpened = hostOpen && !hostWasOpen;
+  hostWasOpen = hostOpen;
+  if (justOpened || !sentOnce || millis() - lastSentAt >= HEARTBEAT_MS) {
+    return true;
+  }
+  for (int i = 0; i < NUM_SLIDERS; i++) {
+    int now = analogSliderValues[i];
+    int last = sentSliderValues[i];
+    if (abs(now - last) >= SEND_STEP) {
+      return true;
+    }
+    if ((now == 0 || now == 1023) && now != last) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void sendSliderValues() {

@@ -3,6 +3,11 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.1.0 (2026-12-13)
+
+- New: the deej board program (Board > Program a board) sends data only when a slider moves. When no slider moves, it sends the values one time each second. This makes deej use less processor time. Program your board again to get this. Older board programs continue to work.
+- Changed: the board health warning "The board sends data slowly" shows only when a slider moves. A board that sends only when a slider moves does not cause this warning.
+
 ## 2.0.2 (2026-12-13)
 
 - Fix: an installed deej that started in a folder with a config.yaml (for example from a terminal or a shortcut with "Start in" set) used that config, not your settings. Now an installed deej always uses your settings in %APPDATA%\deej. A portable deej works as before.

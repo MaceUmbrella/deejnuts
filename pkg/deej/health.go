@@ -15,8 +15,11 @@ type boardHealth struct {
 	goodLines, badLines   int // since the last reset
 	recentGood, recentBad int // rolling, for the garbled-readings warning
 	rateCount             int
+	quietCount            int // lines in the rate window that repeat the line before
 	rateStarted           time.Time
 	linesPerSecond        float64
+	quietShare            float64 // part of the last window's lines that were repeats, 0..1
+	lastRaw               []int
 	disconnects           []time.Time
 	connectedAt           time.Time
 
@@ -53,12 +56,20 @@ func (h *boardHealth) recordLine(ok bool, raw []int) {
 	}
 
 	h.rateCount++
+	if ok && repeatsLine(h.lastRaw, raw) {
+		h.quietCount++
+	}
+	if ok {
+		h.lastRaw = append(h.lastRaw[:0], raw...)
+	}
 	if h.rateStarted.IsZero() {
 		h.rateStarted = now
 	}
 	if elapsed := now.Sub(h.rateStarted); elapsed >= time.Second {
 		h.linesPerSecond = float64(h.rateCount) / elapsed.Seconds()
+		h.quietShare = float64(h.quietCount) / float64(h.rateCount)
 		h.rateCount = 0
+		h.quietCount = 0
 		h.rateStarted = now
 	}
 
@@ -94,6 +105,32 @@ func (h *boardHealth) recordLine(ok bool, raw []int) {
 			h.noise[i] = h.noise[i]*0.7 + spread*0.3
 		}
 	}
+}
+
+// quietStep is how far a reading may differ from the line before and still count as a repeat.
+// the deej firmware sends a line when a slider moves 4 steps; at rest it sends a heartbeat once
+// a second, with small ADC noise
+const quietStep = 8
+
+// repeatsLine says if a line has (almost) the same readings as the line before
+func repeatsLine(prev, raw []int) bool {
+	if len(prev) != len(raw) || len(raw) == 0 {
+		return false
+	}
+	for i := range raw {
+		d := raw[i] - prev[i]
+		if d < -quietStep || d > quietStep {
+			return false
+		}
+	}
+	return true
+}
+
+// sendsSlowly says if the board sends too few lines while its readings change. a board that
+// sends only when a slider moves (the deej nuts firmware since 2.1) sends one repeat line a
+// second at rest: that is not slow
+func sendsSlowly(linesPerSecond, quietShare float64) bool {
+	return linesPerSecond > 0 && linesPerSecond < 5 && quietShare < 0.5
 }
 
 // called with stateLock held
@@ -157,7 +194,7 @@ func (sio *SerialIO) Health() HealthReport {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
 			"The board disconnected %d times in the last hour. Usually, the cause is a loose USB cable or a USB hub that saves power.", report.DisconnectsHour))
 	}
-	if receiving && report.LinesPerSecond > 0 && report.LinesPerSecond < 5 {
+	if receiving && sendsSlowly(report.LinesPerSecond, h.quietShare) {
 		report.Warnings = append(report.Warnings, fmt.Sprintf(
 			"The board sends data slowly (%.0f times per second). The sliders can respond late. Make the delay in the sketch shorter.", report.LinesPerSecond))
 	}
