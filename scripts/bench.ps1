@@ -1,7 +1,7 @@
 # deej resource benchmark. Runs one deej exe as a portable copy with your installed config,
 # measures 4 phases, prints a result block. The installed deej must be stopped first (COM port).
-# usage: powershell -ExecutionPolicy Bypass -File bench.ps1 -Exe <path to deej.exe> -Label <name> [-TraySeconds 300]
-param([string]$Exe, [string]$Label, [int]$TraySeconds = 300, [int]$PhaseSeconds = 60)
+# usage: powershell -ExecutionPolicy Bypass -File bench.ps1 -Exe <path to deej.exe> -Label <name> [-TraySeconds 300] [-NoBoard]
+param([string]$Exe, [string]$Label, [int]$TraySeconds = 300, [int]$PhaseSeconds = 60, [switch]$NoBoard)
 $ErrorActionPreference = 'Stop'
 
 Add-Type @"
@@ -20,6 +20,8 @@ if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
 New-Item -ItemType Directory $dir | Out-Null
 Copy-Item $Exe "$dir\deej.exe"
 Copy-Item "$env:APPDATA\deej\config.yaml" "$dir\config.yaml"
+# -NoBoard: measure no board mode (2.0): no port search, keyboard sliders
+if ($NoBoard) { Add-Content "$dir\config.yaml" "`nno_board: true" }
 # same app choices so automations behave the same
 if (Test-Path "$env:APPDATA\deej\logs\app_choices.json") { New-Item -ItemType Directory "$dir\logs" | Out-Null; Copy-Item "$env:APPDATA\deej\logs\app_choices.json" "$dir\logs\" }
 
