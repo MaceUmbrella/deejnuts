@@ -403,12 +403,37 @@ func describePortError(err error) string {
 // deviceChangeSignal wakes the reconnect loop when Windows reports a device change
 var deviceChangeSignal = make(chan struct{}, 1)
 
+// other listeners (the board watcher) get their own copy of each device change
+var (
+	deviceChangeSubsLock sync.Mutex
+	deviceChangeSubs     []chan struct{}
+)
+
+// subscribeDeviceChange returns a channel that gets a signal for every device change. the
+// reconnect loop keeps its own signal (deviceChangeSignal)
+func subscribeDeviceChange() <-chan struct{} {
+	ch := make(chan struct{}, 1)
+	deviceChangeSubsLock.Lock()
+	deviceChangeSubs = append(deviceChangeSubs, ch)
+	deviceChangeSubsLock.Unlock()
+	return ch
+}
+
 // notifyDeviceChange is called from the window thread: it never blocks
 func notifyDeviceChange() {
 	select {
 	case deviceChangeSignal <- struct{}{}:
 	default:
 	}
+
+	deviceChangeSubsLock.Lock()
+	for _, ch := range deviceChangeSubs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+	deviceChangeSubsLock.Unlock()
 }
 
 const (

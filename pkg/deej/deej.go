@@ -221,6 +221,7 @@ func (d *Deej) run() {
 	d.watchDefaultDevice()
 	d.watchPowerResume()
 	d.watchDeviceChange()
+	d.watchForBoard()
 
 	if d.firstRun {
 		d.notifier.Notify("Welcome to deej nuts", "In the settings window, select your apps for each slider.")
