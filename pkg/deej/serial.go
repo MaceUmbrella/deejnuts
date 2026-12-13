@@ -88,6 +88,9 @@ type SerialIO struct {
 	// slider positions set from the keyboard or the settings window, for use without a board
 	virtualValues []float32
 
+	// called (without stateLock) after a keyboard step or a popup drag, to save the position
+	onVirtualMove func(slider int, position float32)
+
 	// volume last set by a keyboard step, per slider (slider index → volume). a keyboard step
 	// starts from it, not from the physical slider, until that slider moves. guarded by stateLock
 	keyboardVolumes map[int]float32
@@ -917,6 +920,25 @@ func (sio *SerialIO) InjectValue(slider int, position float32) {
 	delete(sio.keyboardVolumes, slider)
 	sio.stateLock.Unlock()
 	sio.injectPosition(slider, position)
+	if hook := sio.onVirtualMove; hook != nil {
+		hook(slider, position)
+	}
+}
+
+// beginSettle makes volume increases ramp for a moment, like after a reconnect
+func (sio *SerialIO) beginSettle() {
+	sio.stateLock.Lock()
+	sio.settleUntil = time.Now().Add(2 * time.Second)
+	sio.stateLock.Unlock()
+}
+
+// injectSmooth sets a slider like InjectValue, but it does not count as a keyboard or popup move
+// (the position is not saved). call beginSettle first so that increases ramp
+func (sio *SerialIO) injectSmooth(slider int, position float32) {
+	sio.stateLock.Lock()
+	delete(sio.keyboardVolumes, slider)
+	sio.stateLock.Unlock()
+	sio.injectPosition(slider, position)
 }
 
 // forgetKeyboardVolume is called with stateLock held (from the line handler)
@@ -976,6 +998,9 @@ func (sio *SerialIO) StepVolume(slider int, stepPercent int, up bool) {
 	event := SliderMoveEvent{SliderID: slider, PercentValue: next, Position: next}
 	for _, consumer := range sio.sliderMoveConsumers {
 		consumer <- event
+	}
+	if hook := sio.onVirtualMove; hook != nil {
+		hook(slider, next)
 	}
 }
 

@@ -42,6 +42,7 @@ type Deej struct {
 
 	// while paused, slider moves don't change any volume (quick settings on/off switch)
 	paused         atomic.Bool
+	keyboardPos    *keyboardSaver
 	testing        atomic.Bool
 	onPauseChanged func(paused bool)
 
@@ -222,6 +223,7 @@ func (d *Deej) run() {
 	d.watchPowerResume()
 	d.watchDeviceChange()
 	d.watchForBoard()
+	d.startKeyboardPositions()
 
 	if d.firstRun {
 		d.notifier.Notify("Welcome to deej nuts", "In the settings window, select your apps for each slider.")
