@@ -27,6 +27,8 @@ type SerialIO struct {
 	logger *zap.SugaredLogger
 
 	stopChannel chan bool
+	// lastProbeSummary is the last "Board not found" answer that was logged
+	lastProbeSummary string
 	connected   bool
 	connOptions serial.OpenOptions
 	conn        io.ReadWriteCloser
@@ -303,6 +305,9 @@ func (sio *SerialIO) resolvePort() (string, error) {
 	probeStarted := time.Now()
 	found, results := findDeejPort(names, sio.deej.config.ConnectionInfo.BaudRate)
 	if found != nil {
+		sio.stateLock.Lock()
+		sio.lastProbeSummary = ""
+		sio.stateLock.Unlock()
 		sio.logger.Infow("Found deej board", "port", found.Port, "sliders", found.NumSliders,
 			"took", time.Since(probeStarted).Round(time.Millisecond))
 		if !isAuto {
@@ -326,12 +331,45 @@ func (sio *SerialIO) resolvePort() (string, error) {
 		}
 	}
 
+	// say why the board was not found (only when the answer changes: the reconnect loop asks often)
+	parts := make([]string, 0, len(results))
+	for _, r := range results {
+		why := r.Error
+		if why == "" {
+			why = "no deej data"
+		}
+		parts = append(parts, r.Port+": "+why)
+	}
+	summary := strings.Join(parts, "; ")
 	sio.stateLock.Lock()
-	sio.lastAutoProbePorts = signature
-	sio.lastAutoProbeAt = time.Now()
+	newSummary := summary != sio.lastProbeSummary
+	sio.lastProbeSummary = summary
 	sio.stateLock.Unlock()
+	if newSummary {
+		sio.logger.Infow("Board not found", "configured", configured, "ports", summary)
+	}
+
+	if rememberProbe(results) {
+		sio.stateLock.Lock()
+		sio.lastAutoProbePorts = signature
+		sio.lastAutoProbeAt = time.Now()
+		sio.stateLock.Unlock()
+	}
 
 	return "", notFound
+}
+
+// rememberProbe says if a probe without a board may skip the next probes of the same ports (for
+// a minute). only when deej could listen to every port: a port that did not open (a board that
+// was just plugged in shows in the list a moment before it opens, or it is busy) gets probed
+// again at the next try. before, the board on a new usb port was found only after a minute
+func rememberProbe(results []ProbeResult) bool {
+	for _, r := range results {
+		if r.Error != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // Pause disconnects and keeps deej from reconnecting until Resume is called,

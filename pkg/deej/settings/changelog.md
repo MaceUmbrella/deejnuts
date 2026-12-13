@@ -3,6 +3,11 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.5 (2026-12-12)
+
+- Fix: when you connected the board to a different USB port, deej found it only after about 1 minute. Now deej finds it in a few seconds. The cause: Windows shows the new port a moment before the port can open. deej tried once, could not open the port, and then waited 1 minute before it tried again.
+- Changed: when deej cannot find the board, the log tells why for each port.
+
 ## 1.9.4 (2026-12-12)
 
 - Fix: deej sometimes kept the board port locked after it stopped using it. Then deej showed "Access is denied" and Program a board showed "Serial port busy" until you closed deej. This occurred with a board program that does not read data from deej (for example the original deej program). Now each write to the board stops after 0.5 seconds, and deej frees the port fully when it closes it.
