@@ -90,10 +90,13 @@ function renderSliders() {
 function renderPower() {
   let [cls, text] = statusText(live);
   if (live.virtual && !live.connected) [cls, text] = ["ok", "Keyboard sliders"];
+  // no board mode: the pill says "Keyboard sliders" when they are on, else nothing
+  if (live.noBoard) [cls, text] = state.config.hotkeys && state.config.hotkeys.keyboardSliders ? ["ok", "Keyboard sliders"] : ["", ""];
   if (live.testing) [cls, text] = ["wait", "Testing mode"];
   else if (live.paused) [cls, text] = ["wait", "Paused"];
   $("status").className = "status " + cls;
   $("statusText").textContent = text;
+  $("status").hidden = !text;
   $("testing").checked = live.testing;
 }
 

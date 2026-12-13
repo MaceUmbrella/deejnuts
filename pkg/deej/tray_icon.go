@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	trayTooltipOn     = "deej nuts"
-	trayTooltipOff    = "deej nuts: no board connected"
-	trayTooltipPaused = "deej nuts: paused"
+	trayTooltipOn      = "deej nuts"
+	trayTooltipOff     = "deej nuts: no board connected"
+	trayTooltipPaused  = "deej nuts: paused"
+	trayTooltipNoBoard = "deej nuts (no board)"
 )
 
 // greyIcon returns a copy of an ICO file with every pixel turned grey (alpha kept) and a bit less
@@ -131,19 +132,21 @@ func (d *Deej) watchTrayIcon() {
 	var lock sync.Mutex
 	off := false
 	pausedShown := false
+	noBoardShown := false
 	update := func() {
 		status := d.serial.Status()
-		now := !status.Connected && !status.Paused
+		now := !status.Connected && !status.Paused && !status.NoBoard
 		paused := d.paused.Load()
 
 		lock.Lock()
 		defer lock.Unlock()
-		if now == off && paused == pausedShown {
+		if now == off && paused == pausedShown && status.NoBoard == noBoardShown {
 			return
 		}
 		iconChanged := now != off
 		off = now
 		pausedShown = paused
+		noBoardShown = status.NoBoard
 		if iconChanged {
 			if off {
 				systray.SetIcon(grey)
@@ -155,6 +158,8 @@ func (d *Deej) watchTrayIcon() {
 		switch {
 		case paused:
 			systray.SetTooltip(trayTooltipPaused)
+		case status.NoBoard:
+			systray.SetTooltip(trayTooltipNoBoard)
 		case off:
 			systray.SetTooltip(trayTooltipOff)
 		default:

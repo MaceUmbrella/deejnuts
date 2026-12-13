@@ -18,6 +18,12 @@ import (
 	"github.com/omriharel/deej/pkg/deej/util"
 )
 
+// errNoBoard is returned by Start when no_board is on: deej does not look for a board
+var errNoBoard = errors.New("serial: no board mode")
+
+// serialOpen opens a port. tests replace it
+var serialOpen = serial.Open
+
 // SerialIO provides a deej-aware abstraction layer to managing serial I/O
 type SerialIO struct {
 	comPort  string
@@ -27,6 +33,12 @@ type SerialIO struct {
 	logger *zap.SugaredLogger
 
 	stopChannel chan bool
+
+	// no board mode was on at the last Start or reload (guarded by stateLock)
+	noBoardOn bool
+	// tests replace Start in the no board reload code
+	startHook func() error
+
 	// lastProbeSummary is the last "Board not found" answer that was logged
 	lastProbeSummary string
 	connected   bool
@@ -137,6 +149,14 @@ func (sio *SerialIO) Start() error {
 	sio.startLock.Lock()
 	defer sio.startLock.Unlock()
 
+	// no board mode: never look for a board, never open a port
+	if sio.deej.config.NoBoard {
+		sio.stateLock.Lock()
+		sio.noBoardOn = true
+		sio.stateLock.Unlock()
+		return errNoBoard
+	}
+
 	// don't allow multiple concurrent connections
 	if sio.connected {
 		sio.logger.Warn("Already connected, can't start another without closing first")
@@ -174,7 +194,7 @@ func (sio *SerialIO) Start() error {
 	openStarted := time.Now()
 	var conn io.ReadWriteCloser
 	for {
-		conn, err = serial.Open(sio.connOptions)
+		conn, err = serialOpen(sio.connOptions)
 		if err == nil || !isPortBusy(err) || time.Since(openStarted) > portBusyRetryFor {
 			break
 		}
@@ -426,7 +446,7 @@ func (sio *SerialIO) notifyConnectionChange() {
 
 // scheduleReconnect keeps retrying the connection in the background if auto_reconnect is on
 func (sio *SerialIO) scheduleReconnect() {
-	if !sio.deej.config.AutoReconnect {
+	if !sio.deej.config.AutoReconnect || sio.deej.config.NoBoard {
 		return
 	}
 
@@ -472,7 +492,7 @@ func (sio *SerialIO) scheduleReconnect() {
 			paused := sio.paused
 			sio.stateLock.Unlock()
 
-			if paused || sio.connected || !sio.deej.config.AutoReconnect {
+			if paused || sio.connected || !sio.deej.config.AutoReconnect || sio.deej.config.NoBoard {
 				return
 			}
 
@@ -507,6 +527,7 @@ type SerialStatus struct {
 	Values         []float32 `json:"values"`
 	Receiving      bool      `json:"receiving"`
 	Virtual        bool      `json:"virtual"` // values come from the keyboard or settings window
+	NoBoard        bool      `json:"noBoard"` // no_board is on: deej does not look for a board
 }
 
 // Status returns the current connection state and the latest raw slider values
@@ -520,6 +541,7 @@ func (sio *SerialIO) Status() SerialStatus {
 		Paused:         sio.paused,
 		Reconnecting:   sio.reconnecting,
 		Receiving:      time.Since(sio.lastLineAt) < 2*time.Second,
+		NoBoard:        sio.deej.config.NoBoard,
 	}
 
 	if sio.connected {
@@ -619,6 +641,11 @@ func (sio *SerialIO) setupOnConfigReload() {
 					sio.lastKnownNumSliders = 0
 				}()
 
+				// no board mode: close the port when it turns on, look for the board when it turns off
+				if sio.applyNoBoard() {
+					continue
+				}
+
 				// if connection params have changed, attempt to stop and start the connection
 				if sio.deej.config.ConnectionInfo.COMPort != sio.configuredPort ||
 					uint(sio.deej.config.ConnectionInfo.BaudRate) != sio.connOptions.BaudRate {
@@ -639,6 +666,41 @@ func (sio *SerialIO) setupOnConfigReload() {
 			}
 		}
 	}()
+}
+
+// applyNoBoard follows the no_board setting after a config reload. it returns true when it
+// handled the change or no board mode is on, so the caller skips the connection checks
+func (sio *SerialIO) applyNoBoard() bool {
+	noBoard := sio.deej.config.NoBoard
+
+	sio.stateLock.Lock()
+	was := sio.noBoardOn
+	sio.noBoardOn = noBoard
+	sio.stateLock.Unlock()
+
+	switch {
+	case noBoard && !was:
+		sio.logger.Info("No board mode is on, closing the connection")
+		sio.Stop()
+		for i := 0; i < 40 && sio.connected; i++ {
+			time.Sleep(25 * time.Millisecond)
+		}
+		sio.notifyConnectionChange()
+		return true
+	case !noBoard && was:
+		sio.logger.Info("No board mode is off, looking for the board")
+		start := sio.Start
+		if sio.startHook != nil {
+			start = sio.startHook
+		}
+		if err := start(); err != nil {
+			sio.logger.Warnw("Failed to connect after no board mode", "error", err)
+			sio.scheduleReconnect()
+		}
+		sio.notifyConnectionChange()
+		return true
+	}
+	return noBoard
 }
 
 func (sio *SerialIO) close(logger *zap.SugaredLogger) {

@@ -167,7 +167,7 @@ func (d *Deej) boardConnected() bool {
 
 // keyboardSlidersOn tells if the slider keys work now: the setting is on and no board is connected
 func (d *Deej) keyboardSlidersOn() bool {
-	return d.config.Hotkeys.KeyboardSliders && !d.boardConnected()
+	return d.config.Hotkeys.KeyboardSliders && (d.config.NoBoard || !d.boardConnected())
 }
 
 // boardConnectionChanged re-registers the shortcuts when a board connects or goes away. it does

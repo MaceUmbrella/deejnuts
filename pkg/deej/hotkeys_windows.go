@@ -240,7 +240,7 @@ func (d *Deej) startHotkeys() {
 						d.modes.ActivateIndex(index)
 					}()
 				case id >= hotkeySliderID:
-					if d.boardConnected() {
+					if !d.keyboardSlidersOn() {
 						break
 					}
 					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4

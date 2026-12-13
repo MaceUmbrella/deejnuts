@@ -109,6 +109,7 @@ func (d *Deej) buildDiagnostics() string {
 
 	head("Serial")
 	st := d.serial.Status()
+	line("No board: %s", yesNo(d.config.NoBoard))
 	line("Connected: %s", yesNo(st.Connected))
 	line("Port: %s", st.Port)
 	line("Baud rate: %d", d.config.ConnectionInfo.BaudRate)

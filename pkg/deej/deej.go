@@ -232,7 +232,9 @@ func (d *Deej) run() {
 	// connect to the arduino for the first time
 	go func() {
 		defer d.recoverFromPanic()
-		if err := d.serial.Start(); err != nil {
+		if err := d.serial.Start(); errors.Is(err, errNoBoard) {
+			d.logger.Info("No board mode: not looking for a board")
+		} else if err != nil {
 			d.logger.Warnw("Failed to start first-time serial connection", "error", err)
 
 			// with auto reconnect on, stay running and keep trying. the settings window can fix the port

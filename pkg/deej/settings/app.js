@@ -748,7 +748,7 @@ function renderHealth(h) {
     stat("connected for", upText));
 
   const warnings = h.warnings || [];
-  $("healthSummary").textContent = !state.serial.connected ? "No board connected" : warnings.length ? "" : "Looks healthy";
+  $("healthSummary").textContent = state.serial.noBoard ? "" : !state.serial.connected ? "No board connected" : warnings.length ? "" : "Looks healthy";
   $("healthSummary").className = "small " + (warnings.length || !state.serial.connected ? "" : "good-text");
   $("healthWarnings").replaceChildren(...warnings.map((w) => el("div", { class: "warning" }, icon("alert"), el("span", {}, w))));
 
@@ -1265,10 +1265,13 @@ function renderStatus() {
   const s = state.serial;
   let [cls, text] = statusText(s);
   if (s.virtual && !s.connected) [cls, text] = ["ok", "Keyboard sliders (no board)"];
+  // no board mode: nothing says that a board is missing
+  if (s.noBoard) [cls, text] = (state.config.hotkeys && state.config.hotkeys.keyboardSliders) ? ["ok", "Keyboard sliders"] : ["", ""];
   if (live.testing) [cls, text] = ["wait", "Testing mode: the volume does not change"];
   else if (live.paused) [cls, text] = ["wait", "Paused"];
   $("status").className = "status " + cls;
   $("statusText").textContent = text;
+  $("status").hidden = !text;
   const btn = $("pauseBtn");
   btn.replaceChildren(icon(live.paused ? "play" : "pause"), live.paused ? "Resume" : "Pause");
   btn.classList.toggle("primary", live.paused);
