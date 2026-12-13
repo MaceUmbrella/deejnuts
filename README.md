@@ -52,6 +52,7 @@ deej nuts lets you control the volume of your PC with real sliders or knobs. A s
 
 ### Settings app and tray
 
+- A setup guide on the first start. It also works on a laptop without a board.
 - A settings window with a side menu (it can collapse to icons), sticky page headers, themed tooltips and a fuzzy search.
 - Pages: Sliders, Apps, Popup and safety, Board, Keyboard, Appearance and General.
 - A tray icon (grey when no board is connected) with a compact menu at the cursor. The menu has a volume control switch.
@@ -63,7 +64,7 @@ deej nuts lets you control the volume of your PC with real sliders or knobs. A s
 ### Keyboard
 
 - Pause hotkey (default Ctrl+Shift+Alt+P). You can turn it off.
-- Keyboard sliders (optional): change the volume with keys in small steps (1 to 25 percent) or to set levels. You choose the modifier keys.
+- Keyboard sliders (optional): change the volume with keys in steps. You choose the modifier keys and what the sliders do when deej starts.
 
 ### Board tools
 

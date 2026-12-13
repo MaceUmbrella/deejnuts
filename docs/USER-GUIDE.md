@@ -2,7 +2,7 @@
 
 > **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update. Hearing protection is on by default, but set a low volume before you connect the board.
 
-deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 1.5.1.
+deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 2.0.0.
 
 ## Contents
 
@@ -65,15 +65,17 @@ You can also use **General** > **Files** > **Uninstall…**. This button shows o
 
 ## First start
 
-1. Set a low volume on your PC.
-2. Connect the board to a USB port.
-3. Start deej nuts. The settings window opens.
-4. Open **Board**. The **COM port** is set to automatic by default.
-5. If the status stays grey, click **Find my board**.
-6. Open **Sliders**.
-7. For each slider, select what it controls. Click the add button to pick apps.
-8. Move a slider on the board. The value on the screen must change.
-9. Click **Save**.
+Before you start, set a low volume on your PC. Connect the board to a USB port if you have one.
+
+When you start deej nuts for the first time, the setup guide opens. It has three paths:
+
+- **I am new to deej**: you have a board, or you will build one. The guide helps you connect the board and set your sliders.
+- **I used deej before**: your board already runs deej. The guide can bring the sliders of the original deej.
+- **I have no board**: you use deej nuts on a laptop or a PC without a board. See [Use deej nuts without a board](#use-deej-nuts-without-a-board).
+
+Every step can be skipped. Nothing is saved until you select **Finish**.
+
+To run the guide again, open **General** and click **Run setup again**. See [Settings Q&A](#settings-qa).
 
 The **Save** bar shows when you have changes that are not saved. Click **Undo** to cancel them.
 
@@ -123,6 +125,16 @@ When the board connects, the volume can jump. Hearing protection stops this.
 2. If a slider is higher than the current volume, deej nuts waits. A popup tells you which slider.
 3. Move that slider up and down to confirm the louder volume.
 4. If you do nothing for 60 seconds, deej nuts keeps the low volume.
+
+### Use deej nuts without a board
+
+You can use deej nuts on a laptop or a PC without a board. Choose **I have no board** in the setup guide, or in **Board**. Then:
+
+- deej nuts does not look for a board. The tray icon stays normal, and no "board not found" messages show.
+- Use the keyboard sliders. Hold the modifier keys (default alt+shift) and push a slider key. For example, Alt+Shift+1 makes the first slider louder and Alt+Shift+Q makes it softer. Set **When deej starts** in **Keyboard** to choose the volume when deej nuts starts.
+- Drag the sliders in the quick popup with the mouse.
+- Use **Add slider** and **Remove slider** on the **Sliders** page. Without a board you can have up to 10 sliders.
+- When you connect a board, a message tells you how to use it.
 
 ## Settings Q&A
 
@@ -289,9 +301,11 @@ Hold the modifier keys. Push a key in the column of a slider. The table in the p
 **Q: What are Modifier keys?**
 They are the keys that you hold with the slider keys. The choices are alt+shift, ctrl+alt+shift, ctrl+alt and ctrl+shift. Windows uses some combinations. The page shows a warning if a combination is not available.
 
-**Q: What is the difference between Small steps and Fixed levels?**
-- **Small steps**: each key push moves the slider a little. Set the amount in **Step size**.
-- **Fixed levels**: each key sets the slider to a fixed level.
+**Q: How do the keys move a slider?**
+Each key push moves the slider up or down a little. Set the size of a step in **Step size**. An old setting that used fixed levels (100, 75, 50 and 25 percent) now works as steps.
+
+**Q: What does When deej starts do?**
+It sets the keyboard sliders when deej nuts starts. The choices are **Use the current volume**, **Use the last positions** and **Set apps to 100%**. The master volume does not change.
 
 **Q: Why does Windows refuse my hotkey?**
 Another program or Windows already uses it. Select a different key combination.
@@ -346,8 +360,8 @@ Click **Back up** in the **Backup** card. deej nuts saves your settings as a .zi
 **Q: How do I restore a backup?**
 Click **Select file…** and pick a deej backup .zip or a `config.yaml` file. deej nuts checks the file first. A file without a valid slider list, port or baud rate is not used, and your settings stay the same. If the file is good, deej nuts makes a backup of your current settings before it uses the file.
 
-**Q: How do I reset all settings?**
-In the **Files** card, click **Reset all settings**. All settings go back to their default values. Your slider apps, slider names, board port and baud rate stay the same. deej nuts makes a backup .zip in your Downloads folder first. A question asks you to confirm. Changes that you did not save are lost.
+**Q: How do I run setup again?**
+In the **General** card, click **Run setup again**. The guide starts. You can keep your settings or start fresh. If you start fresh, deej nuts makes a backup .zip in your Downloads folder first. Changes that you did not save are lost. This replaces **Reset all settings**.
 
 **Q: How do updates work?**
 Switch on **Look for updates every day** to check each day. Click **Look now** to check at once. Click **Update** when a new version shows.

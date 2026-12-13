@@ -3,6 +3,16 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.0.0 (2026-12-13)
+
+- New: a setup guide opens on the first start. It has three paths: new to deej, used deej before (it can bring the sliders of the original deej), and no board. Every step can be skipped. Nothing is saved until you select Finish.
+- New: General > Run setup again. You can keep your settings or start fresh (deej makes a backup in Downloads first). It replaces Reset all settings.
+- New: no board mode (Board > I have no board), for a laptop or a PC without a board. deej does not look for a board, the tray icon stays normal, and no "board not found" messages show. When you connect a board, a message tells you how to use it.
+- New: without a board, you can drag the sliders in the tray popup.
+- New: Add slider and Remove slider buttons on the Sliders page. Without a board you can have up to 10 sliders.
+- New: Keyboard > When deej starts: use the current volume, use the last positions, or set apps to 100% (master does not change).
+- Removed: the keyboard mode that set 100/75/50/25%. The keys now always move a slider up or down in steps. An old setting works as steps.
+
 ## 1.9.6 (2026-12-12)
 
 - Changed: the level meter is now a darker shadow inside each slider, not a green bar next to it. The shadow fills the colored part of the slider from the bottom. Its height shows how loud the apps of the slider are now.
