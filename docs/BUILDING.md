@@ -38,7 +38,7 @@ go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd
 ```
 
 `-H=windowsgui` hides the console window. Leave it out while debugging to see the log output.
-The scripts in `pkg/deej/scripts/windows` do the same and embed the version and commit.
+`installer/build-installer.sh` does the same and embeds the version and commit.
 
 The settings window uses the Microsoft Edge WebView2 runtime (built into Windows 10 and 11)
 through [go-webview2](https://github.com/jchv/go-webview2), which is pure Go.
