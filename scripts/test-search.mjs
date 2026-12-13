@@ -101,5 +101,24 @@ check("limit", S.search(index, "e", 5).length <= 5);
 const hl = S.search(index, "hearign")[0];
 check("highlight ranges", hl && hl.ranges.length === 0 || hl.ranges.every(([a, b]) => b > a));
 
+// TestSearchKeywordIdsExist: every id in search.js KEYWORDS must be an element id, in index.html
+// or created by a settings script (id: "x", id = "x")
+{
+  const fs = require("node:fs");
+  const dir = path.join(here, "../pkg/deej/settings");
+  const src = fs.readFileSync(path.join(dir, "search.js"), "utf8");
+  const block = /const KEYWORDS = \{([\s\S]*?)\n  \};/.exec(src);
+  check("KEYWORDS block found", !!block);
+  const ids = block ? [...block[1].matchAll(/^\s*([A-Za-z0-9_]+):/gm)].map((m) => m[1]) : [];
+  check("KEYWORDS has ids", ids.length > 10, String(ids.length));
+  const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+  const scripts = fs.readdirSync(dir).filter((f) => f.endsWith(".js") && f !== "search.js").map((f) => fs.readFileSync(path.join(dir, f), "utf8"));
+  for (const id of ids) {
+    const inHtml = html.includes(`id="${id}"`);
+    const inJs = scripts.some((s) => new RegExp(`\\bid\\s*[:=]\\s*["'\`]${id}["'\`]`).test(s) || s.includes(`.id = "${id}"`));
+    check(`KEYWORDS id "${id}" exists`, inHtml || inJs, "no element with this id in index.html or the settings scripts");
+  }
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
