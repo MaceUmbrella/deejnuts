@@ -27,7 +27,7 @@ auto_reconnect: true
 # when Windows starts deej (--autostart), start in the system tray without the settings window
 start_in_tray: true
 
-# look for new audio sessions every this many seconds, so new apps are found (0 = only when needed)
+# look for new audio sessions every this many seconds, so new apps are found (0 = only when needed; deej still checks every 10 seconds when a slider controls a category)
 session_refresh_interval: 0
 
 # automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps.

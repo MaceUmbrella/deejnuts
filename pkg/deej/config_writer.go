@@ -52,7 +52,7 @@ var newKeyComments = map[string]string{
 	configKeyStartInTray:    "when windows starts deej (--autostart), start in the system tray without opening the settings window",
 	configKeyNoBoard:        "no board: deej does not look for a board. use the keyboard sliders and the faders in the tray popup",
 	configKeyAutoReconnect:  "keep trying to connect when the board is missing or gets unplugged",
-	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
+	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = only when needed; deej still checks every 10 seconds when a slider controls a category)",
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
 	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
 	configKeyModeSliderEnds: "percent at each end of the mode selector slider that is cut off, so the top and bottom modes are shorter (0-35)",
