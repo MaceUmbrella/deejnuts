@@ -71,7 +71,7 @@ When you start deej nuts for the first time, the setup guide opens. It has three
 
 - **I am new to deej**: you have a board, or you will build one. The guide helps you connect the board and set your sliders.
 - **I used deej before**: your board already runs deej. The guide can bring the sliders of the original deej.
-- **I have no board**: you use deej nuts on a laptop or a PC without a board. See [Use deej nuts without a board](#use-deej-nuts-without-a-board).
+- **No board**: you use deej nuts on a laptop or a PC without a board. See [Use deej nuts without a board](#use-deej-nuts-without-a-board).
 
 Every step can be skipped. Nothing is saved until you select **Finish**.
 
@@ -83,7 +83,7 @@ The **Save** bar shows when you have changes that are not saved. Click **Undo** 
 
 ### The tray icon
 
-deej nuts lives in the system tray. The icon is grey when no board is connected.
+deej nuts lives in the system tray. The icon is grey when no board is connected (but not in no board mode).
 
 - **Left click** opens the quick popup.
 - **Right click** opens the tray menu.
@@ -128,7 +128,7 @@ When the board connects, the volume can jump. Hearing protection stops this.
 
 ### Use deej nuts without a board
 
-You can use deej nuts on a laptop or a PC without a board. Choose **I have no board** in the setup guide, or in **Board**. Then:
+You can use deej nuts on a laptop or a PC without a board. Choose **No board** in the setup guide, or turn on **I have no board** in **Board**. Then:
 
 - deej nuts does not look for a board. The tray icon stays normal, and no "board not found" messages show.
 - Use the keyboard sliders. Hold the modifier keys (default alt+shift) and push a slider key. For example, Alt+Shift+1 makes the first slider louder and Alt+Shift+Q makes it softer. Set **When deej starts** in **Keyboard** to choose the volume when deej nuts starts.
