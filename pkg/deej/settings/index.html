@@ -53,6 +53,10 @@
         </div>
         <div class="pending" id="pending" hidden></div>
         <div class="sliders" id="sliders"></div>
+        <div class="row slider-edit" id="sliderEdit" hidden>
+          <button class="btn" id="addSlider"><i data-icon="plus"></i>Add slider</button>
+          <button class="btn" id="removeSlider">Remove slider</button>
+        </div>
         <div class="card">
           <h3>How all sliders respond</h3>
           <div class="setting">
@@ -191,7 +195,14 @@
           <h2>Board</h2>
           <p class="muted">deej nuts finds your board automatically. Change these settings only if it cannot find it.</p>
         </div>
-        <div class="card">
+        <div class="card" id="noBoardCard">
+          <label class="setting"><div class="text"><strong>I have no board</strong><span class="muted small block">Use the keyboard sliders and the faders in the tray popup. deej does not look for a board.</span></div>
+            <input type="checkbox" class="switch-input" id="noBoard"><span class="switch"></span></label>
+        </div>
+        <div class="card" id="useBoardCard" hidden>
+          <div class="card-head"><h3>A board is connected?</h3><button class="btn primary" id="useBoard">Use my board</button></div>
+        </div>
+        <div class="card" id="connectionCard">
           <div class="card-head"><h3>Connection</h3><button class="btn primary" id="detect">Find my board</button></div>
           <div class="detect-results" id="detectResults"></div>
           <label class="field"><span>COM port</span>
@@ -212,7 +223,7 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="healthCard">
           <div class="card-head"><h3>Board health</h3><span class="muted small" id="healthSummary"></span></div>
           <div class="health-stats" id="healthStats"></div>
           <div class="health-warnings" id="healthWarnings"></div>
@@ -296,10 +307,8 @@
             <div class="dd-slot" id="sliderModifiers"></div>
           </div>
           <div class="setting">
-            <div class="text"><strong>How the keys move a slider</strong><span class="muted small block" id="sliderKeysText"></span></div>
-            <div class="segmented" role="radiogroup" id="sliderKeys" aria-label="How the keys move a slider">
-              <button role="radio" data-value="steps">Small steps</button><button role="radio" data-value="levels">Fixed levels</button>
-            </div>
+            <div class="text"><strong>When deej starts</strong><span class="muted small block">Master is not changed.</span></div>
+            <div class="dd-slot" id="sliderStart"></div>
           </div>
           <div class="setting" id="sliderStepRow">
             <div class="text"><strong>Step size</strong><span class="muted small block">Each key push moves the slider this much.</span></div>

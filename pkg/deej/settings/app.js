@@ -229,8 +229,6 @@ function renderSliders() {
   wrap.replaceChildren();
   wrap.classList.toggle("simple", slidersView === "simple");
   for (const b of $("slidersView").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.value === slidersView));
-  const last = draft.config.sliders.length - 1;
-
   draft.config.sliders.forEach((targets, idx) => {
     const isMode = targets.some(isModeSliderTarget);
     const shown = targets.filter((t) => !categoryOfTarget(t) && !isModeSliderTarget(t));
@@ -266,9 +264,7 @@ function renderSliders() {
     const card = el("div", { class: "slider", id: `slider-${idx}` },
       label,
       el("div", { class: "slider-head" },
-        name,
-        idx === last && last > 0 ? el("button", { class: "btn icon remove", title: "Remove this slider", "aria-label": "Remove this slider",
-          onclick: () => removeSlider() }, icon("x")) : null),
+        name),
       mode,
       el("div", { class: "slider-main" },
         el("div", { class: "meter" },
@@ -287,15 +283,21 @@ function renderSliders() {
     if (justAdded === idx) { enter(card, "0.8rem"); justAdded = -1; }
   });
 
-  wrap.append(el("button", { class: "add-slider", onclick: () => {
-    draft.config.sliders.push([]); justAdded = draft.config.sliders.length - 1;
-    renderSliders(); renderVirtual(); changed();
-  } }, icon("plus"), el("span", {}, "Add a slider")));
-
+  renderSliderEdit();
   paintMatches();
   classifyTargets();
   paintLevels(lastValues);
   paintModeActive();
+}
+
+const MAX_SLIDERS = 10;
+
+// the Add slider and Remove slider buttons show when there is no board
+function renderSliderEdit() {
+  const show = !!(draft.config.noBoard || state.serial.noBoard || !state.serial.connected);
+  $("sliderEdit").hidden = !show;
+  $("addSlider").disabled = draft.config.sliders.length >= MAX_SLIDERS;
+  $("removeSlider").disabled = draft.config.sliders.length <= 1;
 }
 
 async function removeSlider() {
@@ -613,6 +615,9 @@ function renderPorts() {
 
 function renderConnection() {
   const c = draft.config;
+  switchRow("noBoard", c.noBoard);
+  for (const id of ["connectionCard", "healthCard", "flashCard"]) $(id).hidden = !!c.noBoard;
+  $("useBoardCard").hidden = !c.noBoard;
   const rates = [9600, 19200, 38400, 57600, 115200];
   if (!rates.includes(c.baudRate)) rates.push(c.baudRate);
   mountDropdown("baudRate", {
@@ -873,7 +878,7 @@ function shortcutIssue(mods, key) {
 
 // the keys the keyboard sliders use now: [{ slider, key }]
 function sliderKeyList(h) {
-  const rows = h.sliderKeys === "levels" ? 4 : 2;
+  const rows = 2;
   const cols = (state.sliderKeys || []).slice(0, Math.max(draft.config.sliders.length, 1));
   return cols.flatMap((c, slider) => c.slice(0, rows).map((key) => ({ slider, key })));
 }
@@ -921,9 +926,7 @@ function renderKeyWarnings() {
 function renderKeyboard() {
   const h = draft.config.hotkeys;
   h.sliderModifiers = h.sliderModifiers || "alt+shift";
-  h.sliderKeys = h.sliderKeys || "steps";
   h.sliderStep = h.sliderStep || 5;
-  const steps = h.sliderKeys !== "levels";
 
   $("pauseHotkey").value = prettyHotkey(h.pause);
   $("outputHotkey").value = prettyHotkey(h.switchOutput || "");
@@ -944,13 +947,15 @@ function renderKeyboard() {
     onchange: (v) => { h.sliderModifiers = v; renderKeyboard(); changed(); },
   });
 
-  for (const b of $("sliderKeys").querySelectorAll("button")) {
-    b.setAttribute("aria-checked", String(b.dataset.value === h.sliderKeys));
-  }
-  $("sliderKeysText").textContent = steps
-    ? "The top key moves the slider up. The key below moves it down."
-    : "The four keys set 100%, 75%, 50% and 25%.";
-  $("sliderStepRow").hidden = !steps;
+  mountDropdown("sliderStart", {
+    label: "When deej starts", value: h.sliderStart || "current",
+    options: [
+      { value: "current", label: "Use the current volume" },
+      { value: "remember", label: "Use the last positions" },
+      { value: "full", label: "Set apps to 100%" },
+    ],
+    onchange: (v) => { h.sliderStart = v; renderKeyboard(); changed(); },
+  });
   mountDropdown("sliderStep", {
     label: "Step size", value: String(h.sliderStep),
     options: [1, 2, 5, 10].map((n) => ({ value: String(n), label: `${n}%`, hint: n === 5 ? "default" : "" })),
@@ -958,7 +963,7 @@ function renderKeyboard() {
   });
 
   const cols = (state.sliderKeys || []).slice(0, Math.max(draft.config.sliders.length, 1));
-  const rows = steps ? [["Up", 0], ["Down", 1]] : [["100%", 0], ["75%", 1], ["50%", 2], ["25%", 3]];
+  const rows = [["Up", 0], ["Down", 1]];
   $("keyTable").replaceChildren(el("table", { class: h.keyboardSliders ? "" : "dim" },
     el("thead", {}, el("tr", {}, el("th", {}, prettyHotkey(h.sliderModifiers) + " +"), ...cols.map((_, i) => el("th", { title: sliderName(i) }, sliderName(i))))),
     el("tbody", {}, ...rows.map(([label, row]) => el("tr", {},
@@ -1262,6 +1267,7 @@ async function uninstall() {
 // ---------- status / pause ----------
 
 function renderStatus() {
+  renderSliderEdit();
   const s = state.serial;
   let [cls, text] = statusText(s);
   if (s.virtual && !s.connected) [cls, text] = ["ok", "Keyboard sliders (no board)"];
@@ -1710,13 +1716,19 @@ function wire() {
   $("pauseHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
   $("clearHotkey").onclick = () => { draft.config.hotkeys.pause = ""; renderKeyboard(); changed(); };
   bindSwitch("keyboardSliders", (v) => { draft.config.hotkeys.keyboardSliders = v; renderKeyboard(); });
-  $("sliderKeys").onclick = (e) => {
-    const v = e.target.dataset && e.target.dataset.value;
-    if (!v) return;
-    draft.config.hotkeys.sliderKeys = v;
-    renderKeyboard();
-    changed();
+  bindSwitch("noBoard", (v) => { draft.config.noBoard = v; renderConnection(); renderSliders(); });
+  $("useBoard").onclick = async () => {
+    draft.config.noBoard = false;
+    renderConnection();
+    renderSliders();
+    await save();
   };
+  $("addSlider").onclick = () => {
+    if (draft.config.sliders.length >= MAX_SLIDERS) return;
+    draft.config.sliders.push([]); justAdded = draft.config.sliders.length - 1;
+    renderSliders(); renderVirtual(); changed();
+  };
+  $("removeSlider").onclick = () => { if (draft.config.sliders.length > 1) removeSlider(); };
 
   $("sliderLayout").onclick = (e) => {
     const v = e.target.dataset && e.target.dataset.value;
