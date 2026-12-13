@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/getlantern/appdir"
@@ -212,13 +213,12 @@ func SetIcon(iconBytes []byte) {
 		lastIconHandle = h
 	}
 	trayLock.Unlock()
-	err = notifyIcon.SetIcon(icon)
-	if err != nil {
-		fail("Unable to set systray icon", err)
+	if err = notifyIcon.SetIcon(icon); err != nil {
+		retryTrayLater()
+		return
 	}
-	err = notifyIcon.SetVisible(true)
-	if err != nil {
-		fail("Unable to make systray icon visible", err)
+	if err = notifyIcon.SetVisible(true); err != nil {
+		retryTrayLater()
 	}
 }
 
@@ -242,7 +242,47 @@ func SetTooltip(tooltip string) {
 	lastTooltip = tooltip
 	trayLock.Unlock()
 	if err := notifyIcon.SetToolTip(tooltip); err != nil {
-		fail("Unable to set tooltip", err)
+		retryTrayLater()
+	}
+}
+
+// deej: Shell_NotifyIcon can fail for a short time (explorer is busy or restarts, the PC wakes up).
+// that once stopped deej with a panic. now a failed icon or tooltip change sends the last icon and
+// tooltip again a moment later. if explorer restarts, TaskbarCreated also adds the icon again
+var trayRetryPending int32
+
+const trayRetryDelay = 2 * time.Second
+
+func retryTrayLater() {
+	if !atomic.CompareAndSwapInt32(&trayRetryPending, 0, 1) {
+		return // a retry is already waiting
+	}
+	time.AfterFunc(trayRetryDelay, func() {
+		atomic.StoreInt32(&trayRetryPending, 0)
+		if mainWindow != nil {
+			refreshNotifyIcon(mainWindow.Handle())
+		}
+	})
+}
+
+// refreshNotifyIcon sends the last icon and tooltip again (NIM_MODIFY). if the icon is gone, it adds it
+func refreshNotifyIcon(hwnd win.HWND) {
+	trayLock.Lock()
+	icon, tip := lastIconHandle, lastTooltip
+	trayLock.Unlock()
+	if icon == 0 {
+		return // no icon was set yet
+	}
+	nid := win.NOTIFYICONDATA{
+		HWnd:             hwnd,
+		UFlags:           win.NIF_MESSAGE | win.NIF_ICON | win.NIF_TIP,
+		UCallbackMessage: wmNotifyIconCallback,
+		HIcon:            icon,
+	}
+	nid.CbSize = uint32(unsafe.Sizeof(nid) - unsafe.Sizeof(win.HICON(0)))
+	copy(nid.SzTip[:127], syscall.StringToUTF16(tip))
+	if !win.Shell_NotifyIcon(win.NIM_MODIFY, &nid) {
+		readdNotifyIcon(hwnd)
 	}
 }
 

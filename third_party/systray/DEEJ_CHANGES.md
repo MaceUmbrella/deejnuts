@@ -19,3 +19,6 @@ This is getlantern/systray at d3ab4fd25d99 (Apache 2.0, see LICENSE) with one ad
   wake-up, so the caller must debounce. `SetOnResume` is a no-op outside Windows.
 - Device changes: `wndProc` also handles WM_DEVICECHANGE with DBT_DEVNODESCHANGED and calls the function from
   `SetOnDeviceChange` (a no-op outside Windows). deej uses it to reconnect the board without polling.
+- Failed tray updates (2.0): `SetIcon` and `SetTooltip` no longer panic when Shell_NotifyIcon fails.
+  They send the last icon and tooltip again after 2 s (NIM_MODIFY, else NIM_ADD). The panic stopped
+  deej once while explorer was busy.
