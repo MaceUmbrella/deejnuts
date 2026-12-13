@@ -18,6 +18,9 @@ baud_rate: 9600
 # how much to reduce signal noise: low (good hardware), default or high (noisy hardware)
 noise_reduction: default
 
+# no board: deej does not look for a board. Use the keyboard sliders and the faders in the tray popup
+no_board: false
+
 # keep trying to connect when the board is missing or gets unplugged
 auto_reconnect: true
 
@@ -84,7 +87,8 @@ mode_slider_ends: 15
 slider_options: {}
 
 # global shortcuts (Windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by
-# slider_step percent, 2/w slider 2, and so on. slider_keys: levels sets 100/75/50/25% instead
+# slider_step percent, 2/w slider 2, and so on. slider_start: current (start from the app volume),
+# remember (last positions) or full (apps at 100%, master is not changed)
 hotkeys:
   pause: ctrl+shift+alt+p
   switch_output: ""
@@ -92,6 +96,7 @@ hotkeys:
   slider_modifiers: alt+shift
   slider_keys: steps
   slider_step: 5
+  slider_start: current
 
 # sound output switching (Windows). devices: names of the playback devices to switch between
 # (empty = all). Set hotkeys.switch_output, for example ctrl+shift+alt+o, for a shortcut

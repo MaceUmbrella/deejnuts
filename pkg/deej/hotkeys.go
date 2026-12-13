@@ -40,15 +40,23 @@ type Hotkeys struct {
 	// SliderModifiers are held with the keyboard slider keys, e.g. "ctrl+shift"
 	SliderModifiers string `json:"sliderModifiers"`
 
-	// SliderKeys is how the keys move a slider: "steps" (top row up, the row below down, by
-	// SliderStep percent, repeating while held) or "levels" (the four rows set 100/75/50/25%)
+	// SliderKeys is always "steps" (top row up, the row below down, by SliderStep percent,
+	// repeating while held). an old "levels" value is read as "steps"
 	SliderKeys string `json:"sliderKeys"`
 	SliderStep int    `json:"sliderStep"` // percent, 1-25
+
+	// SliderStart is what the keyboard sliders do when deej starts: "current" (start from the
+	// app volume), "remember" (last positions) or "full" (apps at 100%, master is not changed)
+	SliderStart string `json:"sliderStart"`
 }
 
 const (
 	sliderKeysSteps  = "steps"
-	sliderKeysLevels = "levels"
+	sliderKeysLevels = "levels" // old value, read as steps
+
+	sliderStartCurrent  = "current"
+	sliderStartRemember = "remember"
+	sliderStartFull     = "full"
 
 	defaultSliderModifiers = "alt+shift"
 	defaultSliderStep      = 5
@@ -59,6 +67,7 @@ func defaultHotkeys() Hotkeys {
 		Pause:           "ctrl+shift+alt+p",
 		SliderModifiers: defaultSliderModifiers,
 		SliderKeys:      sliderKeysSteps,
+		SliderStart:     sliderStartCurrent,
 		SliderStep:      defaultSliderStep,
 	}
 }
@@ -83,9 +92,10 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 	if v, ok := normalizeModifiers(raw["slider_modifiers"]); ok {
 		h.SliderModifiers = v
 	}
-	switch v := strings.ToLower(strings.TrimSpace(raw["slider_keys"])); v {
-	case sliderKeysSteps, sliderKeysLevels:
-		h.SliderKeys = v
+	h.SliderKeys = sliderKeysSteps // "levels" from an old config is read as steps
+	switch v := strings.ToLower(strings.TrimSpace(raw["slider_start"])); v {
+	case sliderStartCurrent, sliderStartRemember, sliderStartFull:
+		h.SliderStart = v
 	}
 	if v, err := strconv.Atoi(strings.TrimSpace(raw["slider_step"])); err == nil {
 		h.SliderStep = clampInt(v, 1, 25)
@@ -96,7 +106,7 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 func (h Hotkeys) normalized() Hotkeys {
 	return hotkeysFromMap(map[string]string{
 		"pause": h.Pause, "switch_output": h.SwitchOutput, "next_mode": h.NextMode, "previous_mode": h.PreviousMode, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
-		"slider_modifiers": h.SliderModifiers, "slider_keys": h.SliderKeys, "slider_step": strconv.Itoa(h.SliderStep),
+		"slider_modifiers": h.SliderModifiers, "slider_keys": h.SliderKeys, "slider_step": strconv.Itoa(h.SliderStep), "slider_start": h.SliderStart,
 	})
 }
 
@@ -177,15 +187,12 @@ func (d *Deej) stepSlider(slider int, up bool) {
 	d.serial.StepVolume(slider, d.config.Hotkeys.SliderStep, up)
 }
 
-// the keyboard columns for each slider. with "levels" row 1 sets 100%, then 75%, 50% and 25%;
-// with "steps" row 1 raises the slider and row 2 lowers it
+// the keyboard columns for each slider. row 1 raises the slider and row 2 lowers it
 var keyboardSliderColumns = [][4]string{
 	{"1", "q", "a", "z"}, {"2", "w", "s", "x"}, {"3", "e", "d", "c"}, {"4", "r", "f", "v"},
 	{"5", "t", "g", "b"}, {"6", "y", "h", "n"}, {"7", "u", "j", "m"}, {"8", "i", "k", ","},
 	{"9", "o", "l", "."}, {"0", "p", ";", "/"},
 }
-
-var keyboardSliderLevels = [4]float32{1, 0.75, 0.5, 0.25}
 
 // sliderCount is how many sliders deej knows about: from the board, or from the mapping
 func (d *Deej) sliderCount() int {

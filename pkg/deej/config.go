@@ -30,6 +30,9 @@ type CanonicalConfig struct {
 
 	NoiseReductionLevel string
 
+	// no board: deej does not look for a board (keyboard sliders and popup faders only)
+	NoBoard bool
+
 	// keep retrying the serial connection when the board is missing or unplugged
 	AutoReconnect bool
 
@@ -108,6 +111,7 @@ const (
 	configKeySessionRefresh      = "session_refresh_interval"
 	configKeyAutomations         = "automations"
 	configKeyNotifications       = "notifications"
+	configKeyNoBoard             = "no_board"
 	configKeyBoardLights         = "board_lights"
 
 	defaultBaudRate = 9600
@@ -139,6 +143,7 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 	userConfig.SetDefault(configKeyNotifications, true)
 	userConfig.SetDefault(configKeyBaudRate, defaultBaudRate)
 	userConfig.SetDefault(configKeyAutoReconnect, true)
+	userConfig.SetDefault(configKeyNoBoard, false)
 	userConfig.SetDefault(configKeyStartInTray, true)
 	userConfig.SetDefault(configKeySessionRefresh, 0)
 	userConfig.SetDefault(configKeyModeSliderEnds, defaultModeSliderEnds)
@@ -333,6 +338,7 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.InvertSliders = cc.userConfig.GetBool(configKeyInvertSliders)
 	cc.NoiseReductionLevel = cc.userConfig.GetString(configKeyNoiseReductionLevel)
 	cc.AutoReconnect = cc.userConfig.GetBool(configKeyAutoReconnect)
+	cc.NoBoard = cc.userConfig.GetBool(configKeyNoBoard)
 	cc.StartInTray = cc.userConfig.GetBool(configKeyStartInTray)
 
 	cc.Automations = automationsFromMap(cc.userConfig.GetStringMapString(configKeyAutomations))

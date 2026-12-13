@@ -25,6 +25,7 @@ type EditableConfig struct {
 	COMPort                string      `json:"comPort"`
 	BaudRate               int         `json:"baudRate"`
 	NoiseReduction         string      `json:"noiseReduction"`
+	NoBoard                bool        `json:"noBoard"`
 	AutoReconnect          bool        `json:"autoReconnect"`
 	StartInTray            bool        `json:"startInTray"`
 	SessionRefreshInterval int         `json:"sessionRefreshInterval"`
@@ -49,13 +50,14 @@ type EditableConfig struct {
 // comments written above keys that the original config.yaml doesn't have yet
 var newKeyComments = map[string]string{
 	configKeyStartInTray:    "when windows starts deej (--autostart), start in the system tray without opening the settings window",
+	configKeyNoBoard:        "no board: deej does not look for a board. use the keyboard sliders and the faders in the tray popup",
 	configKeyAutoReconnect:  "keep trying to connect when the board is missing or gets unplugged",
 	configKeySessionRefresh: "re-scan audio sessions every this many seconds, so newly opened apps are picked up (0 = off)",
 	configKeySliderCurve:    "how slider position maps to volume: linear, log (finer at low volume) or exp (finer at high volume)",
 	configKeySliderDeadzone: "percent at each end of a slider that counts as fully off / fully on (0-25)",
 	configKeyModeSliderEnds: "percent at each end of the mode selector slider that is cut off, so the top and bottom modes are shorter (0-35)",
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games, short_name: G, hide_in_popup: false}",
-	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_keys: levels makes 1/q/a/z set 100/75/50/25% instead",
+	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_start: current (start from the app volume), remember (last positions) or full (apps at 100%, master is not changed)",
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
@@ -73,6 +75,7 @@ func defaultEditableConfig() EditableConfig {
 		BaudRate:       defaultBaudRate,
 		NoiseReduction: "default",
 		AutoReconnect:  true,
+		NoBoard:        false,
 		StartInTray:    true,
 		Automations:    defaultAutomations(),
 		Appearance:     defaultAppearance(),
@@ -94,6 +97,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		BaudRate:               cc.ConnectionInfo.BaudRate,
 		NoiseReduction:         cc.NoiseReductionLevel,
 		AutoReconnect:          cc.AutoReconnect,
+		NoBoard:                cc.NoBoard,
 		StartInTray:            cc.StartInTray,
 		SessionRefreshInterval: cc.SessionRefreshInterval,
 		Automations:            cc.Automations,
@@ -249,6 +253,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyCOMPort, strNode(strings.TrimSpace(ec.COMPort)))
 	setMappingValue(root, configKeyBaudRate, intNode(ec.BaudRate))
 	setMappingValue(root, configKeyNoiseReductionLevel, strNode(ec.NoiseReduction))
+	setMappingValue(root, configKeyNoBoard, boolNode(ec.NoBoard))
 	setMappingValue(root, configKeyAutoReconnect, boolNode(ec.AutoReconnect))
 	setMappingValue(root, configKeyStartInTray, boolNode(ec.StartInTray))
 	setMappingValue(root, configKeySessionRefresh, intNode(ec.SessionRefreshInterval))
@@ -272,6 +277,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 		strNode("slider_modifiers"), strNode(ec.Hotkeys.normalized().SliderModifiers),
 		strNode("slider_keys"), strNode(ec.Hotkeys.normalized().SliderKeys),
 		strNode("slider_step"), intNode(ec.Hotkeys.normalized().SliderStep),
+		strNode("slider_start"), strNode(ec.Hotkeys.normalized().SliderStart),
 	}})
 	setMappingValue(root, configKeyAudioOutput, audioOutputNode(ec.AudioOutput))
 	setMappingValue(root, configKeyModes, modesNode(ec.Modes))

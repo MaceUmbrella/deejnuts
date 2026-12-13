@@ -676,6 +676,11 @@ func validateEditableConfig(ec *EditableConfig) error {
 			return fmt.Errorf("The %s shortcut is not valid. Use modifier keys and one key, for example ctrl+alt+n.", nm.what)
 		}
 	}
+	switch ec.Hotkeys.SliderStart {
+	case "", sliderStartCurrent, sliderStartRemember, sliderStartFull:
+	default:
+		return fmt.Errorf("When deej starts: choose current, remember or full.")
+	}
 	if !validBoardLights(ec.BoardLights) {
 		return fmt.Errorf("The board lights setting is not valid. Use normal, off or modes.")
 	}

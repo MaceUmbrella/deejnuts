@@ -185,18 +185,13 @@ func (d *Deej) startHotkeys() {
 				if mods == 0 {
 					mods = modControl | modShift
 				}
-				steps := hk.SliderKeys != sliderKeysLevels
-
 				for slider := 0; slider < d.sliderCount(); slider++ {
 					for level, key := range keyboardSliderColumns[slider] {
-						flags := uint32(modNoRepeat)
-						if steps {
-							// steps use the top two rows, and repeat while held so a slider glides
-							if level > 1 {
-								break
-							}
-							flags = 0
+						// the keys use the top two rows, and repeat while held so a slider glides
+						if level > 1 {
+							break
 						}
+						flags := uint32(0)
 						id := hotkeySliderID + slider*4 + level
 						r, _, _ := procRegisterHotKey.Call(0, uintptr(id), uintptr(mods|flags), uintptr(keyCode(key)))
 						if r != 0 {
@@ -249,17 +244,10 @@ func (d *Deej) startHotkeys() {
 						break
 					}
 					slider, level := (id-hotkeySliderID)/4, (id-hotkeySliderID)%4
-					if d.config.Hotkeys.SliderKeys == sliderKeysLevels {
-						go func() {
-							defer d.recoverFromPanic()
-							d.serial.InjectValue(slider, keyboardSliderLevels[level])
-						}()
-					} else {
-						// one worker applies steps in order; when it falls behind, repeats are dropped
-						select {
-						case steps <- sliderStep{slider, level == 0}:
-						default:
-						}
+					// one worker applies steps in order; when it falls behind, repeats are dropped
+					select {
+					case steps <- sliderStep{slider, level == 0}:
+					default:
 					}
 				}
 			case hotkeyReloadMsg:

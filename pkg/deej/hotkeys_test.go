@@ -2,6 +2,7 @@ package deej
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,7 +64,7 @@ func TestHotkeysFromMap(t *testing.T) {
 	}
 
 	h = hotkeysFromMap(map[string]string{"slider_modifiers": "Alt+Ctrl+Shift", "slider_keys": "levels", "slider_step": "40"})
-	if h.SliderModifiers != "ctrl+alt+shift" || h.SliderKeys != sliderKeysLevels || h.SliderStep != 25 {
+	if h.SliderModifiers != "ctrl+alt+shift" || h.SliderKeys != sliderKeysSteps || h.SliderStep != 25 {
 		t.Fatalf("parsed = %+v", h)
 	}
 
@@ -135,5 +136,32 @@ func TestKeyboardSlidersOffWithBoard(t *testing.T) {
 	d.serial.connected = false
 	if d.keyboardSlidersOn() {
 		t.Fatal("must be off when the setting is off")
+	}
+}
+
+func TestSliderStartParse(t *testing.T) {
+	for in, want := range map[string]string{"remember": "remember", "FULL": "full", "": "current", "junk": "current", "current": "current"} {
+		h := hotkeysFromMap(map[string]string{"slider_start": in})
+		if h.SliderStart != want {
+			t.Errorf("slider_start %q = %q, want %q", in, h.SliderStart, want)
+		}
+		if got := h.normalized().SliderStart; got != want {
+			t.Errorf("normalized slider_start %q = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSliderKeysLevelsReadAsSteps(t *testing.T) {
+	if got := hotkeysFromMap(map[string]string{"slider_keys": "levels"}).normalized().SliderKeys; got != "steps" {
+		t.Fatalf("levels read as %q, want steps", got)
+	}
+	ec := defaultEditableConfig()
+	ec.Hotkeys.SliderKeys = "levels"
+	out, err := applyEditableConfig(defaultConfigTemplate, ec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "slider_keys: steps") {
+		t.Fatalf("writer must write slider_keys: steps")
 	}
 }

@@ -1,11 +1,14 @@
 package deej
 
 import (
+	"bytes"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spf13/viper"
+	"go.uber.org/zap"
 	"gopkg.in/yaml.v3"
 )
 
@@ -170,5 +173,42 @@ func checkCommentSpacing(t *testing.T, s string) {
 		if start < 2 || lines[start-1] != "" || lines[start-2] == "" {
 			t.Errorf("top-level key %q is not preceded by exactly one blank line", l)
 		}
+	}
+}
+
+func loadNoBoard(t *testing.T, raw []byte) bool {
+	t.Helper()
+	v := viper.New()
+	v.SetConfigType("yaml")
+	if err := v.ReadConfig(bytes.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	cc := &CanonicalConfig{logger: zap.NewNop().Sugar(), userConfig: v, internalConfig: viper.New()}
+	if err := cc.populateFromVipers(); err != nil {
+		t.Fatal(err)
+	}
+	return cc.Editable().NoBoard
+}
+
+func TestNoBoardRoundTrip(t *testing.T) {
+	ec := defaultEditableConfig()
+	ec.NoBoard = true
+	out, err := applyEditableConfig(defaultConfigTemplate, ec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "no_board: true") {
+		t.Fatalf("no_board: true missing in:\n%s", out)
+	}
+	if !loadNoBoard(t, out) {
+		t.Fatal("NoBoard should load as true")
+	}
+
+	out, err = applyEditableConfig(defaultConfigTemplate, defaultEditableConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loadNoBoard(t, out) {
+		t.Fatal("default NoBoard should be false")
 	}
 }
