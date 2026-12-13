@@ -80,6 +80,7 @@ func defaultEditableConfig() EditableConfig {
 		Automations:    defaultAutomations(),
 		Appearance:     defaultAppearance(),
 		SliderCurve:    curveLinear,
+		ModeSliderEnds: defaultModeSliderEnds,
 		Hotkeys:        defaultHotkeys(),
 		AudioOutput:    AudioOutput{Devices: []string{}},
 		Modes:          []Mode{},
