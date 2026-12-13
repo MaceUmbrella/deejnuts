@@ -14,6 +14,7 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - Removed: the keyboard mode that set 100/75/50/25%. The keys now always move a slider up or down in steps. An old setting works as steps.
 - Fix: a category set to Off in Apps (for example games: off) worked as Auto. The same occurred for the percent in the volume popup set to On or Off.
 - Fix: a first start and a reset wrote 0 for the end zones of the mode selector slider. The correct value is 15.
+- Fix: deej closed when Windows did not accept a change to the tray icon or its tooltip (for example while Windows Explorer was busy). Now deej tries again after 2 seconds.
 - Fix: after a hand edit with an unknown value (for example noise_reduction: High), deej could not save settings. Now deej reads letter case correctly and uses the default for an unknown value.
 - Changed: deej does less work in the background. While deej is paused, it does not scan the audio apps and checks the modes less often. Without a board, it looks for the board less often (Windows tells deej when a device connects). With no board mode off, the board watcher does not run.
 - Changed: the settings window tells you which settings apply only the next time deej starts.
