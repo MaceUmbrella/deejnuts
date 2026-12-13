@@ -292,11 +292,12 @@ function renderSliders() {
 
 const MAX_SLIDERS = 10;
 
-// the Add slider and Remove slider buttons show when there is no board
+// the Add slider and Remove slider buttons
 function renderSliderEdit() {
-  const show = !!(draft.config.noBoard || state.serial.noBoard || !state.serial.connected);
-  $("sliderEdit").hidden = !show;
-  $("addSlider").disabled = draft.config.sliders.length >= MAX_SLIDERS;
+  // the cap of 10 applies only when the keyboard sliders drive them
+  const capped = !!(draft.config.noBoard || state.serial.noBoard || !state.serial.connected);
+  $("sliderEdit").hidden = false;
+  $("addSlider").disabled = capped && draft.config.sliders.length >= MAX_SLIDERS;
   $("removeSlider").disabled = draft.config.sliders.length <= 1;
 }
 
@@ -616,7 +617,8 @@ function renderPorts() {
 function renderConnection() {
   const c = draft.config;
   switchRow("noBoard", c.noBoard);
-  for (const id of ["connectionCard", "healthCard", "flashCard"]) $(id).hidden = !!c.noBoard;
+  for (const id of ["healthCard", "flashCard"]) $(id).hidden = !!c.noBoard;
+  for (const n of $("connectionCard").querySelectorAll(".board-only")) n.hidden = !!c.noBoard;
   $("useBoardCard").hidden = !c.noBoard;
   const rates = [9600, 19200, 38400, 57600, 115200];
   if (!rates.includes(c.baudRate)) rates.push(c.baudRate);
@@ -1724,7 +1726,7 @@ function wire() {
     await save();
   };
   $("addSlider").onclick = () => {
-    if (draft.config.sliders.length >= MAX_SLIDERS) return;
+    if ($("addSlider").disabled) return;
     draft.config.sliders.push([]); justAdded = draft.config.sliders.length - 1;
     renderSliders(); renderVirtual(); changed();
   };

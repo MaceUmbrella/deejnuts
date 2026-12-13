@@ -53,7 +53,7 @@
         </div>
         <div class="pending" id="pending" hidden></div>
         <div class="sliders" id="sliders"></div>
-        <div class="row slider-edit" id="sliderEdit" hidden>
+        <div class="row slider-edit" id="sliderEdit">
           <button class="btn" id="addSlider"><i data-icon="plus"></i>Add slider</button>
           <button class="btn" id="removeSlider">Remove slider</button>
         </div>
@@ -203,13 +203,13 @@
           <div class="card-head"><h3>A board is connected?</h3><button class="btn primary" id="useBoard">Use my board</button></div>
         </div>
         <div class="card" id="connectionCard">
-          <div class="card-head"><h3>Connection</h3><button class="btn primary" id="detect">Find my board</button></div>
-          <div class="detect-results" id="detectResults"></div>
-          <label class="field"><span>COM port</span>
+          <div class="card-head board-only"><h3>Connection</h3><button class="btn primary" id="detect">Find my board</button></div>
+          <div class="detect-results board-only" id="detectResults"></div>
+          <label class="field board-only"><span>COM port</span>
             <div class="row" style="flex-wrap:nowrap"><div class="dd-slot grow" id="comPort"></div><button class="btn icon" id="refreshPorts" title="Refresh the port list" aria-label="Refresh the port list"><i data-icon="refresh"></i></button></div></label>
-          <label class="field"><span>Speed (baud rate)</span>
+          <label class="field board-only"><span>Speed (baud rate)</span>
             <div class="dd-slot grow" id="baudRate"></div></label>
-          <label class="setting"><div class="text"><strong>Connect again automatically</strong></div>
+          <label class="setting board-only"><div class="text"><strong>Connect again automatically</strong></div>
             <input type="checkbox" class="switch-input" id="autoReconnect"><span class="switch"></span></label>
           <div class="setting">
             <div class="text"><strong>Smoothing</strong><span class="muted small block" id="smoothingText"></span></div>
