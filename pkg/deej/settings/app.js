@@ -275,10 +275,11 @@ function renderSliders() {
           isMode ? el("div", { class: "mode-zones", id: `zones-${idx}` }) : el("div", { class: "chips" }, chips),
           isMode ? modeEndsRow() : null,
           category && !isMode ? el("div", { class: "matches", id: `matches-${idx}` }) : null,
-          el("div", { class: "spacer" }),
-          suggestion ? el("div", { class: "suggest" },
-            el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Add the other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} to this slider too?`),
-            el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null)));
+          el("div", { class: "spacer" }))),
+      // full card width: next to the fader the column is too narrow for long app names
+      suggestion ? el("div", { class: "suggest" },
+        el("span", {}, `${suggestion.target} is a ${CATEGORY_TEXT[suggestion.category].one}. Add the other ${CATEGORY_TEXT[suggestion.category].all.replace("All ", "")} to this slider too?`),
+        el("button", { class: "btn small", onclick: () => setSliderCategory(idx, suggestion.category) }, `Yes, follow ${CATEGORY_TEXT[suggestion.category].all.toLowerCase()}`)) : null);
     wrap.append(card);
     if (justAdded === idx) { enter(card, "0.8rem"); justAdded = -1; }
   });

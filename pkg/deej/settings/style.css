@@ -462,7 +462,10 @@ label:active .switch-input:checked + .switch::after { transform: translateX(0.8r
   display: grid; gap: 0.4rem; padding: 0.55rem 0.7rem; border-radius: 0.5rem;
   background: var(--accent-soft); font-size: 0.85rem;
 }
-.suggest .btn { justify-self: start; white-space: normal; text-align: left; }
+.suggest .btn { justify-self: stretch; white-space: normal; text-align: center; }
+/* a long app name (pathofexile_x64.exe) breaks anywhere instead of being cut off */
+.suggest, .matches, .slider .empty { overflow-wrap: anywhere; }
+.sliders.simple .suggest { display: none; }
 .add-slider {
   border: 1.5px dashed var(--line); border-radius: var(--radius); background: transparent;
   color: var(--muted); font: inherit; cursor: pointer; min-height: 12rem;

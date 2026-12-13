@@ -3,6 +3,10 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.0.1 (2026-12-13)
+
+- Fix: on the Sliders page (Full view), the box that suggests to follow all games, music players and so on was too narrow. Long app names were cut off, and the button went out of the card. Now the box uses the full width of the card.
+
 ## 2.0.0 (2026-12-13)
 
 - New: a setup guide opens on the first start. It has three paths: new to deej, used deej before (it can bring the sliders of the original deej), and no board. Every step can be skipped. Nothing is saved until you select Finish.
