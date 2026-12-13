@@ -186,6 +186,9 @@ func (sio *SerialIO) Start() error {
 	}
 
 	namedLogger := sio.logger.Named(strings.ToLower(sio.connOptions.PortName))
+	if !setSerialWriteTimeout(conn) {
+		namedLogger.Warn("Could not set a write timeout on the port")
+	}
 
 	namedLogger.Infow("Connected", "conn", conn)
 	sio.writeLock.Lock()
@@ -601,7 +604,9 @@ func (sio *SerialIO) setupOnConfigReload() {
 }
 
 func (sio *SerialIO) close(logger *zap.SugaredLogger) {
-	// close first (it ends a write that hangs), then take writeLock only to clear the fields
+	// close first (it ends a write that hangs), then take writeLock only to clear the fields.
+	// cancel what still runs first: on Windows an unfinished write keeps the port open after Close
+	cancelSerialIO(sio.conn)
 	if err := sio.conn.Close(); err != nil {
 		logger.Warnw("Failed to close serial connection", "error", err)
 	} else {

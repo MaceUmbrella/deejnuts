@@ -3,6 +3,10 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 1.9.4 (2026-12-12)
+
+- Fix: deej sometimes kept the board port locked after it stopped using it. Then deej showed "Access is denied" and Program a board showed "Serial port busy" until you closed deej. This occurred with a board program that does not read data from deej (for example the original deej program). Now each write to the board stops after 0.5 seconds, and deej frees the port fully when it closes it.
+
 ## 1.9.3 (2026-12-12)
 
 - New: Program a board has a pin for each slider. Select the pin that each slider is connected to (A0, A1 and so on). Before, deej always used A0 to A4, and a slider on another pin did not work after you programmed the board.
