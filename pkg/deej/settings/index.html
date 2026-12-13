@@ -437,8 +437,8 @@
             <button class="btn small" id="openFolder"><i data-icon="folder"></i>Open</button>
           </div>
           <div class="setting">
-            <div class="text"><strong>Reset all settings</strong><span class="muted small block">Sets all settings back to the default values. Your slider apps, slider names and board port stay the same. deej nuts first makes a backup.</span></div>
-            <button class="btn small danger" id="resetAll"><i data-icon="refresh"></i>Reset all settings</button>
+            <div class="text"><strong>Run setup again</strong><span class="muted small block">Opens the setup guide. You can keep your settings or start fresh. Nothing changes until you finish.</span></div>
+            <button class="btn small" id="runSetup"><i data-icon="refresh"></i>Run setup again</button>
           </div>
           <div class="setting" id="uninstallRow" hidden>
             <div class="text"><strong>Uninstall deej nuts</strong><span class="muted small block">Removes deej nuts, its shortcuts and its startup entry. You can keep your settings.</span></div>
@@ -476,10 +476,13 @@
   </div>
 </div>
 
+<div class="setup" id="setup" hidden></div>
+
 <script src="common.js"></script>
 <script src="app.js"></script>
 <script src="search.js"></script>
 <script src="flash.js"></script>
 <script src="modes.js"></script>
+<script src="setup.js"></script>
 </body>
 </html>

@@ -257,7 +257,7 @@
     uninstall: "remove delete uninstall",
     notifications: "notification notifications toast popup pop-up message alert silent mute quiet hide",
     skipUpdate: "update skip ignore hide version later",
-    resetAll: "reset default defaults restore factory clear all settings",
+    runSetup: "setup set up wizard guide first time first run again reset default defaults restore factory clear all settings start fresh",
     openLogs: "log logs folder error problem debug file",
     userGuide: "help guide manual docs documentation how to",
     reportProblem: "help bug issue report problem feedback github support",

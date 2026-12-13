@@ -1168,20 +1168,6 @@ async function skipUpdate() {
   } catch (e) { toast(e.message, true); }
 }
 
-async function resetAll() {
-  const choice = await confirmDialog({
-    title: "Reset all settings?",
-    text: "This sets all settings back to the default values. Your slider apps, slider names and board port stay the same. deej nuts makes a backup first." + (isDirty() ? " Changes that are not saved are lost." : ""),
-    buttons: [{ label: "Cancel", value: "cancel", cls: "ghost" }, { label: "Reset all settings", value: "reset", cls: "danger" }],
-  });
-  if (choice !== "reset") return;
-  try {
-    const r = await api("/api/reset", { method: "POST" });
-    toast(`All settings are back to the default values. Backup: ${r.backup.replace(/^.*[\/]/, "")} in your Downloads folder.`);
-    setTimeout(async () => { await loadState(); }, 800);
-  } catch (e) { toast(e.message, true); }
-}
-
 // the window's X button, when changes are not saved (called from Go, see deejSetDirty)
 let closeAsking = false;
 function closeWindow() {
@@ -1335,12 +1321,14 @@ function openPicker(idx) {
 
 function closePicker() {
   hideLayer($("picker"));
+  const closed = pickerCtx;
   pickerSlider = -1;
   pickerCtx = null;
   clearInterval(pickerTimer);
   renderSliders();
   renderModes();
   changed();
+  if (closed && closed.onClose) closed.onClose();
 }
 
 function schedulePickerRefresh() {
@@ -1357,6 +1345,8 @@ async function loadProcesses(rescan) {
 
 function toggleTarget(name) {
   if (pickerCtx) {
+    // the setup guide changes its own draft: it brings its own toggle
+    if (pickerCtx.toggle) { pickerCtx.toggle(name); renderPicker(); return; }
     // one app for a limit: pick it and close. otherwise add it to or remove it from the list
     if (pickerCtx.pick) { pickerCtx.pick(name); closePicker(); return; }
     const list = pickerCtx.list();
@@ -1392,7 +1382,8 @@ function toggleTarget(name) {
 function option(name, label, hint, badge) {
   const on = pickerList().some((t) => sameTarget(t, name));
   const other = pickerCtx ? -1 : sliderOf(name);
-  const where = !on && other >= 0 ? `on ${sliderName(other)}` : hint;
+  const elsewhere = pickerCtx && pickerCtx.where && !on ? pickerCtx.where(name) : "";
+  const where = elsewhere || (!on && other >= 0 ? `on ${sliderName(other)}` : hint);
   return el("button", { class: "opt", "aria-pressed": String(on), onclick: () => toggleTarget(name), title: name },
     el("span", { class: "box" }, on ? icon("check") : ""),
     targetIcon(name) ? icon(targetIcon(name), "opt-icon") : null,
@@ -1761,7 +1752,7 @@ function wire() {
   $("checkUpdate").onclick = checkUpdate;
   $("installUpdate").onclick = installUpdate;
   $("skipUpdate").onclick = skipUpdate;
-  $("resetAll").onclick = resetAll;
+  $("runSetup").onclick = () => window.deejSetup.open({ rerun: true });
   $("openLogs").onclick = () => api("/api/open-folder", { method: "POST", body: JSON.stringify({ folder: "logs" }) }).catch((e) => toast(e.message, true));
   $("openFolder").onclick = () => api("/api/open-folder", { method: "POST" }).catch((e) => toast(e.message, true));
   $("uninstall").onclick = uninstall;
@@ -1859,6 +1850,8 @@ async function loadChangelog() {
     showPage(document.querySelector(`section.page[data-page="${wanted}"]`) ? wanted : "sliders");
     startLivePoll();
     startPortsPoll(false);
+    // the first start: the setup guide opens over the settings
+    if (!state.setupDone) window.deejSetup.open({ rerun: false });
   } catch (e) {
     $("loading").textContent = "Cannot load the settings: " + e.message;
   }
