@@ -1417,6 +1417,15 @@ func autoIdlePoll(usesApps bool, active string) time.Duration {
 	return autoSwitchPoll
 }
 
+// autoNextDelay is the wait after a pass that did nothing. while deej is paused or the mode is
+// locked, nothing can switch, so the loop only needs to notice a change now and then
+func autoNextDelay(paused, locked, usesApps bool, active string) time.Duration {
+	if paused || locked {
+		return autoSwitchIdlePoll
+	}
+	return autoIdlePoll(usesApps, active)
+}
+
 // autoLoop switches the mode by the app in focus (Windows only). It does nothing while the user
 // has locked a mode, and while deej is paused
 func (mm *modeManager) autoLoop() {
@@ -1437,7 +1446,7 @@ func (mm *modeManager) autoLoop() {
 		active, locked := mm.State()
 		// without apps in any mode nothing can switch on, but an unlocked mode still ends
 		if locked || mm.d.Paused() || (!usesApps && active == defaultModeName) {
-			delay = autoIdlePoll(usesApps, active)
+			delay = autoNextDelay(mm.d.Paused(), locked, usesApps, active)
 			continue
 		}
 		focused, err := util.GetCurrentWindowProcessNames()

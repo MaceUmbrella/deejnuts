@@ -515,23 +515,37 @@ func (m *sessionMap) audioTargets() (apps []string, devices []string) {
 
 // startAutoRefresh re-scans audio sessions on the interval set in the config (0 = off)
 func (m *sessionMap) startAutoRefresh() {
+	reload := m.deej.config.ReloadSignal()
 	go func() {
 		defer recoverCrash()
 		for {
-			interval := m.effectiveRefreshInterval()
-			if interval <= 0 {
-				time.Sleep(5 * time.Second)
+			timer := time.NewTimer(refreshWait(m.effectiveRefreshInterval()))
+			select {
+			case <-reload:
+				// a config change counts at once: read the interval again
+				timer.Stop()
 				continue
+			case <-timer.C:
 			}
 
-			time.Sleep(time.Duration(interval) * time.Second)
-
-			if m.effectiveRefreshInterval() > 0 {
+			if m.effectiveRefreshInterval() > 0 && !m.deej.Paused() {
 				m.logger.Debug("Auto-refreshing audio sessions")
 				m.refreshSessions(false)
 			}
 		}
 	}()
+}
+
+// refreshIdleWait is the wait when auto refresh is off. only a config reload can turn it on, and
+// a reload wakes the loop, so this is only a safety limit
+const refreshIdleWait = time.Hour
+
+// refreshWait is how long the auto refresh waits before the next scan
+func refreshWait(interval int) time.Duration {
+	if interval <= 0 {
+		return refreshIdleWait
+	}
+	return time.Duration(interval) * time.Second
 }
 
 func (m *sessionMap) classifySession(session Session) {

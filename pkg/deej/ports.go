@@ -419,6 +419,18 @@ func subscribeDeviceChange() <-chan struct{} {
 	return ch
 }
 
+// unsubscribeDeviceChange removes a channel that subscribeDeviceChange gave out
+func unsubscribeDeviceChange(ch <-chan struct{}) {
+	deviceChangeSubsLock.Lock()
+	defer deviceChangeSubsLock.Unlock()
+	for i, c := range deviceChangeSubs {
+		if (<-chan struct{})(c) == ch {
+			deviceChangeSubs = append(deviceChangeSubs[:i], deviceChangeSubs[i+1:]...)
+			return
+		}
+	}
+}
+
 // notifyDeviceChange is called from the window thread: it never blocks
 func notifyDeviceChange() {
 	select {
@@ -438,7 +450,6 @@ func notifyDeviceChange() {
 
 const (
 	reconnectFastEvery  = 250 * time.Millisecond
-	reconnectSlowEvery  = 3 * time.Second
 	reconnectFastWindow = 10 * time.Second
 )
 

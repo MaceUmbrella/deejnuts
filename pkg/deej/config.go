@@ -224,6 +224,23 @@ func (cc *CanonicalConfig) SubscribeToChanges() chan bool {
 	return c
 }
 
+// ReloadSignal gives a channel that gets one signal after a config reload. a signal that nobody
+// has read yet is not repeated. it reads every reload at once, so it never blocks the reload
+func (cc *CanonicalConfig) ReloadSignal() <-chan struct{} {
+	in := cc.SubscribeToChanges()
+	out := make(chan struct{}, 1)
+	go func() {
+		defer recoverCrash()
+		for range in {
+			select {
+			case out <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	return out
+}
+
 // ExpectOwnWrite tells the watcher that the next reload comes from a write deej made itself (the
 // settings window or the quick popup): that reload does not show the "loaded again" toast
 func (cc *CanonicalConfig) ExpectOwnWrite() {

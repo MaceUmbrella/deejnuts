@@ -282,7 +282,7 @@
 
   async function poll() {
     if (!S.open || S.busy) return;
-    if (document.hidden) { S.timer = setTimeout(poll, 500); return; }
+    if (document.hidden) { S.timer = null; return; } // visibilitychange starts it again
     S.busy = true;
     try {
       const l = await api("/api/live");
@@ -793,6 +793,12 @@
     });
     if (choice === "leave") close();
   }
+
+  // a hidden window does no polling; it starts again when the window shows and a live step is open
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { stopPoll(); return; }
+    if (S.open && current().live && S.timer === null) startPoll();
+  });
 
   // Esc asks to leave, unless a picker, menu or dialog is open (they use Esc first)
   document.addEventListener("keydown", (e) => {

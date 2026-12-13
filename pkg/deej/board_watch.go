@@ -17,35 +17,51 @@ func newBoardPorts(seen map[string]bool, ports []PortInfo) []string {
 // when no_board is off. ports that are already there when no_board turns on do not show a message,
 // and each port shows one message per run. it only lists ports, it never opens one
 func (d *Deej) watchForBoard() {
-	trigger := boardWatchTrigger()
+	reload := d.config.ReloadSignal()
 
 	go func() {
 		defer d.recoverFromPanic()
 
 		seen := map[string]bool{}
 		watching := false
-		for range trigger {
-			if !d.config.NoBoard {
+		for {
+			// no_board is off: sleep until a config reload turns it on. nothing else wakes the loop
+			for !d.config.NoBoard {
 				watching = false
-				continue
+				<-reload
 			}
 
-			ports, err := ListSerialPorts()
-			if err != nil {
-				continue
+			// no_board is on: look at the ports on each trigger, until a reload turns it off
+			trigger, stop := boardWatchTrigger()
+			for d.config.NoBoard {
+				select {
+				case <-trigger:
+					d.lookForBoard(seen, &watching)
+				case <-reload:
+				}
 			}
-
-			if !watching {
-				// first look since no_board turned on: what is plugged in now is not news
-				watching = true
-				newBoardPorts(seen, ports)
-				continue
-			}
-
-			if len(newBoardPorts(seen, ports)) > 0 {
-				d.logger.Infow("A board was plugged in while no board mode is on")
-				d.notifier.Notify("A board is connected", "To use it, open Settings > Board and select Use my board.")
-			}
+			stop()
+			watching = false
 		}
 	}()
+}
+
+// lookForBoard lists the ports once. watching is false on the first look since no_board turned on
+func (d *Deej) lookForBoard(seen map[string]bool, watching *bool) {
+	ports, err := ListSerialPorts()
+	if err != nil {
+		return
+	}
+
+	if !*watching {
+		// first look since no_board turned on: what is plugged in now is not news
+		*watching = true
+		newBoardPorts(seen, ports)
+		return
+	}
+
+	if len(newBoardPorts(seen, ports)) > 0 {
+		d.logger.Infow("A board was plugged in while no board mode is on")
+		d.notifier.Notify("A board is connected", "To use it, open Settings > Board and select Use my board.")
+	}
 }

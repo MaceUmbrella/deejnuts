@@ -472,7 +472,7 @@ func (sio *SerialIO) scheduleReconnect() {
 		// a device-change message wakes the loop at once. after a disconnect or a change, check
 		// the ports often for a short time. after that, check only every few seconds
 		const (
-			retryEvery     = 3 * time.Second
+			retryEvery     = reconnectSlowEvery
 			afterChangeFor = 2 * time.Second // a new port can need a moment before it opens
 		)
 

@@ -2,12 +2,17 @@ package deej
 
 import "time"
 
-// boardWatchTrigger wakes the watcher on every device change that Windows reports, and every 30
-// seconds (and once at the start) in case a message was missed
-func boardWatchTrigger() <-chan struct{} {
+// boardWatchSafetyEvery is the safety timer of the board watcher. a device change message from
+// Windows is the main trigger, so the timer is only a net for a missed message
+const boardWatchSafetyEvery = 120 * time.Second
+
+// boardWatchTrigger wakes the watcher on every device change that Windows reports, on a slow
+// safety timer, and once at the start. call stop when the watcher no longer needs it
+func boardWatchTrigger() (trigger <-chan struct{}, stop func()) {
 	out := make(chan struct{}, 1)
 	changes := subscribeDeviceChange()
-	ticker := time.NewTicker(30 * time.Second)
+	ticker := time.NewTicker(boardWatchSafetyEvery)
+	done := make(chan struct{})
 
 	send := func() {
 		select {
@@ -23,11 +28,21 @@ func boardWatchTrigger() <-chan struct{} {
 			select {
 			case <-changes:
 				// a new port needs a moment before it is listed
-				time.Sleep(time.Second)
+				select {
+				case <-time.After(time.Second):
+				case <-done:
+					return
+				}
 			case <-ticker.C:
+			case <-done:
+				return
 			}
 			send()
 		}
 	}()
-	return out
+	return out, func() {
+		ticker.Stop()
+		unsubscribeDeviceChange(changes)
+		close(done)
+	}
 }

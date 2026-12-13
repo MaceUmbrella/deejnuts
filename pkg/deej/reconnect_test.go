@@ -24,6 +24,33 @@ func TestNotifyDeviceChangeNeverBlocks(t *testing.T) {
 	<-deviceChangeSignal
 }
 
+func TestReconnectSlowEveryIsNotFaster(t *testing.T) {
+	if reconnectSlowEvery < 3*time.Second || reconnectSlowEvery <= reconnectFastEvery {
+		t.Fatalf("slow interval too short: %v", reconnectSlowEvery)
+	}
+}
+
+func TestRefreshWait(t *testing.T) {
+	if refreshWait(0) != refreshIdleWait || refreshWait(-1) != refreshIdleWait {
+		t.Fatal("off must wait for a reload, not poll")
+	}
+	if refreshWait(30) != 30*time.Second {
+		t.Fatal("interval in seconds")
+	}
+}
+
+func TestAutoNextDelay(t *testing.T) {
+	if autoNextDelay(true, false, true, "Game") != autoSwitchIdlePoll {
+		t.Fatal("paused must back off")
+	}
+	if autoNextDelay(false, true, true, "Game") != autoSwitchIdlePoll {
+		t.Fatal("locked must back off")
+	}
+	if autoNextDelay(false, false, true, "Game") != autoSwitchPoll {
+		t.Fatal("active apps mode must poll fast")
+	}
+}
+
 func TestAutoIdlePoll(t *testing.T) {
 	if autoIdlePoll(false, defaultModeName) != autoSwitchIdlePoll {
 		t.Fatal("no apps and default mode must back off")
