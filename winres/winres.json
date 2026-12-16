@@ -1,0 +1,35 @@
+{
+  "RT_GROUP_ICON": {
+    "#2": {
+      "0000": "../pkg/deej/assets/logo.ico"
+    }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": "../pkg/deej/assets/deej.manifest"
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "2.1.2.0",
+          "product_version": "2.1.2.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "deej nuts (community build)",
+            "FileDescription": "deej nuts - Arduino slider volume mixer",
+            "FileVersion": "2.1.2.0",
+            "InternalName": "deej",
+            "LegalCopyright": "Copyright (c) Omri Harel and deej nuts contributors. MIT License.",
+            "OriginalFilename": "deej.exe",
+            "ProductName": "deej nuts",
+            "ProductVersion": "2.1.2.0",
+            "Comments": "https://github.com/MaceUmbrella/deejnuts"
+          }
+        }
+      }
+    }
+  }
+}

@@ -21,7 +21,7 @@ The repository has everything else: the source, the embedded settings UI, the ic
 ```bat
 git clone https://github.com/MaceUmbrella/deejnuts
 cd deejnuts
-go build -ldflags "-H=windowsgui -s -w -X main.versionTag=v1.4.5 -X main.buildType=release" -o deej.exe ./pkg/deej/cmd
+go build -ldflags "-H=windowsgui -X main.versionTag=v1.4.5 -X main.buildType=release" -o deej.exe ./pkg/deej/cmd
 ```
 
 Run `deej.exe`. It makes a `config.yaml` next to itself on the first start (portable mode).
@@ -34,8 +34,13 @@ Windows builds don't need cgo or a C compiler.
 ```bat
 git clone https://github.com/MaceUmbrella/deejnuts
 cd deejnuts
-go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd
+go build -ldflags "-H=windowsgui" -o deej.exe ./pkg/deej/cmd
 ```
+
+The file details, icon and manifest come from `pkg/deej/cmd/rsrc_windows_amd64.syso`. To make it again (for
+example for a new version), run `go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --in winres/winres.json
+--out pkg/deej/cmd/rsrc --product-version 2.1.2.0 --file-version 2.1.2.0`. `installer/build-installer.sh` does this.
+Do not strip the exe (`-s -w`): Windows Defender's ML is more likely to flag a stripped, unsigned Go exe.
 
 `-H=windowsgui` hides the console window. Leave it out while debugging to see the log output.
 `installer/build-installer.sh` does the same and embeds the version and commit.
@@ -54,7 +59,7 @@ sudo apt-get install nsis
 ```
 
 You can also cross-compile the Windows build from Linux or macOS:
-`GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd`.
+`GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o deej.exe ./pkg/deej/cmd`.
 
 ## Linux
 

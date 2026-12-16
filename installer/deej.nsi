@@ -27,7 +27,8 @@ BrandingText "deej nuts ${VERSION}"
 
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "deej nuts"
-VIAddVersionKey "FileDescription" "deej installer"
+VIAddVersionKey "FileDescription" "deej nuts installer"
+VIAddVersionKey "CompanyName" "deej nuts (community build)"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "MIT License"
@@ -107,7 +108,7 @@ Section "deej" SecMain
   ; apps & features entry
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "deej nuts"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "deej (community build)"
+  WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "deej nuts (community build)"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\deej.ico"
   WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'

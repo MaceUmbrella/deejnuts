@@ -41,11 +41,6 @@ func AutostartEnabled() (bool, error) {
 		return false, nil
 	}
 
-	// an entry from an older version has no --autostart flag: rewrite it
-	if !strings.HasSuffix(strings.TrimSpace(value), autostartFlag) {
-		_ = writeRunValue(exe)
-	}
-
 	// the user can switch the entry off in task manager
 	return !autostartDisabledInTaskManager(), nil
 }

@@ -3,6 +3,11 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.1.2 (2026-12-15)
+
+- Fixed: Windows Defender can stop deej with a false virus alert. deej.exe now has full file details (name, company, version) and a better manifest.
+- Fixed: deej does not change its start-with-Windows entry when it only reads it.
+
 ## 2.1.1 (2026-12-13)
 
 - New: Board > Program a board finds a board that waits in its bootloader (an Arduino Micro or Leonardo with no program). A note tells you the port, the port shows "(bootloader)", and deej selects it for you. Program it to use it with deej.

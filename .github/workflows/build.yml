@@ -33,7 +33,7 @@ jobs:
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        run: go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd
+        run: go build -ldflags "-H=windowsgui" -o deej.exe ./pkg/deej/cmd
 
       - name: Build (Linux, macOS)
         if: runner.os != 'Windows'

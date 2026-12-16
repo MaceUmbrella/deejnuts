@@ -16,8 +16,11 @@ fi
 
 mkdir -p build
 echo "Building deej.exe ${VERSION} (${COMMIT})"
+# file details + icon + manifest: needs go-winres (run through "go run", no install)
+go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --in winres/winres.json \
+  --out pkg/deej/cmd/rsrc --product-version "${VERSION}.0" --file-version "${VERSION}.0"
 GOOS=windows GOARCH=amd64 go build -trimpath -o build/deej.exe \
-  -ldflags "-H=windowsgui -s -w -X main.gitCommit=${COMMIT} -X main.versionTag=v${VERSION} -X main.buildType=release ${EXTRA_LDFLAGS}" \
+  -ldflags "-H=windowsgui -X main.gitCommit=${COMMIT} -X main.versionTag=v${VERSION} -X main.buildType=release ${EXTRA_LDFLAGS}" \
   ./pkg/deej/cmd
 
 echo "Building installer"

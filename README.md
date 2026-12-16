@@ -168,7 +168,7 @@ The board sends one line many times each second over USB serial. Each line has o
 You need Go 1.22 or newer. On Windows, run this in the repository folder:
 
 ```
-go build -ldflags "-H=windowsgui -s -w" -o deej.exe ./pkg/deej/cmd
+go build -ldflags "-H=windowsgui" -o deej.exe ./pkg/deej/cmd
 ```
 
 - [docs/BUILDING.md](docs/BUILDING.md): Linux, macOS and the installer.
