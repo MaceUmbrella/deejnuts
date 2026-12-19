@@ -49,6 +49,7 @@ type Deej struct {
 
 	// hotkey thread (windows) and the last known "board connected" state
 	hotkeyThreadID    atomic.Uint32
+	micPush           micPushState
 	boardWasConnected atomic.Bool
 
 	overlay *volumeOverlay
@@ -316,6 +317,9 @@ func (d *Deej) stop() error {
 	removeInstanceFile()
 
 	d.config.StopWatchingConfigFile()
+	if err := d.micPush.Shutdown(); err != nil {
+		d.logger.Warnw("Could not put back the microphone mute state", "error", err)
+	}
 	d.serial.Stop()
 	d.integ.stop()
 

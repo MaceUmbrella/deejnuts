@@ -50,6 +50,13 @@ func (s *settingsServer) handleMenu(r *http.Request) (interface{}, error) {
 				d.logger.Warnw("Microphone mute failed", "error", err)
 			}
 		}()
+	case "add-focused":
+		go func() {
+			defer recoverCrash()
+			if err := d.AddLastForegroundApp(); err != nil {
+				d.logger.Warnw("Add the app in front failed", "error", err)
+			}
+		}()
 	case "quit":
 		later(d.signalStop)
 	default:

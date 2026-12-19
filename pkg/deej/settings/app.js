@@ -953,6 +953,24 @@ function renderKeyboard() {
   $("outputHotkey").value = prettyHotkey(h.switchOutput || "");
   $("micMuteHotkey").value = prettyHotkey(h.micMute || "");
   $("micCard").hidden = !(inputs.supported);
+  $("micPushHotkey").value = prettyHotkey(h.micPush || "");
+  $("addFocusedHotkey").value = prettyHotkey(h.addFocused || "");
+  $("micPushModeRow").hidden = !h.micPush;
+  mountDropdown("micPushMode", {
+    label: "Mode of the push key", value: h.micPushMode || "talk",
+    options: [
+      { value: "talk", label: "Push to talk", hint: "Muted until you hold the key" },
+      { value: "mute", label: "Push to mute", hint: "On until you hold the key" },
+    ],
+    onchange: (v) => { h.micPushMode = v; renderKeyboard(); changed(); },
+  });
+  const sliderCount = Math.max(draft.config.sliders.length, 1);
+  if ((h.addFocusedSlider || 0) >= sliderCount) h.addFocusedSlider = 0;
+  mountDropdown("addFocusedSlider", {
+    label: "Slider that gets the app", value: String(h.addFocusedSlider || 0),
+    options: Array.from({ length: sliderCount }, (_, i) => ({ value: String(i), label: sliderName(i) })),
+    onchange: (v) => { h.addFocusedSlider = parseInt(v, 10); renderKeyboard(); changed(); },
+  });
   $("nextModeHotkey").value = prettyHotkey(h.nextMode || "");
   $("previousModeHotkey").value = prettyHotkey(h.previousMode || "");
   renderOutputs();
@@ -1028,7 +1046,7 @@ function captureHotkey(e, field = "pause") {
     toast(`${prettyHotkey(combo)} is a keyboard slider key. Select a different shortcut.`, true);
     return;
   }
-  const other = ["pause", "switchOutput", "micMute", "nextMode", "previousMode"].filter((f) => f !== field).map((f) => h[f]).find((v) => v && v === combo);
+  const other = ["pause", "switchOutput", "micMute", "micPush", "addFocused", "nextMode", "previousMode"].filter((f) => f !== field).map((f) => h[f]).find((v) => v && v === combo);
   if (other) { toast(`${prettyHotkey(combo)} is already another shortcut. Select a different shortcut.`, true); return; }
   h[field] = combo;
   renderKeyboard();
@@ -1546,6 +1564,10 @@ async function loadState() {
   c.hotkeys = c.hotkeys || { pause: "", keyboardSliders: false };
   c.hotkeys.switchOutput = c.hotkeys.switchOutput || "";
   c.hotkeys.micMute = c.hotkeys.micMute || "";
+  c.hotkeys.micPush = c.hotkeys.micPush || "";
+  c.hotkeys.micPushMode = c.hotkeys.micPushMode || "talk";
+  c.hotkeys.addFocused = c.hotkeys.addFocused || "";
+  c.hotkeys.addFocusedSlider = c.hotkeys.addFocusedSlider || 0;
   c.hotkeys.nextMode = c.hotkeys.nextMode || "";
   c.hotkeys.previousMode = c.hotkeys.previousMode || "";
   c.audioOutput = c.audioOutput || { devices: [] };
@@ -1808,6 +1830,12 @@ function wire() {
   $("micMuteHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
   $("micMuteHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
   $("clearMicMuteHotkey").onclick = () => { draft.config.hotkeys.micMute = ""; renderKeyboard(); changed(); };
+  for (const [id, clearId, field] of [["micPushHotkey", "clearMicPushHotkey", "micPush"], ["addFocusedHotkey", "clearAddFocusedHotkey", "addFocused"]]) {
+    $(id).onkeydown = (e) => captureHotkey(e, field);
+    $(id).onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
+    $(id).onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
+    $(clearId).onclick = () => { draft.config.hotkeys[field] = ""; renderKeyboard(); changed(); };
+  }
   $("outputHotkey").onkeydown = (e) => captureHotkey(e, "switchOutput");
   $("outputHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
   $("outputHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };

@@ -49,6 +49,7 @@ func auditOverrides() map[string]interface{} {
 		"Hotkeys.SliderModifiers":      "ctrl+shift",
 		"Hotkeys.SliderStep":           10,
 		"Hotkeys.SliderStart":          sliderStartRemember,
+		"Hotkeys.MicPushMode":          micPushMute,
 		"Modes.Limits.Max":             40,
 		"Outputs.Slider":               1,
 		"Outputs.Type":                 outputTypeOSC,

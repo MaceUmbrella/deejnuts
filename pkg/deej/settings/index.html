@@ -317,6 +317,31 @@
               <button class="btn small ghost" id="clearMicMuteHotkey">Clear</button>
             </div>
           </div>
+          <div class="setting">
+            <div class="text"><strong>Push to talk or push to mute</strong><span class="muted small block">Click the box, then push the keys. Hold the key to use the mode below. When the box is empty, this is off.</span></div>
+            <div class="row" style="flex-wrap:nowrap">
+              <input type="text" id="micPushHotkey" class="hotkey" readonly placeholder="Off">
+              <button class="btn small ghost" id="clearMicPushHotkey">Clear</button>
+            </div>
+          </div>
+          <div class="setting" id="micPushModeRow">
+            <div class="text"><strong>Mode of the push key</strong><span class="muted small block">Talk: the microphone is muted until you hold the key. Mute: the microphone is on until you hold the key. The mute shortcut and the tray row change the state when the key is not held. When you turn this off or quit deej nuts, the microphone goes back to its old state.</span></div>
+            <div class="dd-slot" id="micPushMode"></div>
+          </div>
+        </div>
+        <div class="card" id="addAppCard">
+          <h3>Add the app in front</h3>
+          <div class="setting">
+            <div class="text"><strong>Add the app in front to a slider</strong><span class="muted small block">Click the box, then push the keys. The app that is in front is added to the slider below. The tray menu also has this row.</span></div>
+            <div class="row" style="flex-wrap:nowrap">
+              <input type="text" id="addFocusedHotkey" class="hotkey" readonly placeholder="Off">
+              <button class="btn small ghost" id="clearAddFocusedHotkey">Clear</button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="text"><strong>Slider that gets the app</strong><span class="muted small block">If the app is already on the slider, nothing changes.</span></div>
+            <div class="dd-slot" id="addFocusedSlider"></div>
+          </div>
         </div>
         <div class="card" id="outputCard" hidden>
           <h3>Sound output</h3>

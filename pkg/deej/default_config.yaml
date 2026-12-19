@@ -93,11 +93,18 @@ slider_options: {}
 
 # global shortcuts (Windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by
 # slider_step percent, 2/w slider 2, and so on. slider_start: current (start from the app volume),
-# remember (last positions) or full (apps at 100%, master is not changed)
+# remember (last positions) or full (apps at 100%, master is not changed).
+# mic_push: a key to hold. mic_push_mode talk = the microphone is muted unless you hold the key;
+# mute = the microphone is on unless you hold the key (empty mic_push = off).
+# add_focused: a shortcut that adds the app in front to slider number add_focused_slider (0 = first)
 hotkeys:
   pause: ctrl+shift+alt+p
   switch_output: ""
   mic_mute: ""
+  mic_push: ""
+  mic_push_mode: talk
+  add_focused: ""
+  add_focused_slider: 0
   keyboard_sliders: false
   slider_modifiers: alt+shift
   slider_keys: steps

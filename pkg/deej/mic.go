@@ -114,6 +114,21 @@ func (d *Deej) ToggleMicMute() (bool, error) {
 	micMuteLock.Lock()
 	defer micMuteLock.Unlock()
 
+	// push-to-talk or push-to-mute is on: the toggle changes the resting state
+	if d.micPush.Active() {
+		rest, err := d.micPush.ToggleRest()
+		if err != nil {
+			d.logger.Warnw("Could not change the microphone mute state", "error", err)
+			return rest, fmt.Errorf("Windows did not accept the change.")
+		}
+		if rest {
+			d.notifier.Notify("Microphone muted", "Apps hear you only while you hold the push key.")
+		} else {
+			d.notifier.Notify("Microphone on", "Apps hear you until you hold the push key.")
+		}
+		return rest, nil
+	}
+
 	muted, err := micMuted()
 	if err != nil {
 		d.logger.Warnw("Could not read the microphone mute state", "error", err)

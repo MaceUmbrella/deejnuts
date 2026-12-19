@@ -3,6 +3,7 @@ package deej
 import (
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/lxn/win"
 	"golang.org/x/sys/windows"
@@ -12,6 +13,7 @@ var (
 	procRegisterHotKey     = user32.NewProc("RegisterHotKey")
 	procUnregisterHotKey   = user32.NewProc("UnregisterHotKey")
 	procPostThreadMessageW = user32.NewProc("PostThreadMessageW")
+	procGetAsyncKeyState   = user32.NewProc("GetAsyncKeyState")
 )
 
 const (
@@ -27,6 +29,8 @@ const (
 	hotkeyNextID    = 3
 	hotkeyPrevID    = 4
 	hotkeyMicID     = 5
+	hotkeyPushID    = 6
+	hotkeyAddAppID  = 7
 	hotkeyModeID    = 10  // + index of the mode, up to 49
 	hotkeySliderID  = 100 // + slider*4 + level
 )
@@ -163,6 +167,25 @@ func (d *Deej) startHotkeys() {
 					}
 				}
 			}
+			for _, ex := range []struct {
+				id       int
+				shortcut string
+				what     string
+				on       bool
+			}{{hotkeyPushID, hk.MicPush, "microphone push", micSupported}, {hotkeyAddAppID, hk.AddFocused, "add app to a slider", true}} {
+				if !ex.on {
+					continue
+				}
+				if mods, vk, ok := parseHotkey(ex.shortcut); ok {
+					if r, _, _ := procRegisterHotKey.Call(0, uintptr(ex.id), uintptr(mods|modNoRepeat), uintptr(vk)); r != 0 {
+						registered = append(registered, ex.id)
+					} else {
+						failed = append(failed, ex.shortcut)
+						d.logger.Warnw("Couldn't register a shortcut, another app may use it", "what", ex.what, "shortcut", ex.shortcut)
+					}
+				}
+			}
+			go d.applyMicPush()
 			for _, nm := range []struct {
 				id       int
 				shortcut string
@@ -245,6 +268,25 @@ func (d *Deej) startHotkeys() {
 							d.logger.Warnw("Microphone mute shortcut failed", "error", err)
 						}
 					}()
+				case id == hotkeyPushID:
+					_, vk, _ := parseHotkey(d.config.Hotkeys.MicPush)
+					go func() {
+						defer d.recoverFromPanic()
+						down := func() bool {
+							r, _, _ := procGetAsyncKeyState.Call(uintptr(vk))
+							return r&0x8000 != 0
+						}
+						if err := d.micPush.Press(down, time.Sleep); err != nil {
+							d.logger.Warnw("Microphone push key failed", "error", err)
+						}
+					}()
+				case id == hotkeyAddAppID:
+					go func() {
+						defer d.recoverFromPanic()
+						if err := d.AddForegroundApp(); err != nil {
+							d.logger.Warnw("Add app shortcut failed", "error", err)
+						}
+					}()
 				case id == hotkeyNextID || id == hotkeyPrevID:
 					forward := id == hotkeyNextID
 					go func() {
@@ -275,6 +317,7 @@ func (d *Deej) startHotkeys() {
 	}()
 
 	tid := <-threadID
+	d.trackForeground()
 	reload := d.config.SubscribeToChanges()
 	go func() {
 		defer recoverCrash()

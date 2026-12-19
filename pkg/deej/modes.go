@@ -305,6 +305,7 @@ func validateModes(ec *EditableConfig) error {
 		keys[k] = "the microphone shortcut"
 	}
 	for _, g := range []struct{ shortcut, label string }{
+		{ec.Hotkeys.MicPush, "the microphone push key"}, {ec.Hotkeys.AddFocused, "the add app shortcut"},
 		{ec.Hotkeys.NextMode, "the next mode shortcut"}, {ec.Hotkeys.PreviousMode, "the previous mode shortcut"},
 	} {
 		k := hotkeyKey(g.shortcut)

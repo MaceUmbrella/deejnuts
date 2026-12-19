@@ -31,12 +31,16 @@ const configKeyHotkeys = "hotkeys"
 
 // Hotkeys holds the keyboard shortcut settings
 type Hotkeys struct {
-	Pause           string `json:"pause"`           // e.g. "ctrl+shift+alt+p", empty = off
-	SwitchOutput    string `json:"switchOutput"`    // shortcut that switches the sound output, empty = off
-	MicMute         string `json:"micMute"`         // shortcut that mutes and unmutes the microphone, empty = off
-	NextMode        string `json:"nextMode"`        // shortcut for the next mode (Default, mode 1, ... then Default again), empty = off
-	PreviousMode    string `json:"previousMode"`    // shortcut for the previous mode, empty = off
-	KeyboardSliders bool   `json:"keyboardSliders"` // modifiers + 1/Q/A/Z (slider 1), 2/W/S/X (slider 2)... (off while a board is connected)
+	Pause            string `json:"pause"`            // e.g. "ctrl+shift+alt+p", empty = off
+	SwitchOutput     string `json:"switchOutput"`     // shortcut that switches the sound output, empty = off
+	MicMute          string `json:"micMute"`          // shortcut that mutes and unmutes the microphone, empty = off
+	MicPush          string `json:"micPush"`          // push-to-talk / push-to-mute key, empty = off
+	MicPushMode      string `json:"micPushMode"`      // "talk" (mic muted unless the key is held) or "mute" (mic on unless the key is held)
+	AddFocused       string `json:"addFocused"`       // shortcut that adds the app in front to a slider, empty = off
+	AddFocusedSlider int    `json:"addFocusedSlider"` // slider that gets the app, 0 = first slider
+	NextMode         string `json:"nextMode"`         // shortcut for the next mode (Default, mode 1, ... then Default again), empty = off
+	PreviousMode     string `json:"previousMode"`     // shortcut for the previous mode, empty = off
+	KeyboardSliders  bool   `json:"keyboardSliders"`  // modifiers + 1/Q/A/Z (slider 1), 2/W/S/X (slider 2)... (off while a board is connected)
 
 	// SliderModifiers are held with the keyboard slider keys, e.g. "ctrl+shift"
 	SliderModifiers string `json:"sliderModifiers"`
@@ -55,6 +59,9 @@ const (
 	sliderKeysSteps  = "steps"
 	sliderKeysLevels = "levels" // old value, read as steps
 
+	micPushTalk = "talk"
+	micPushMute = "mute"
+
 	sliderStartCurrent  = "current"
 	sliderStartRemember = "remember"
 	sliderStartFull     = "full"
@@ -66,6 +73,7 @@ const (
 func defaultHotkeys() Hotkeys {
 	return Hotkeys{
 		Pause:           "ctrl+shift+alt+p",
+		MicPushMode:     micPushTalk,
 		SliderModifiers: defaultSliderModifiers,
 		SliderKeys:      sliderKeysSteps,
 		SliderStart:     sliderStartCurrent,
@@ -83,6 +91,19 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 	}
 	if v, ok := raw["mic_mute"]; ok {
 		h.MicMute = strings.ToLower(strings.TrimSpace(v))
+	}
+	if v, ok := raw["mic_push"]; ok {
+		h.MicPush = strings.ToLower(strings.TrimSpace(v))
+	}
+	switch v := strings.ToLower(strings.TrimSpace(raw["mic_push_mode"])); v {
+	case micPushTalk, micPushMute:
+		h.MicPushMode = v
+	}
+	if v, ok := raw["add_focused"]; ok {
+		h.AddFocused = strings.ToLower(strings.TrimSpace(v))
+	}
+	if v, err := strconv.Atoi(strings.TrimSpace(raw["add_focused_slider"])); err == nil && v >= 0 {
+		h.AddFocusedSlider = v
 	}
 	if v, ok := raw["next_mode"]; ok {
 		h.NextMode = strings.ToLower(strings.TrimSpace(v))
@@ -109,7 +130,7 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 
 func (h Hotkeys) normalized() Hotkeys {
 	return hotkeysFromMap(map[string]string{
-		"pause": h.Pause, "switch_output": h.SwitchOutput, "mic_mute": h.MicMute, "next_mode": h.NextMode, "previous_mode": h.PreviousMode, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
+		"pause": h.Pause, "switch_output": h.SwitchOutput, "mic_mute": h.MicMute, "mic_push": h.MicPush, "mic_push_mode": h.MicPushMode, "add_focused": h.AddFocused, "add_focused_slider": strconv.Itoa(h.AddFocusedSlider), "next_mode": h.NextMode, "previous_mode": h.PreviousMode, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
 		"slider_modifiers": h.SliderModifiers, "slider_keys": h.SliderKeys, "slider_step": strconv.Itoa(h.SliderStep), "slider_start": h.SliderStart,
 	})
 }

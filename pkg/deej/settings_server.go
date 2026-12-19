@@ -714,6 +714,9 @@ func validateEditableConfig(ec *EditableConfig) error {
 			return fmt.Errorf("The microphone shortcut must be different from the other shortcuts.")
 		}
 	}
+	if err := validateNewShortcuts(ec); err != nil {
+		return err
+	}
 	for _, nm := range []struct{ shortcut, what string }{{ec.Hotkeys.NextMode, "next mode"}, {ec.Hotkeys.PreviousMode, "previous mode"}} {
 		if s := strings.TrimSpace(nm.shortcut); s != "" && !validHotkey(s) {
 			return fmt.Errorf("The %s shortcut is not valid. Use modifier keys and one key, for example ctrl+alt+n.", nm.what)
