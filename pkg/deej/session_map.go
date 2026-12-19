@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -47,6 +48,10 @@ type sessionMap struct {
 	// on-screen prompt for locked sliders (set when the overlay starts), guarded by rampLock
 	showLock func(slider int, title string, text string)
 	hideLock func(slider int)
+
+	// closed by release, so background work (the start retries) ends at once
+	done     chan struct{}
+	doneOnce sync.Once
 
 	// session keys seen in the previous scan, to spot newly opened apps
 	knownKeys map[string]bool
@@ -109,6 +114,7 @@ func newSessionMap(deej *Deej, logger *zap.SugaredLogger, sessionFinder SessionF
 		rampUntil:     map[Session]time.Time{},
 		knownKeys:     map[string]bool{},
 		sessionFinder: sessionFinder,
+		done:          make(chan struct{}),
 	}
 
 	if deej != nil && deej.serial != nil {
@@ -138,16 +144,25 @@ func (m *sessionMap) initialize() error {
 
 // retryFirstScan scans again with backoff until the audio service answers, then makes every slider apply
 func (m *sessionMap) retryFirstScan() {
-	tries, err := retryWithBackoff(startRetryDelays, time.Sleep,
+	tries, err := retryUntilDone(startRetryDelays, m.done,
 		func() error {
 			m.refreshLock.Lock()
 			defer m.refreshLock.Unlock()
+			select {
+			case <-m.done:
+				return errRetryStopped // released while this call waited for the lock
+			default:
+			}
 			m.clear()
 			return m.getAndAddSessions()
 		},
 		func(n int, wait time.Duration, err error) {
 			m.logger.Debugw("Audio scan failed, retrying", "attempt", n, "wait", wait, "error", err)
 		})
+	if errors.Is(err, errRetryStopped) {
+		m.logger.Debugw("Stopped the start retries", "tries", tries)
+		return
+	}
 	// the first call to this func already failed once, so tries counts only the retries
 	if err != nil {
 		m.logger.Warnw("Audio is still not ready, giving up the start retries", "tries", tries, "error", err)
@@ -161,6 +176,9 @@ func (m *sessionMap) retryFirstScan() {
 }
 
 func (m *sessionMap) release() error {
+	if m.done != nil {
+		m.doneOnce.Do(func() { close(m.done) })
+	}
 	if err := m.sessionFinder.Release(); err != nil {
 		m.logger.Warnw("Failed to release session finder during session map release", "error", err)
 		return fmt.Errorf("release session finder during release: %w", err)

@@ -52,6 +52,44 @@ func TestRetryWithBackoff(t *testing.T) {
 	}
 }
 
+func TestRetryUntilDoneStopsAtOnce(t *testing.T) {
+	done := make(chan struct{})
+	calls := 0
+	finished := make(chan error, 1)
+	go func() {
+		_, err := retryUntilDone([]time.Duration{time.Minute, time.Minute}, done,
+			func() error { calls++; return errors.New("no device") }, nil)
+		finished <- err
+	}()
+	time.Sleep(50 * time.Millisecond) // it waits for the first minute now
+	close(done)
+	select {
+	case err := <-finished:
+		if !errors.Is(err, errRetryStopped) {
+			t.Fatalf("err = %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the retry did not stop")
+	}
+	if calls != 1 {
+		t.Fatalf("attempts = %d, want 1", calls)
+	}
+	// already stopped: no attempt at all
+	if tries, err := retryUntilDone(startRetryDelays, done, func() error { t.Error("attempt after stop"); return nil }, nil); tries != 0 || !errors.Is(err, errRetryStopped) {
+		t.Errorf("tries=%d err=%v", tries, err)
+	}
+	// a nil done works like the plain retry
+	n := 0
+	if _, err := retryUntilDone([]time.Duration{time.Millisecond}, nil, func() error {
+		if n++; n < 2 {
+			return errors.New("x")
+		}
+		return nil
+	}, nil); err != nil || n != 2 {
+		t.Errorf("nil done: err=%v n=%d", err, n)
+	}
+}
+
 func TestStartRetryDelaysTotal(t *testing.T) {
 	var total time.Duration
 	for _, d := range startRetryDelays {
