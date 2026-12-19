@@ -3,6 +3,10 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.1.3 (2026-12-18)
+
+- Fixed: deej reads config.yaml in only one place at a time. Before, a change to the file could make two parts of deej read it at the same time. This can cause wrong settings or a crash.
+
 ## 2.1.2 (2026-12-15)
 
 - Fixed: Windows Defender can stop deej with a false virus alert. deej.exe now has full file details (name, company, version) and a better manifest.

@@ -123,7 +123,10 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		ec.NoiseReduction = "default"
 	}
 
+	// viper is not safe for concurrent use: Load may be reading the file right now
+	cc.loadLock.Lock()
 	userMapping := cc.userConfig.GetStringMapStringSlice(configKeySliderMapping)
+	cc.loadLock.Unlock()
 
 	maxIdx := -1
 	for key := range userMapping {

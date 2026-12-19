@@ -13,19 +13,19 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "2.1.2.0",
-          "product_version": "2.1.2.0"
+          "file_version": "2.1.3.0",
+          "product_version": "2.1.3.0"
         },
         "info": {
           "0409": {
             "CompanyName": "deej nuts (community build)",
             "FileDescription": "deej nuts - Arduino slider volume mixer",
-            "FileVersion": "2.1.2.0",
+            "FileVersion": "2.1.3.0",
             "InternalName": "deej",
             "LegalCopyright": "Copyright (c) Omri Harel and deej nuts contributors. MIT License.",
             "OriginalFilename": "deej.exe",
             "ProductName": "deej nuts",
-            "ProductVersion": "2.1.2.0",
+            "ProductVersion": "2.1.3.0",
             "Comments": "https://github.com/MaceUmbrella/deejnuts"
           }
         }

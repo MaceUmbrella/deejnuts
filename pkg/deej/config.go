@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,7 @@ type CanonicalConfig struct {
 	// reload bookkeeping: hash of the file content loaded last, a trailing debounce timer, and the
 	// time until which a reload is expected to come from our own Save
 	reloadLock    sync.Mutex
+	loadLock      sync.Mutex // one Load at a time: viper is not safe for concurrent use
 	loadedHash    [32]byte
 	reloadTimer   *time.Timer
 	ownWriteUntil time.Time
@@ -163,6 +165,9 @@ func NewConfig(logger *zap.SugaredLogger, notifier Notifier) (*CanonicalConfig, 
 
 // Load reads deej's config files from disk and tries to parse them
 func (cc *CanonicalConfig) Load() error {
+	cc.loadLock.Lock()
+	defer cc.loadLock.Unlock()
+
 	cc.logger.Debugw("Loading config", "path", userConfigFilepath)
 
 	// make sure it exists
@@ -259,28 +264,62 @@ const (
 func (cc *CanonicalConfig) WatchConfigFileChanges() {
 	cc.logger.Debugw("Starting to watch user config file for changes", "path", userConfigFilepath)
 
-	// establish watch using viper as opposed to doing it ourselves
-	cc.userConfig.WatchConfig()
-	cc.userConfig.OnConfigChange(func(event fsnotify.Event) {
-		if event.Op&(fsnotify.Write|fsnotify.Create) == 0 {
+	// our own watcher, not viper.WatchConfig: viper's watcher calls ReadInConfig in its own
+	// goroutine, at the same time as our Load reads the same viper instance (a data race). now
+	// only Load touches viper, one call at a time (loadLock)
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		cc.logger.Warnw("Failed to start config file watcher", "error", err)
+		<-cc.stopWatcherChannel
+		return
+	}
+	defer watcher.Close()
+
+	// watch the folder, not the file: editors that save with a rename replace the file, and a
+	// watch on the old file would stop
+	dir := filepath.Dir(userConfigFilepath)
+	if err := watcher.Add(dir); err != nil {
+		cc.logger.Warnw("Failed to watch config folder", "error", err, "dir", dir)
+		<-cc.stopWatcherChannel
+		return
+	}
+	target := filepath.Clean(userConfigFilepath)
+
+	for {
+		select {
+		case event, ok := <-watcher.Events:
+			if !ok {
+				return
+			}
+			if filepath.Clean(event.Name) != target || event.Op&(fsnotify.Write|fsnotify.Create) == 0 {
+				continue
+			}
+
+			// editors and os.WriteFile write a file in several steps (truncate, write, ...): wait
+			// until the events stop, then reload once
+			cc.reloadLock.Lock()
+			if cc.reloadTimer != nil {
+				cc.reloadTimer.Stop()
+			}
+			cc.reloadTimer = time.AfterFunc(reloadDebounce, cc.reloadIfChanged)
+			cc.reloadLock.Unlock()
+
+		case err, ok := <-watcher.Errors:
+			if !ok {
+				return
+			}
+			cc.logger.Warnw("Config file watcher error", "error", err)
+
+		case <-cc.stopWatcherChannel:
+			cc.logger.Debug("Stopping user config file watcher")
+			cc.stopReloadTimer()
 			return
 		}
+	}
+}
 
-		// editors and os.WriteFile write a file in several steps (truncate, write, ...): wait until
-		// the events stop, then reload once
-		cc.reloadLock.Lock()
-		if cc.reloadTimer != nil {
-			cc.reloadTimer.Stop()
-		}
-		cc.reloadTimer = time.AfterFunc(reloadDebounce, cc.reloadIfChanged)
-		cc.reloadLock.Unlock()
-	})
-
-	// wait till they stop us
-	<-cc.stopWatcherChannel
-	cc.logger.Debug("Stopping user config file watcher")
-	cc.userConfig.OnConfigChange(nil)
-
+// stopReloadTimer cancels a pending debounced reload
+func (cc *CanonicalConfig) stopReloadTimer() {
 	cc.reloadLock.Lock()
 	if cc.reloadTimer != nil {
 		cc.reloadTimer.Stop()

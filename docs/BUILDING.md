@@ -39,7 +39,7 @@ go build -ldflags "-H=windowsgui" -o deej.exe ./pkg/deej/cmd
 
 The file details, icon and manifest come from `pkg/deej/cmd/rsrc_windows_amd64.syso`. To make it again (for
 example for a new version), run `go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64 --in winres/winres.json
---out pkg/deej/cmd/rsrc --product-version 2.1.2.0 --file-version 2.1.2.0`. `installer/build-installer.sh` does this.
+--out pkg/deej/cmd/rsrc --product-version 2.1.3.0 --file-version 2.1.3.0`. `installer/build-installer.sh` does this.
 Do not strip the exe (`-s -w`): Windows Defender's ML is more likely to flag a stripped, unsigned Go exe.
 
 `-H=windowsgui` hides the console window. Leave it out while debugging to see the log output.
