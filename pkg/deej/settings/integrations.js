@@ -50,7 +50,7 @@ function paintIntegrationStatus() {
 function outputSame(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
 function paintOutputStatus(row, i) {
-  const node = row.querySelector(".output-status");
+  const node = row.querySelector("[role=status]");
   const mine = draft.config.outputs[i];
   const savedRow = saved.config.outputs[i];
   if (!savedRow || !outputSame(mine, savedRow)) { setStatusLine(node, null, "Save to use this output."); return; }

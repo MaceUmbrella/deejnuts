@@ -270,7 +270,7 @@ html.nav-collapsed .nav .count {
 .btn.small { padding: 0.25rem 0.6rem; font-size: 0.875rem; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-select, input[type=search], input[type=text] {
+select, input[type=search], input[type=text], input[type=number], input[type=password] {
   font: inherit; color: var(--text); background: var(--raised);
   border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.45rem 0.65rem; width: 100%;
   transition: border-color var(--t2), box-shadow var(--t2), background-color var(--t3);
@@ -288,6 +288,7 @@ select.inline { width: auto; }
   padding: 0.75rem 0; border-top: 1px solid var(--line);
 }
 .card > h3 + .setting, .card > .setting:first-child, #automationRows > .setting:first-child { border-top: 0; padding-top: 0.2rem; }
+.card > .setting.first-visible { border-top: 0; padding-top: 0.2rem; }
 .setting > .text { flex: 1 1 14rem; min-width: 0; }
 label.setting { cursor: pointer; }
 

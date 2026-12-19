@@ -636,6 +636,7 @@ function renderConnection() {
   switchRow("noBoard", c.noBoard);
   for (const id of ["healthCard", "flashCard"]) $(id).hidden = !!c.noBoard;
   for (const n of $("connectionCard").querySelectorAll(".board-only")) n.hidden = !!c.noBoard;
+  { const cc = $("connectionCard"); let first = true; for (const n of cc.children) { n.classList.remove("first-visible"); if (first && !n.hidden && n.classList.contains("setting")) n.classList.add("first-visible"); if (!n.hidden) first = false; } }
   $("useBoardCard").hidden = !c.noBoard;
   const rates = [9600, 19200, 38400, 57600, 115200];
   if (!rates.includes(c.baudRate)) rates.push(c.baudRate);
