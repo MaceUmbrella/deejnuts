@@ -3,6 +3,13 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.2.1 (2026-12-19)
+
+- Fixed: in 2.2.0, deej stopped (crashed) when the volume popup came on the screen. Update to 2.2.1.
+- Fixed: closing the connection to OBS can no longer wait for many seconds.
+- Fixed: deej finds Voicemeeter when you install it while deej runs.
+- Fixed: a rare problem when two Program a board requests came at the same time.
+
 ## 2.2.0 (2026-12-19)
 
 - New: Other apps page. Sliders can control OBS sources and Voicemeeter strips and buses. Sliders can also send their value to other programs and devices (HTTP, MQTT or OSC), for example smart lights or Home Assistant.
