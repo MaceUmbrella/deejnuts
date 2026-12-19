@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"strings"
 	"fmt"
 	"os/exec"
 )
@@ -29,6 +30,39 @@ func (d *Deej) OpenSettings() {
 
 	d.logger.Info("Opening settings window")
 	showSettingsWindow(d.logger.Named("settings"), d.settings.url)
+}
+
+// OpenSettingsPage shows the settings window on one page (a name like "connection")
+func (d *Deej) OpenSettingsPage(page string) {
+	if d.settings == nil || !validSettingsPage(page) {
+		d.OpenSettings()
+		return
+	}
+	d.logger.Infow("Opening settings window", "page", page)
+	showSettingsWindow(d.logger.Named("settings"), d.settings.url+"#"+page)
+}
+
+// validSettingsPage allows only plain page names (lower-case letters), so a page never adds
+// anything else to the url or to the script that switches the page
+func validSettingsPage(page string) bool {
+	if page == "" || len(page) > 32 {
+		return false
+	}
+	for _, c := range page {
+		if c < 'a' || c > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// settingsPageFromURL returns the #page part of a settings url, if it is a valid page name
+func settingsPageFromURL(url string) string {
+	i := strings.LastIndexByte(url, '#')
+	if i < 0 || !validSettingsPage(url[i+1:]) {
+		return ""
+	}
+	return url[i+1:]
 }
 
 func startDetached(name string, args ...string) error {

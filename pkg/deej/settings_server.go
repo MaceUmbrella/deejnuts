@@ -421,7 +421,16 @@ func (s *settingsServer) handleShow(r *http.Request) (interface{}, error) {
 	if r.Method != http.MethodPost {
 		return nil, fmt.Errorf("use POST")
 	}
-	go s.deej.OpenSettings()
+	// optional body {"page": "connection"}: open on that page (an empty body is fine)
+	var req struct {
+		Page string `json:"page"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	if req.Page != "" {
+		go s.deej.OpenSettingsPage(req.Page)
+	} else {
+		go s.deej.OpenSettings()
+	}
 	return map[string]bool{"ok": true}, nil
 }
 

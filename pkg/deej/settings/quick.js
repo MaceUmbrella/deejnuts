@@ -336,6 +336,8 @@ async function refreshState() {
     sec.querySelector(".q-sec-head").onclick = () => toggleSection(sec.dataset.sec);
   }
   $("openSettings").onclick = () => api("/api/show", { method: "POST" }).catch((e) => toast(e.message, true));
+  // the connection status opens the Board page of the settings
+  $("status").onclick = () => api("/api/show", { method: "POST", body: JSON.stringify({ page: "connection" }) }).catch((e) => toast(e.message, true));
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (typeof window.deejClose === "function") window.deejClose();

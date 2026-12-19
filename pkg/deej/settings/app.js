@@ -128,6 +128,10 @@ function switchRow(id, checked) { const n = $(id); if (n) n.checked = !!checked;
 
 // ---------- navigation ----------
 
+// the status pill in the header opens the Board page. the Go side calls deejShowPage when the quick
+// popup's status asks for a page while this window is already open
+window.deejShowPage = (name) => { if (document.querySelector(`section.page[data-page="${name}"]`)) showPage(name); };
+
 function showPage(name) {
   const changedPage = page !== name || document.querySelector(`section.page[data-page="${name}"]`).hidden;
   page = name;
@@ -1845,6 +1849,7 @@ async function loadChangelog() {
     loadChangelog();
     renderPorts();
     $("loading").hidden = true;
+    $("status").onclick = () => showPage("connection");
     const OLD_PAGES = { automations: "apps" }; // old links keep working
     const hash = location.hash.slice(1);
     const wanted = OLD_PAGES[hash] || hash;

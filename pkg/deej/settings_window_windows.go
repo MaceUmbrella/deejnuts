@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"strconv"
 	"math"
 	"os"
 	"path/filepath"
@@ -81,6 +82,10 @@ func showSettingsWindow(logger *zap.SugaredLogger, url string) {
 		if sw.hwnd != 0 {
 			win.ShowWindow(sw.hwnd, win.SW_RESTORE)
 			win.SetForegroundWindow(sw.hwnd)
+		}
+		// a url with #page (from the quick popup's status) also switches the open window to it
+		if view, page := sw.view, settingsPageFromURL(url); view != nil && page != "" {
+			view.Dispatch(func() { view.Eval("window.deejShowPage && window.deejShowPage(" + strconv.Quote(page) + ")") })
 		}
 		sw.lock.Unlock()
 		return

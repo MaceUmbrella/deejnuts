@@ -239,7 +239,10 @@ html.nav-collapsed .nav .count {
   display: inline-flex; align-items: center; gap: 0.5rem;
   padding: 0.3rem 0.75rem; border-radius: 999px;
   background: var(--chip); font-size: 0.875rem;
+  border: 0; color: inherit; font-family: inherit; cursor: pointer;
 }
+.status:hover { filter: brightness(1.08); }
+.status:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .status .dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--muted); flex: none; transition: background-color var(--t2); }
 .status.ok .dot { background: var(--good); }
 .status.wait .dot { background: var(--warn); animation: pulse 1.2s infinite; }
