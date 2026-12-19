@@ -24,6 +24,12 @@ var errNoBoard = errors.New("serial: no board mode")
 // serialOpen opens a port. tests replace it
 var serialOpen = serial.Open
 
+// port listing and probing for resolvePort (tests replace them)
+var (
+	listPortsForResolve = ListSerialPorts
+	findPortForResolve  = findDeejPort
+)
+
 // SerialIO provides a deej-aware abstraction layer to managing serial I/O
 type SerialIO struct {
 	deej   *Deej
@@ -61,6 +67,12 @@ type SerialIO struct {
 
 	// the port of the last working connection, tried first on reconnect
 	lastGoodPort string
+
+	// a port that opened but sent no deej data (not the board, or a board that hangs): it is not
+	// opened again without a probe, also when it is the chosen com_port. cleared by a good line
+	silentPort string
+	// when the current connection opened (the no-data check counts from here)
+	connectedAt time.Time
 
 	// the port of the last "Board found on" toast, so the same one is not announced again
 	lastToastedPort string
@@ -221,6 +233,7 @@ func (sio *SerialIO) Start() error {
 	sio.stateLock.Lock()
 	sio.justConnected = true
 	sio.lastGoodPort = portName
+	sio.connectedAt = time.Now()
 	sio.health.recordConnect()
 	sio.stateLock.Unlock()
 	// the mode slider picks its mode from the first reading after a connect (not after a reload)
@@ -245,10 +258,24 @@ func (sio *SerialIO) Start() error {
 		defer close(readDone)
 		lineChannel := sio.readLine(namedLogger, connReader, readDone)
 
+		// the board sends at least one line a second (older programs send all the time). a port
+		// that stays silent is not the board, or the board hangs: on Windows a read on it waits
+		// forever, so without this check deej stayed "connected" to it and never looked again
+		silenceCheck := time.NewTicker(time.Second)
+		defer silenceCheck.Stop()
+
 		for {
 			select {
 			case <-sio.stopChannel:
 				sio.close(namedLogger)
+				return
+			case <-silenceCheck.C:
+				if !sio.markSilentIfQuiet(portName, time.Now()) {
+					continue
+				}
+				namedLogger.Warnw("No data from the port, looking for the board again", "after", noDataTimeout)
+				sio.close(namedLogger)
+				sio.scheduleReconnect()
 				return
 			case line, ok := <-lineChannel:
 				if !ok {
@@ -276,7 +303,7 @@ func (sio *SerialIO) resolvePort() (string, error) {
 
 	notFound := fmt.Errorf("no deej board found on any serial port: %w", os.ErrNotExist)
 
-	ports, err := ListSerialPorts()
+	ports, err := listPortsForResolve()
 	if err != nil {
 		if !isAuto {
 			return configured, nil
@@ -296,15 +323,17 @@ func (sio *SerialIO) resolvePort() (string, error) {
 
 	// a chosen port that exists is used as is. when it is gone (the board was plugged into
 	// another usb port and got a new name), look for the board on the other ports
-	if !isAuto && present {
+	sio.stateLock.Lock()
+	silent := sio.silentPort
+	lastGood := sio.lastGoodPort
+	sio.stateLock.Unlock()
+	if !isAuto && present && !strings.EqualFold(configured, silent) {
 		return configured, nil
 	}
 
-	// the port that worked last time opens without a probe: no need to listen to every port
-	sio.stateLock.Lock()
-	lastGood := sio.lastGoodPort
-	sio.stateLock.Unlock()
-	if lastGood != "" {
+	// the port that worked last time opens without a probe: no need to listen to every port.
+	// not when it went silent: the name can belong to another device now
+	if lastGood != "" && !strings.EqualFold(lastGood, silent) {
 		for _, name := range names {
 			if strings.EqualFold(name, lastGood) {
 				return lastGood, nil
@@ -323,7 +352,7 @@ func (sio *SerialIO) resolvePort() (string, error) {
 	sio.logger.Debugw("Looking for the board", "configured", configured, "ports", names)
 
 	probeStarted := time.Now()
-	found, results := findDeejPort(names, sio.deej.config.ConnectionInfo.BaudRate)
+	found, results := findPortForResolve(names, sio.deej.config.ConnectionInfo.BaudRate)
 	if found != nil {
 		sio.stateLock.Lock()
 		sio.lastProbeSummary = ""
@@ -377,6 +406,32 @@ func (sio *SerialIO) resolvePort() (string, error) {
 	}
 
 	return "", notFound
+}
+
+// noDataTimeout is how long an open port may stay without a good deej line before deej closes it
+// and looks for the board again. the board sends at least once a second; Uno and Nano need about
+// 2 s after the open (they reset)
+const noDataTimeout = 5 * time.Second
+
+// markSilentIfQuiet reports if the connection on port has had no good line for noDataTimeout. if
+// so, it marks the port silent, forgets it as the last good port and allows a new probe at once
+func (sio *SerialIO) markSilentIfQuiet(port string, now time.Time) bool {
+	sio.stateLock.Lock()
+	defer sio.stateLock.Unlock()
+	last := sio.lastLineAt
+	if last.Before(sio.connectedAt) {
+		last = sio.connectedAt
+	}
+	if now.Sub(last) < noDataTimeout {
+		return false
+	}
+	sio.silentPort = port
+	if strings.EqualFold(sio.lastGoodPort, port) {
+		sio.lastGoodPort = ""
+	}
+	sio.lastAutoProbeAt = time.Time{}
+	sio.health.recordDisconnect()
+	return true
 }
 
 // rememberProbe says if a probe without a board may skip the next probes of the same ports (for
@@ -798,6 +853,7 @@ func (sio *SerialIO) handleLine(logger *zap.SugaredLogger, line string) {
 			sio.liveValues[i] = float32(n) / 1023.0
 		}
 		sio.lastLineAt = time.Now()
+		sio.silentPort = ""
 		sio.health.recordLine(true, numbers)
 		sio.stateLock.Unlock()
 	}
