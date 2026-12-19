@@ -66,6 +66,16 @@ deej nuts lets you control the volume of your PC with real sliders or knobs. A s
 - Pause hotkey (default Ctrl+Shift+Alt+P). You can turn it off.
 - Keyboard sliders (optional): change the volume with keys in steps. You choose the modifier keys and what the sliders do when deej starts.
 
+### Other apps and audio
+
+- Sliders can control OBS inputs and Voicemeeter strips and buses.
+- Sliders can send their value to other programs and devices (HTTP, MQTT or OSC), for example smart lights.
+- A slider can control one microphone. A shortcut and a tray item mute the microphone.
+- Apps can play on other speakers or headphones.
+- Import the sliders and port of the original deej.
+
+See the [user guide](docs/USER-GUIDE.md) for the steps.
+
 ### Board tools
 
 - Port list and "Find my board". The `com_port: auto` setting finds the board by itself.

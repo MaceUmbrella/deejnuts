@@ -2,7 +2,7 @@
 
 > **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update. Hearing protection is on by default, but set a low volume before you connect the board.
 
-deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 2.0.0.
+deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 2.2.1.
 
 ## Contents
 
@@ -94,6 +94,7 @@ deej nuts lives in the system tray. The icon is grey when no board is connected 
 - **Volume popup** shows or hides the on-screen volume box.
 - **Keyboard sliders** switches the keyboard sliders on or off.
 - **Testing mode** reads the board but does not change the volume.
+- **Mute the microphone** (or **Unmute the microphone**) mutes or unmutes the default microphone.
 - **Sound output** shows the current playback device. Click it to select the next one. It shows only when Windows has two or more playback devices.
 - **Settings** opens the settings window.
 - **Find my board** looks for your board on all ports.
@@ -115,7 +116,7 @@ Push ctrl+shift+alt+p to pause or resume deej nuts. You can change this key in *
 
 ### Volume popup
 
-When you move a slider, a small box shows its name and level. It shows one row for each slider that moves. You can switch it off in **Popup and safety**.
+When you move a slider, a small box shows its name and level. It shows one row for each slider that moves. You can switch it off in **Popup and safety**. You can also change its size, opacity and time on screen there.
 
 ### Hearing protection
 
@@ -140,7 +141,7 @@ You can use deej nuts on a laptop or a PC without a board. Choose **No board** i
 
 Open the settings window from the tray menu or from the quick popup. Use the search box in the side menu to find a setting. Press Ctrl+F to search.
 
-The header has a pause button. It stops all volume changes until you resume. The status dot shows if the board is connected.
+The header has a pause button. It stops all volume changes until you resume. The status dot shows if the board is connected. Click the connection status (for example **Looking for your board**) to open the **Board** page.
 
 ### Sliders
 
@@ -155,6 +156,8 @@ Each slider card has a name box and a target. Select the target and pick apps. O
 - **Everything else**: all apps that are not on a slider.
 - **All games**, **All music players**, **All voice chat apps**, **All browsers**: the slider follows every app of that kind, also new ones.
 - **Mode selector**: the slider picks a mode (see Modes).
+- **Microphone: name**: one microphone that you pick by name. Use it when you have more than one microphone.
+- **OBS: input** and **Voicemeeter: Strip** or **Bus**: these targets come from **Other apps**. See [Other apps](#other-apps).
 
 The picker can also find an app that does not run now. Click **Find an .exe file…** or type the name of the app and push Enter.
 
@@ -239,6 +242,14 @@ Use **Show the volume popup**. The popup shows on the monitor that has your mous
 **Q: How do I move the popup?**
 Select a place in the **Position** picture. Click **Show a preview** to see it.
 
+**Q: What are the size, opacity and time on screen of the popup?**
+- **Size**: choose **Small**, **Normal** or **Large**.
+- **Opacity**: a lower number lets you see more of the screen behind the popup. The range is 50 to 100 percent.
+- **Time on screen**: how long the popup stays after you stop moving a slider. The range is 0.5 to 5 seconds. The default is 1.4 seconds.
+
+**Q: Which screen shows the popup?**
+Use **Show the popup on**. Pick a monitor, or let the popup follow the window that you use.
+
 **Q: What does Smooth volume after reconnect do?**
 When the board connects again, the volume changes slowly. It does not jump. If you switch it off, a warning shows: volume can change fast.
 
@@ -271,11 +282,16 @@ It shows how well the board works. It lists statistics, warnings and the state o
 **Q: What is Testing mode?**
 deej nuts reads the board and shows the values, but it does not change the volume. The mode stops when deej nuts starts again. Without a board, move the test sliders on the screen.
 
-**Q: Can I turn off the lights on my board?**
-Yes. Set **Board lights** to **Off**, or to **Show modes**. With **Show modes**, the L light blinks one time for Default, two times for the first mode, and so on. It blinks slowly when deej is paused. First put the new board program on your board (**Program a board**). On Uno and Nano boards, only the L light changes. On Micro and Leonardo boards, the TX and RX lights also stay off.
+**Q: What do the Board lights choices do?**
+- **Normal**: on Micro and Leonardo boards, the TX and RX lights flash only when you move a slider.
+- **Off**: the lights on the board stay off.
+- **Show modes**: the L light blinks one time for Default, two times for the first mode, and so on. It blinks slowly when deej is paused.
+- **Flash with all data**: the TX and RX lights flash with every line, like the stock program.
+
+First put the new board program on your board (**Program a board**). On Uno and Nano boards, the USB chip controls the TX and RX lights. The board program changes only the L light.
 
 **Q: Can I put the program on a new board?**
-Yes. The **Program a board** card writes a deej sketch to a board. Select the **Port**, the **Board** and the **Number of sliders**. Then click **Write the program**.
+Yes. The **Program a board** card writes a deej sketch to a board. Select the **Port**, the **Board** and the **Number of sliders**. Use the **Lights** choice to set the lights of the new program. The choices are **Flash when a slider moves**, **Always off**, **Show the mode (L light blinks)** and **Flash with all data**. Then click **Write the program**.
 
 **Q: Can I go back to my old board program?**
 Yes. Before **Program a board** writes anything, deej nuts saves a copy of the program on your board. The copies are in the folder **firmware-backups** (click **Open backup folder**). You can also click **Back up my board** at any time. To go back, click **Restore a backup** and select a copy. deej nuts keeps the newest 20 copies. If deej nuts cannot save a copy, it writes nothing. You can then select **Flash without a backup** and try again. With **Use my own .hex file** you can put your own program on the board.
@@ -292,6 +308,12 @@ Click the box in **Switch sound output**. Push the keys that you want. Each push
 
 **Q: How do I select the devices to switch between?**
 In the **Sound output** card, select the devices in **Devices to switch between**. If you select no device, deej nuts uses all active playback devices.
+**Q: How do I mute the microphone with a shortcut?**
+Click the box in **Mute the microphone**, in the **Microphone** card. Push the keys that you want. Each push mutes or unmutes the default microphone. The tray menu has the same item.
+
+**Q: How do I send an app to other speakers?**
+In the **Sound output** card, find **Apps on other speakers**. Add an app and select its output. Remove the row to put the app back on the Windows output.
+
 **Q: What are keyboard sliders?**
 They are sliders that you move with the keyboard. Use them on a laptop or to try deej nuts without a board. Switch them on with **Use keyboard sliders**.
 
@@ -309,6 +331,51 @@ It sets the keyboard sliders when deej nuts starts. The choices are **Use the cu
 
 **Q: Why does Windows refuse my hotkey?**
 Another program or Windows already uses it. Select a different key combination.
+
+### Other apps
+
+The **Other apps** page has three cards: OBS Studio, Voicemeeter and Send slider values. Click **Save** to keep your changes.
+
+**Q: How do I control an OBS input with a slider?**
+1. In OBS, open **Tools** > **WebSocket Server Settings**. Turn on the WebSocket server. OBS 28 or newer is needed.
+2. In deej nuts, open **Other apps**.
+3. Switch on **Connect to OBS**. Enter the **Host**, **Port** and **Password** of the OBS WebSocket server. The default port is 4455.
+4. Click **Save**. The status line under the settings shows if deej nuts is connected.
+5. Open **Sliders**. Select a target for a slider. Under **OBS and Voicemeeter**, select **OBS: <input name>**.
+
+The OBS inputs show in the picker only when deej nuts is connected to OBS.
+
+**Q: How do I control a Voicemeeter strip or bus with a slider?**
+1. Install Voicemeeter. Voicemeeter works on Windows only.
+2. Open **Sliders**. Select a target for a slider. Under **OBS and Voicemeeter**, select **Voicemeeter: Strip 1** to **Strip 8**, or **Bus 1** to **Bus 8**.
+
+The slider sets the gain. It goes from -60 dB at the bottom to 0 dB at three quarters of the way up, and to +12 dB at the top.
+
+**Q: How do I send the value of a slider to another program?**
+Use **Send slider values** in **Other apps**. Each output sends the value of one slider.
+1. Click **Add**.
+2. Select the **Slider** and the **Type**: HTTP, MQTT or OSC.
+3. Fill in the fields for that type:
+   - HTTP: **Web address**, **Method** (GET or POST) and, for POST, **Body**.
+   - MQTT: **Broker (host:port)**, **Topic**, and optional **User name** and **Password**. Turn on **Retain the message** if you need it.
+   - OSC: **Host (host:port)** and **OSC address**.
+4. Click **Save**.
+
+In an address or body, {value} is 0 to 100. {value01} is 0.000 to 1.000. deej nuts sends at most 10 times each second. The last value always arrives.
+
+**Q: Where are the OBS and Voicemeeter settings stored?**
+deej nuts stores the OBS and Voicemeeter settings in `config.yaml` as plain text. This includes the OBS password. MQTT passwords are plain text too. Use passwords that you use nowhere else.
+
+A short example in `config.yaml`:
+
+```yaml
+obs: {enabled: true, host: "127.0.0.1", port: 4455, password: ""}
+outputs:
+  - {slider: 0, type: http, url: "http://localhost:8080/v/{value}", method: GET}
+slider_mapping:
+  1: obs:Game Audio
+  2: vm:strip0
+```
 
 ### Appearance
 
@@ -360,6 +427,9 @@ Click **Back up** in the **Backup** card. deej nuts saves your settings as a .zi
 **Q: How do I restore a backup?**
 Click **Select file…** and pick a deej backup .zip or a `config.yaml` file. deej nuts checks the file first. A file without a valid slider list, port or baud rate is not used, and your settings stay the same. If the file is good, deej nuts makes a backup of your current settings before it uses the file.
 
+**Q: How do I import a config from the original deej?**
+In the **Backup** card, click **Import a deej config**. Select the `config.yaml` file of the original deej. deej nuts takes the slider apps, invert, port, speed and noise settings. It keeps all other settings. It first makes a backup.
+
 **Q: How do I run setup again?**
 In the **General** card, click **Run setup again**. The guide starts. You can keep your settings or start fresh. If you start fresh, deej nuts makes a backup .zip in your Downloads folder first. Changes that you did not save are lost. This replaces **Reset all settings**.
 
@@ -383,6 +453,11 @@ Click **Open** in **Settings folder**.
 3. Close the Arduino Serial Monitor, the Arduino IDE and any other deej program. Only one program can use a COM port.
 4. Check that no second copy of deej nuts runs. Use only the installed or the portable copy.
 5. Check that the baud rate matches your sketch.
+
+Since version 2.2.0, deej nuts looks for the board again when a port sends no data for 5 seconds.
+
+**Q: deej stopped when the volume popup came on the screen.**
+This problem was in version 2.2.0. Update to 2.2.1 or later. Open **General** and click **Look now** in the **Updates** card.
 
 **Q: The port is busy. Why?**
 Another program uses the port. See the steps above. Close it, then unplug and plug the board.
