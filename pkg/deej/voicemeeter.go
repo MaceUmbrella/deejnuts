@@ -3,6 +3,8 @@ package deej
 import (
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Voicemeeter is controlled through its remote API (Windows only). Targets: vm:strip0-7, vm:bus0-7.
@@ -44,4 +46,53 @@ type voicemeeterRemote interface {
 	// Status says if Voicemeeter can be used, with a short text for the window
 	Status() (installed bool, text string)
 	Close()
+}
+
+const vmSendEvery = 40 * time.Millisecond
+
+// vmThrottled puts a throttled sender in front of a voicemeeterRemote, one per target, so the
+// slider path never waits for the login or the DLL call. The last value is always sent.
+type vmThrottled struct {
+	inner voicemeeterRemote
+	every time.Duration
+
+	lock    sync.Mutex
+	closed  bool
+	senders map[extTarget]*throttled
+}
+
+func newVMThrottled(inner voicemeeterRemote, every time.Duration) *vmThrottled {
+	return &vmThrottled{inner: inner, every: every, senders: map[extTarget]*throttled{}}
+}
+
+func (w *vmThrottled) SetGain(t extTarget, v float32) {
+	w.lock.Lock()
+	if w.closed {
+		w.lock.Unlock()
+		return
+	}
+	th := w.senders[t]
+	if th == nil {
+		th = newThrottled(w.every, 0, func(v float32) error {
+			w.inner.SetGain(t, v)
+			return nil
+		}, nil)
+		w.senders[t] = th
+	}
+	w.lock.Unlock()
+	th.submit(v)
+}
+
+func (w *vmThrottled) Status() (bool, string) { return w.inner.Status() }
+
+func (w *vmThrottled) Close() {
+	w.lock.Lock()
+	w.closed = true
+	senders := w.senders
+	w.senders = map[extTarget]*throttled{}
+	w.lock.Unlock()
+	for _, th := range senders {
+		th.close()
+	}
+	w.inner.Close()
 }

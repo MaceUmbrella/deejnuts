@@ -108,7 +108,7 @@ func (g *integrations) setExternal(t extTarget, v float32) {
 	case extVM:
 		g.lock.Lock()
 		if g.vm == nil && !g.stopped {
-			g.vm = newVoicemeeter(func(msg string, err error) { g.logger.Infow("Voicemeeter", "status", msg) })
+			g.vm = newVMThrottled(newVoicemeeter(func(msg string, err error) { g.logger.Infow("Voicemeeter", "status", msg) }), vmSendEvery)
 		}
 		vm := g.vm
 		g.lock.Unlock()
@@ -165,7 +165,7 @@ func (g *integrations) Status() IntegrationStatus {
 		st.Outputs = append(st.Outputs, s)
 	}
 	if g.vm == nil && !g.stopped {
-		g.vm = newVoicemeeter(func(msg string, err error) { g.logger.Infow("Voicemeeter", "status", msg) })
+		g.vm = newVMThrottled(newVoicemeeter(func(msg string, err error) { g.logger.Infow("Voicemeeter", "status", msg) }), vmSendEvery)
 	}
 	vm := g.vm
 	g.lock.Unlock()
