@@ -41,7 +41,8 @@ type volumeOverlay struct {
 	// made again only when its size changes
 	placed           win.RECT
 	rgnW, rgnH, rgnR int32
-	alpha            byte // window opacity now (UI thread only)
+	alpha            byte  // window opacity now (UI thread only)
+	sizePct          int32 // popup size setting in percent, read with atomics
 
 	// the monitor chosen in the settings, resolved once (UI thread only). monValid is false after a
 	// display change; the name is looked up again then, not on each slider move
@@ -84,7 +85,7 @@ const (
 	overlayShowMsg   = win.WM_APP + 1
 	overlayTimerID   = 1
 	overlayTick      = 150 // ms
-	overlayHideAfter = 1400 * time.Millisecond
+	overlayHideAfter = time.Duration(defaultOverlaySeconds * float64(time.Second))
 
 	// logical (96 dpi) sizes
 	overlayMinWidth = 300
@@ -153,7 +154,7 @@ func (o *volumeOverlay) Show(idx int, title string, value float32, style overlay
 		return
 	}
 	o.rows[idx] = &overlayRow{title: title, value: value, at: time.Now()}
-	o.style = style
+	o.setStyle(style)
 	o.lock.Unlock()
 
 	o.post()
@@ -182,7 +183,7 @@ func (o *volumeOverlay) ShowMode(idx int, title, modeName string, step, steps in
 		return
 	}
 	o.rows[idx] = &overlayRow{title: title, at: time.Now(), mode: true, modeName: modeName, step: step, steps: steps}
-	o.style = style
+	o.setStyle(style)
 	o.lock.Unlock()
 
 	o.post()
@@ -206,7 +207,7 @@ func (o *volumeOverlay) ShowPinned(idx int, title string, text string, style ove
 
 	o.lock.Lock()
 	o.rows[idx] = &overlayRow{title: title, at: time.Now(), pinned: true, text: text}
-	o.style = style
+	o.setStyle(style)
 	o.lock.Unlock()
 
 	o.post()
@@ -267,12 +268,39 @@ func (o *volumeOverlay) run() {
 	}
 }
 
+// scale turns a logical size into pixels: the DPI of the screen times the popup size setting
 func (o *volumeOverlay) scale(v int32) int32 {
 	dpi := int32(win.GetDpiForWindow(o.hwnd))
 	if dpi <= 0 {
 		dpi = 96
 	}
-	return v * dpi / 96
+	pct := atomic.LoadInt32(&o.sizePct)
+	if pct <= 0 {
+		pct = 100
+	}
+	return v * dpi * pct / (96 * 100)
+}
+
+// hideAfter is how long a row stays after its last move. the caller holds o.lock
+func (o *volumeOverlay) hideAfter() time.Duration {
+	if o.style.Seconds <= 0 {
+		return overlayHideAfter
+	}
+	return time.Duration(o.style.Seconds * float64(time.Second))
+}
+
+// setStyle keeps the style and the size that scale() reads from the UI thread. the caller holds o.lock
+func (o *volumeOverlay) setStyle(style overlayStyle) {
+	o.setStyle(style)
+	atomic.StoreInt32(&o.sizePct, int32(style.Size))
+}
+
+// effectiveAlpha is the opacity of the look, lowered by the opacity setting
+func effectiveAlpha(lookAlpha byte, opacity int) byte {
+	if opacity <= 0 || opacity >= 100 {
+		return lookAlpha
+	}
+	return byte(int(lookAlpha) * opacity / 100)
 }
 
 // sortedRows returns the visible rows in slider order
@@ -296,7 +324,7 @@ func (o *volumeOverlay) prune() int {
 	o.lock.Lock()
 	defer o.lock.Unlock()
 	for i, r := range o.rows {
-		if !r.pinned && time.Since(r.at) > overlayHideAfter {
+		if !r.pinned && time.Since(r.at) > o.hideAfter() {
 			delete(o.rows, i)
 		}
 	}
@@ -517,9 +545,9 @@ func (o *volumeOverlay) place() {
 		o.rgnW, o.rgnH, o.rgnR = w, h, radius
 	}
 
-	if l.alpha != o.alpha {
-		procSetLayeredWindowAttributes.Call(uintptr(o.hwnd), 0, uintptr(l.alpha), lwaAlpha)
-		o.alpha = l.alpha
+	if alpha := effectiveAlpha(l.alpha, style.Opacity); alpha != o.alpha {
+		procSetLayeredWindowAttributes.Call(uintptr(o.hwnd), 0, uintptr(alpha), lwaAlpha)
+		o.alpha = alpha
 	}
 
 	o.placed = win.RECT{Left: x, Top: y, Right: x + w, Bottom: y + h}
@@ -554,7 +582,7 @@ func (o *volumeOverlay) targetMonitor(name string) win.HMONITOR {
 // (position is the place that is used: the one of the look when the setting is "auto")
 func layoutKey(rows []overlayRow, style overlayStyle, position string, monitor win.HMONITOR, scale int32) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%d|%d|%s|%s|%d|%s|%s", monitor, scale, position, style.Direction, style.Spacing, resolveLook(style.Look), style.Percent)
+	fmt.Fprintf(&sb, "%d|%d|%s|%s|%d|%s|%s|%d", monitor, scale, position, style.Direction, style.Spacing, resolveLook(style.Look), style.Percent, style.Opacity)
 	for _, r := range rows {
 		fmt.Fprintf(&sb, "\x00%t\x00%s\x00%s", r.pinned, r.title, r.text)
 		if r.mode {

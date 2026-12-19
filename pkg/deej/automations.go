@@ -29,13 +29,16 @@ type Automations struct {
 	RampPickup    bool    `json:"rampPickup"`    // a louder slider waits for a wiggle (popup)
 	VolumeOverlay bool    `json:"volumeOverlay"` // show an on-screen volume popup when a slider moves
 
-	OverlayPosition  string `json:"overlayPosition"`  // e.g. bottom-center, top-right
-	OverlayShow      string `json:"overlayShow"`      // "moved" (only the moved slider) or "all"
-	OverlayDirection string `json:"overlayDirection"` // "horizontal" (stacked rows) or "vertical" (columns)
-	OverlaySpacing   int    `json:"overlaySpacing"`   // extra gap between rows or columns, 0-24 px
-	OverlayLook      string `json:"overlayLook"`      // "auto", "deej", "windows11", "windows10", "macos", "macos-classic", "gnome", "kde", "cinnamon" or "steam"
-	OverlayPercent   string `json:"overlayPercent"`   // "auto" (as the look does it), "on" or "off"
-	OverlayMonitor   string `json:"overlayMonitor"`   // device name of the screen for the popup ("" = the screen with the active window)
+	OverlayPosition  string  `json:"overlayPosition"`  // e.g. bottom-center, top-right
+	OverlayShow      string  `json:"overlayShow"`      // "moved" (only the moved slider) or "all"
+	OverlayDirection string  `json:"overlayDirection"` // "horizontal" (stacked rows) or "vertical" (columns)
+	OverlaySpacing   int     `json:"overlaySpacing"`   // extra gap between rows or columns, 0-24 px
+	OverlaySize      int     `json:"overlaySize"`      // popup size in percent of the normal size, 70-150
+	OverlayOpacity   int     `json:"overlayOpacity"`   // popup opacity in percent of the look's own opacity, 50-100
+	OverlaySeconds   float64 `json:"overlaySeconds"`   // how long the popup stays after the last move, 0.5-5 s
+	OverlayLook      string  `json:"overlayLook"`      // "auto", "deej", "windows11", "windows10", "macos", "macos-classic", "gnome", "kde", "cinnamon" or "steam"
+	OverlayPercent   string  `json:"overlayPercent"`   // "auto" (as the look does it), "on" or "off"
+	OverlayMonitor   string  `json:"overlayMonitor"`   // device name of the screen for the popup ("" = the screen with the active window)
 
 	// when Windows switches the default output (headset plugged in, etc.), set it to the slider's position
 	FollowDeviceChange bool `json:"followDeviceChange"`
@@ -57,6 +60,9 @@ func defaultAutomations() Automations {
 		OverlayDirection: overlayDirectionHorizontal,
 		OverlayLook:      overlayLookAuto,
 		OverlayPercent:   overlayPercentAuto,
+		OverlaySize:      defaultOverlaySize,
+		OverlayOpacity:   defaultOverlayOpacity,
+		OverlaySeconds:   defaultOverlaySeconds,
 	}
 	for _, c := range allCategories {
 		a.Modes[c.ID] = automationAuto
@@ -110,6 +116,15 @@ func automationsFromMap(raw map[string]string) Automations {
 	if v, err := strconv.Atoi(strings.TrimSpace(raw["volume_overlay_spacing"])); err == nil {
 		a.OverlaySpacing = clampOverlaySpacing(v)
 	}
+	if v, err := strconv.Atoi(strings.TrimSpace(raw["volume_overlay_size"])); err == nil {
+		a.OverlaySize = clampOverlaySize(v)
+	}
+	if v, err := strconv.Atoi(strings.TrimSpace(raw["volume_overlay_opacity"])); err == nil {
+		a.OverlayOpacity = clampOverlayOpacity(v)
+	}
+	if v, err := strconv.ParseFloat(strings.TrimSpace(raw["volume_overlay_seconds"]), 64); err == nil {
+		a.OverlaySeconds = clampOverlaySeconds(v)
+	}
 	a.OverlayMonitor = strings.TrimSpace(raw["volume_overlay_monitor"])
 	a.OverlayLook = overlayLookOrDefault(raw["volume_overlay_look"])
 	a.OverlayPercent = overlayPercentOrDefault(raw["volume_overlay_percent"])
@@ -123,7 +138,47 @@ const (
 	overlayDirectionHorizontal = "horizontal"
 	overlayDirectionVertical   = "vertical"
 	maxOverlaySpacing          = 24
+
+	// the defaults keep the look of every version before these settings
+	defaultOverlaySize    = 100
+	minOverlaySize        = 70
+	maxOverlaySize        = 150
+	defaultOverlayOpacity = 100
+	minOverlayOpacity     = 50
+	defaultOverlaySeconds = 1.4
+	minOverlaySeconds     = 0.5
+	maxOverlaySeconds     = 5.0
 )
+
+func clampOverlaySize(v int) int {
+	if v < minOverlaySize {
+		return minOverlaySize
+	}
+	if v > maxOverlaySize {
+		return maxOverlaySize
+	}
+	return v
+}
+
+func clampOverlayOpacity(v int) int {
+	if v < minOverlayOpacity {
+		return minOverlayOpacity
+	}
+	if v > defaultOverlayOpacity {
+		return defaultOverlayOpacity
+	}
+	return v
+}
+
+func clampOverlaySeconds(v float64) float64 {
+	if v != v || v < minOverlaySeconds { // NaN or too short
+		return minOverlaySeconds
+	}
+	if v > maxOverlaySeconds {
+		return maxOverlaySeconds
+	}
+	return math.Round(v*10) / 10
+}
 
 func overlayShowOrDefault(v string) string {
 	if strings.ToLower(strings.TrimSpace(v)) == overlayShowAll {

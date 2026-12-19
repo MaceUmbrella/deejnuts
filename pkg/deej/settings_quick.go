@@ -120,18 +120,21 @@ func (s *settingsServer) handleMonitors(r *http.Request) (interface{}, error) {
 
 func (s *settingsServer) handleOverlayPreview(r *http.Request) (interface{}, error) {
 	var req struct {
-		Position  string  `json:"position"`
-		Show      string  `json:"show"`
-		Direction string  `json:"direction"`
-		Spacing   *int    `json:"spacing"`
-		Look      string  `json:"look"`
-		Percent   string  `json:"percent"`
-		Monitor   *string `json:"monitor"`
+		Position  string   `json:"position"`
+		Show      string   `json:"show"`
+		Direction string   `json:"direction"`
+		Spacing   *int     `json:"spacing"`
+		Look      string   `json:"look"`
+		Percent   string   `json:"percent"`
+		Monitor   *string  `json:"monitor"`
+		Size      *int     `json:"size"`
+		Opacity   *int     `json:"opacity"`
+		Seconds   *float64 `json:"seconds"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing, Look: req.Look, Percent: req.Percent, Monitor: req.Monitor})
+	s.deej.PreviewOverlay(OverlayPreviewOptions{Position: req.Position, Show: req.Show, Direction: req.Direction, Spacing: req.Spacing, Look: req.Look, Percent: req.Percent, Monitor: req.Monitor, Size: req.Size, Opacity: req.Opacity, Seconds: req.Seconds})
 	return map[string]bool{"ok": true}, nil
 }
 

@@ -39,6 +39,8 @@ session_refresh_interval: 0
 # between the rows or columns. A slider can have short_name and hide_in_popup in slider_options.
 # volume_overlay_look: auto (the look of your system), deej, windows11, windows10, macos, macos-classic, gnome, kde, cinnamon or steam.
 # volume_overlay_percent: auto (as the look does it), on or off.
+# volume_overlay_size: popup size in percent, 70-150 (100 = normal). volume_overlay_opacity: 50-100 percent (100 = as the look).
+# volume_overlay_seconds: how long the popup stays after the last move, 0.5-5 seconds.
 # volume_overlay_monitor: device name of the screen for the popup, for example \\.\DISPLAY2. Empty = the screen with the active window.
 # follow_default_device: when Windows changes the default output, set it to the slider position
 automations:
@@ -57,6 +59,9 @@ automations:
   volume_overlay_show: moved
   volume_overlay_direction: horizontal
   volume_overlay_spacing: 0
+  volume_overlay_size: 100
+  volume_overlay_opacity: 100
+  volume_overlay_seconds: 1.4
   volume_overlay_look: auto
   volume_overlay_percent: auto
   volume_overlay_monitor: ""

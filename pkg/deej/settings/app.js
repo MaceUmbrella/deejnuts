@@ -536,6 +536,15 @@ function renderPopup() {
   }
   $("overlayLookHint").textContent = (POPUP_LOOKS.find(([value]) => value === look) || POPUP_LOOKS[0])[3];
   choice("overlayPercent", "Show the percent", "overlayPercent", "auto", [["auto", "Like the look"], ["on", "Always"], ["off", "Never"]], true);
+  choice("overlaySize", "Popup size", "overlaySize", 100, [[85, "Small"], [100, "Normal"], [125, "Large"]], true);
+  const opacity = a.overlayOpacity || 100;
+  $("overlayOpacity").value = String(opacity);
+  paintRange($("overlayOpacity"));
+  $("overlayOpacityValue").textContent = `${opacity}%`;
+  const seconds = a.overlaySeconds || 1.4;
+  $("overlaySeconds").value = String(seconds);
+  paintRange($("overlaySeconds"));
+  $("overlaySecondsValue").textContent = `${seconds} s`;
   const spacing = a.overlaySpacing || 0;
   $("overlaySpacing").value = String(spacing);
   $("overlaySpacingValue").textContent = `${spacing} px`;
@@ -588,6 +597,9 @@ async function preview(pos) {
     show: a.overlayShow || "moved",
     direction: a.overlayDirection || "horizontal",
     spacing: a.overlaySpacing || 0,
+    size: a.overlaySize || 100,
+    opacity: a.overlayOpacity || 100,
+    seconds: a.overlaySeconds || 1.4,
     monitor: a.overlayMonitor || "",
     look: a.overlayLook || "auto",
     percent: a.overlayPercent || "auto",
@@ -1689,6 +1701,18 @@ function wire() {
     changed();
   });
   $("overlaySpacing").addEventListener("change", () => preview());
+  $("overlayOpacity").addEventListener("input", (e) => {
+    draft.config.automations.overlayOpacity = parseInt(e.target.value, 10) || 100;
+    $("overlayOpacityValue").textContent = `${draft.config.automations.overlayOpacity}%`;
+    changed();
+  });
+  $("overlayOpacity").addEventListener("change", () => preview());
+  $("overlaySeconds").addEventListener("input", (e) => {
+    draft.config.automations.overlaySeconds = parseFloat(e.target.value) || 1.4;
+    $("overlaySecondsValue").textContent = `${draft.config.automations.overlaySeconds} s`;
+    changed();
+  });
+  $("overlaySeconds").addEventListener("change", () => preview());
 
   $("undoSave").onclick = undoSave;
   $("undoDismiss").onclick = () => showUndo(false);

@@ -11,11 +11,14 @@ type overlayStyle struct {
 	Theme    string
 	Accent   [3]byte
 
-	Direction string // overlayDirectionHorizontal (rows) or overlayDirectionVertical (columns)
-	Spacing   int    // extra logical px between rows or columns
-	Monitor   string // device name of the screen to use ("" = the screen with the active window)
-	Look      string // a look name or "auto" (the look of the system)
-	Percent   string // overlayPercentAuto (as the look does it), overlayPercentOn or overlayPercentOff
+	Direction string  // overlayDirectionHorizontal (rows) or overlayDirectionVertical (columns)
+	Spacing   int     // extra logical px between rows or columns
+	Monitor   string  // device name of the screen to use ("" = the screen with the active window)
+	Look      string  // a look name or "auto" (the look of the system)
+	Percent   string  // overlayPercentAuto (as the look does it), overlayPercentOn or overlayPercentOff
+	Size      int     // percent of the normal size (0 = normal)
+	Opacity   int     // percent of the look's own opacity (0 = 100)
+	Seconds   float64 // how long it stays after the last move (0 = the default)
 }
 
 // startVolumeOverlay shows the on-screen overlay whenever a slider moves (volume_overlay)
@@ -193,6 +196,7 @@ func (d *Deej) overlayStyle(position string) overlayStyle {
 		Direction: overlayDirectionOrDefault(a.OverlayDirection), Spacing: clampOverlaySpacing(a.OverlaySpacing),
 		Monitor: strings.TrimSpace(a.OverlayMonitor), Look: overlayLookOrDefault(a.OverlayLook),
 		Percent: overlayPercentOrDefault(a.OverlayPercent),
+		Size:    clampOverlaySize(a.OverlaySize), Opacity: clampOverlayOpacity(a.OverlayOpacity), Seconds: clampOverlaySeconds(a.OverlaySeconds),
 	}
 }
 
@@ -202,9 +206,12 @@ type OverlayPreviewOptions struct {
 	Show      string
 	Direction string
 	Spacing   *int
-	Look      string  // "" = the saved look
-	Percent   string  // "" = the saved setting
-	Monitor   *string // nil = the saved setting, "" = the screen with the active window
+	Look      string   // "" = the saved look
+	Percent   string   // "" = the saved setting
+	Monitor   *string  // nil = the saved setting, "" = the screen with the active window
+	Size      *int     // nil = the saved setting
+	Opacity   *int     // nil = the saved setting
+	Seconds   *float64 // nil = the saved setting
 }
 
 // PreviewOverlay shows the volume popup, for the settings window's preview button. the options
@@ -226,6 +233,15 @@ func (d *Deej) PreviewOverlay(opts OverlayPreviewOptions) {
 	}
 	if opts.Percent != "" {
 		style.Percent = overlayPercentOrDefault(opts.Percent)
+	}
+	if opts.Size != nil {
+		style.Size = clampOverlaySize(*opts.Size)
+	}
+	if opts.Opacity != nil {
+		style.Opacity = clampOverlayOpacity(*opts.Opacity)
+	}
+	if opts.Seconds != nil {
+		style.Seconds = clampOverlaySeconds(*opts.Seconds)
 	}
 	if opts.Monitor != nil {
 		style.Monitor = strings.TrimSpace(*opts.Monitor)
