@@ -45,6 +45,8 @@ type obsClient struct {
 	nextID    int
 	waiting   map[string]chan json.RawMessage
 	senders   map[string]*throttled
+	closed    bool
+	dialing   *wsConn // the connection while it is set up, so Close can end it
 
 	stop chan struct{}
 	done chan struct{}
@@ -147,6 +149,13 @@ func (c *obsClient) session() error {
 		return err
 	}
 	defer ws.close()
+	c.lock.Lock()
+	if c.closed {
+		c.lock.Unlock()
+		return fmt.Errorf("stopped")
+	}
+	c.dialing = ws
+	c.lock.Unlock()
 
 	// Hello
 	_ = ws.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -303,6 +312,10 @@ func (c *obsClient) Inputs() ([]string, error) {
 // SetInputVolume queues a volume (0..1) for an input. It never blocks
 func (c *obsClient) SetInputVolume(name string, v float32) {
 	c.lock.Lock()
+	if c.closed {
+		c.lock.Unlock()
+		return
+	}
 	th := c.senders[name]
 	if th == nil {
 		th = newThrottled(obsSendEvery, 0, func(v float32) error {
@@ -316,19 +329,20 @@ func (c *obsClient) SetInputVolume(name string, v float32) {
 }
 
 func (c *obsClient) Close() {
-	select {
-	case <-c.stop:
-		return
-	default:
-		close(c.stop)
-	}
 	c.lock.Lock()
-	ws := c.ws
+	if c.closed {
+		c.lock.Unlock()
+		<-c.done
+		return
+	}
+	c.closed = true
+	close(c.stop)
+	ws := c.dialing
 	senders := c.senders
 	c.senders = map[string]*throttled{}
 	c.lock.Unlock()
 	if ws != nil {
-		ws.conn.Close() // ends the read loop
+		ws.conn.Close() // ends the read loop, also while OBS is still saying hello
 	}
 	for _, th := range senders {
 		th.close()

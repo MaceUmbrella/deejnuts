@@ -503,3 +503,35 @@ func TestOutputsAndOBSConfigRoundTrip(t *testing.T) {
 }
 
 func yamlUnmarshalForTest(b []byte, v interface{}) error { return yaml.Unmarshal(b, v) }
+
+func TestOBSCloseDuringHelloAndAfterClose(t *testing.T) {
+	// a server that completes the WebSocket upgrade but never says hello
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, _, _ := w.(http.Hijacker).Hijack()
+		defer c.Close()
+		c.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+			wsAccept(r.Header.Get("Sec-WebSocket-Key")) + "\r\n\r\n"))
+		time.Sleep(3 * time.Second)
+	}))
+	defer srv.Close()
+	host, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	p := 0
+	for _, ch := range port {
+		p = p*10 + int(ch-'0')
+	}
+	c := newOBSClient(OBSConfig{Enabled: true, Host: host, Port: p}, nil)
+	time.Sleep(300 * time.Millisecond) // the client is waiting for hello now
+	start := time.Now()
+	c.Close()
+	c.Close() // twice is safe
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("Close took %v", d)
+	}
+	c.SetInputVolume("Mic", 0.5)
+	c.lock.Lock()
+	n := len(c.senders)
+	c.lock.Unlock()
+	if n != 0 {
+		t.Errorf("a sender was started after Close (%d)", n)
+	}
+}
