@@ -109,6 +109,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/virtual", s.api(s.handleVirtual))
 	mux.HandleFunc("/api/backup", s.api(s.handleBackup))
 	mux.HandleFunc("/api/import", s.api(s.handleImport))
+	mux.HandleFunc("/api/import-deej", s.api(s.handleImportDeej))
 	mux.HandleFunc("/api/update-check", s.api(s.handleUpdateCheck))
 	mux.HandleFunc("/api/update-install", s.api(s.handleUpdateInstall))
 	mux.HandleFunc("/api/open-folder", s.api(s.handleOpenFolder))
@@ -169,6 +170,7 @@ var apiMethods = map[string][]string{
 	"/api/virtual":         {http.MethodPost},
 	"/api/backup":          {http.MethodPost},
 	"/api/import":          {http.MethodPost},
+	"/api/import-deej":     {http.MethodPost},
 	"/api/update-check":    {http.MethodGet, http.MethodPost},
 	"/api/update-install":  {http.MethodPost},
 	"/api/open-folder":     {http.MethodPost},

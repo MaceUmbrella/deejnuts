@@ -253,6 +253,7 @@
     checkUpdate: "update upgrade version new release download",
     backup: "backup restore export import save config zip yaml",
     importFile: "backup restore export import config zip yaml",
+    importDeejFile: "import original deej config yaml slider_mapping migrate old deej transfer",
     openFolder: "config folder files yaml directory",
     uninstall: "remove delete uninstall",
     notifications: "notification notifications toast popup pop-up message alert silent mute quiet hide",

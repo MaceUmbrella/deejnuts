@@ -205,3 +205,32 @@ func validateGitHubURL(raw string) (string, error) {
 	}
 	return u.String(), nil
 }
+
+// handleImportDeej takes the raw text of an original deej config.yaml and merges its sliders and board
+// keys into the current settings. a backup zip goes to Downloads first
+func (s *settingsServer) handleImportDeej(r *http.Request) (interface{}, error) {
+	if r.Method != http.MethodPost {
+		return nil, fmt.Errorf("use POST")
+	}
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, fmt.Errorf("That file is too big for a deej config.")
+	}
+
+	merged, taken, err := mergeDeejConfig(s.deej.config.Editable(), raw)
+	if err != nil {
+		return nil, err
+	}
+
+	backup, err := BackupConfig(downloadsDir())
+	if err != nil {
+		return nil, fmt.Errorf("could not make a backup, so nothing changed: %w", err)
+	}
+
+	if err := s.deej.config.Save(merged); err != nil {
+		return nil, err
+	}
+
+	s.logger.Infow("Imported a deej config", "keys", taken, "backup", backup)
+	return map[string]interface{}{"imported": taken, "backup": backup}, nil
+}

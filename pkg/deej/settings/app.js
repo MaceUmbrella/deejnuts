@@ -1246,6 +1246,23 @@ async function importBackup(file) {
   } catch (e) { toast(e.message, true); }
 }
 
+async function importDeej(file) {
+  if (!file) return;
+  if (isDirty()) {
+    const ok = await confirmDialog({
+      title: "Replace your changes?",
+      text: "You have changes that are not saved. The import replaces them. Continue?",
+      buttons: [{ label: "Cancel", value: false, cls: "ghost" }, { label: "Continue", value: true, cls: "danger" }],
+    });
+    if (!ok) return;
+  }
+  try {
+    const r = await api("/api/import-deej", { method: "POST", body: await file.text(), headers: { "Content-Type": "text/plain" } });
+    toast(`deej config imported: ${r.imported.join(", ")}. deej nuts saved a backup in your Downloads folder.`);
+    setTimeout(async () => { await loadState(); }, 800);
+  } catch (e) { toast(e.message, true); }
+}
+
 async function uninstall() {
   const ok = await confirmDialog({
     title: "Uninstall deej nuts?",
@@ -1751,6 +1768,7 @@ function wire() {
     catch (e) { toast(e.message, true); }
   };
   $("backup").onclick = backup;
+  $("importDeejFile").onchange = (e) => { importDeej(e.target.files && e.target.files[0]); e.target.value = ""; };
   $("importFile").onchange = (e) => { importBackup(e.target.files && e.target.files[0]); e.target.value = ""; };
   bindSwitch("updateCheck", (v) => { draft.config.updateCheck = v; });
   bindSwitch("notifications", (v) => { draft.config.notifications = v; });
