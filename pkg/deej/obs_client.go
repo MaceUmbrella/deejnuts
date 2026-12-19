@@ -20,6 +20,12 @@ const (
 	obsCallTimeout = 3 * time.Second
 )
 
+// ping every obsPingEvery while connected; no frame at all in obsDeadAfter means a dead connection
+var (
+	obsPingEvery = 15 * time.Second
+	obsDeadAfter = 45 * time.Second
+)
+
 // obsAuth makes the authentication string from the password and the values OBS sent:
 // base64(sha256(base64(sha256(password + salt)) + challenge))
 func obsAuth(password, salt, challenge string) string {
@@ -200,6 +206,28 @@ func (c *obsClient) session() error {
 	c.connected = true
 	c.lock.Unlock()
 	c.setStatus("Connected")
+
+	ws.idle = obsDeadAfter
+	pingStop := make(chan struct{})
+	defer close(pingStop)
+	go func() {
+		defer recoverCrash()
+		t := time.NewTicker(obsPingEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				if ws.writeFrame(0x9, nil) != nil {
+					ws.conn.Close() // ends the read loop
+					return
+				}
+			case <-pingStop:
+				return
+			case <-c.stop:
+				return
+			}
+		}
+	}()
 
 	for {
 		raw, err := ws.readMessage()

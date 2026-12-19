@@ -27,6 +27,7 @@ type wsConn struct {
 	conn net.Conn
 	br   *bufio.Reader
 	wlk  sync.Mutex
+	idle time.Duration // when set, a frame must arrive within this time or the read fails
 }
 
 func wsAccept(key string) string {
@@ -102,6 +103,9 @@ func (w *wsConn) writeText(s []byte) error { return w.writeFrame(0x1, s) }
 func (w *wsConn) readMessage() ([]byte, error) {
 	var msg []byte
 	for {
+		if w.idle > 0 {
+			_ = w.conn.SetReadDeadline(time.Now().Add(w.idle))
+		}
 		h := make([]byte, 2)
 		if _, err := io.ReadFull(w.br, h); err != nil {
 			return nil, err
@@ -122,6 +126,11 @@ func (w *wsConn) readMessage() ([]byte, error) {
 				return nil, err
 			}
 			n = binary.BigEndian.Uint64(b)
+		}
+		if opcode >= 0x8 && (n > 125 || !fin) {
+			// RFC 6455 5.5: a control frame has at most 125 bytes and is never split
+			_ = w.writeFrame(0x8, []byte{0x03, 0xEA}) // close, code 1002 (protocol error)
+			return nil, fmt.Errorf("the server sent a control frame that is not valid")
 		}
 		if n > wsMaxMessage || uint64(len(msg))+n > wsMaxMessage {
 			return nil, fmt.Errorf("message too big")
