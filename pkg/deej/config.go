@@ -74,6 +74,10 @@ type CanonicalConfig struct {
 	// board lights: normal, off or modes (the L light blinks the mode)
 	BoardLights string
 
+	// send slider values to other programs, and the OBS link
+	Outputs []OutputConfig
+	OBS     OBSConfig
+
 	// reload bookkeeping: hash of the file content loaded last, a trailing debounce timer, and the
 	// time until which a reload is expected to come from our own Save
 	reloadLock    sync.Mutex
@@ -424,6 +428,8 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	}
 
 	cc.BoardLights = normalizeBoardLights(cc.userConfig.GetString(configKeyBoardLights))
+	cc.Outputs = parseOutputs(cc.userConfig.Get(configKeyOutputs))
+	cc.OBS = parseOBS(cc.userConfig.Get(configKeyOBS))
 
 	cc.Notifications = cc.userConfig.GetBool(configKeyNotifications)
 	if tn, ok := cc.notifier.(interface{ SetEnabled(bool) }); ok {

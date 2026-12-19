@@ -45,6 +45,9 @@ type EditableConfig struct {
 	Notifications bool `json:"notifications"`
 
 	BoardLights string `json:"boardLights"`
+
+	Outputs []OutputConfig `json:"outputs"`
+	OBS     OBSConfig      `json:"obs"`
 }
 
 // comments written above keys that the original config.yaml doesn't have yet
@@ -60,6 +63,8 @@ var newKeyComments = map[string]string{
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_start: current (start from the app volume), remember (last positions) or full (apps at 100%, master is not changed)",
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode, activity: the TX and RX lights flash with all data",
+	configKeyOutputs:        "send slider values to other programs. type: http (url, method GET or POST, body), mqtt (broker host:port, topic, username, password, retain) or osc (host host:port, address). {value} is 0-100 and {value01} is 0.000-1.000 in url and body. passwords are stored here as plain text",
+	configKeyOBS:            "OBS link (obs-websocket 5, OBS 28 or newer). set a slider target to obs:<input name>. the password is stored here as plain text",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
 	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut. app_devices: exe name: playback device name, that app plays on that device",
 	configKeyModes:          "modes: named sets of changes on top of your normal setup. each mode can limit the volume of apps (limits), switch on when an app is in focus (apps), change the sound output, have a shortcut (hotkey) and change what sliders control (sliders)",
@@ -87,6 +92,8 @@ func defaultEditableConfig() EditableConfig {
 		UpdateCheck:    true,
 		Notifications:  true,
 		BoardLights:    boardLightsNormal,
+		Outputs:        []OutputConfig{},
+		OBS:            defaultOBSConfig(),
 	}
 }
 
@@ -113,6 +120,8 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		UpdateCheck:            cc.UpdateCheck,
 		Notifications:          cc.Notifications,
 		BoardLights:            normalizeBoardLights(cc.BoardLights),
+		Outputs:                append([]OutputConfig{}, cc.Outputs...),
+		OBS:                    cc.OBS,
 	}
 
 	for idx, opt := range cc.SliderOptions {
@@ -286,6 +295,8 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	}})
 	setMappingValue(root, configKeyAudioOutput, audioOutputNode(ec.AudioOutput))
 	setMappingValue(root, configKeyModes, modesNode(ec.Modes))
+	setMappingValue(root, configKeyOutputs, outputsNode(ec.Outputs))
+	setMappingValue(root, configKeyOBS, obsNode(ec.OBS))
 	setMappingValue(root, configKeyNotifications, boolNode(ec.Notifications))
 	setMappingValue(root, configKeyBoardLights, strNode(normalizeBoardLights(ec.BoardLights)))
 	setMappingValue(root, configKeyUpdates, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
@@ -593,4 +604,48 @@ func audioOutputNode(a AudioOutput) *yaml.Node {
 		apps.Style = yaml.FlowStyle
 	}
 	return &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{strNode("devices"), seq, strNode("app_devices"), apps}}
+}
+
+// outputsNode writes the outputs list
+func outputsNode(outputs []OutputConfig) *yaml.Node {
+	seq := &yaml.Node{Kind: yaml.SequenceNode}
+	for _, o := range outputs {
+		n := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+			strNode("slider"), intNode(o.Slider),
+			strNode("type"), strNode(o.Type),
+		}}
+		add := func(key, val string) {
+			if val != "" {
+				n.Content = append(n.Content, strNode(key), strNode(val))
+			}
+		}
+		// every field that has a value is written (validation already cleared the ones of other types)
+		add("url", o.URL)
+		add("method", o.Method)
+		add("body", o.Body)
+		add("broker", o.Broker)
+		add("topic", o.Topic)
+		add("username", o.Username)
+		add("password", o.Password)
+		if o.Retain {
+			n.Content = append(n.Content, strNode("retain"), boolNode(true))
+		}
+		add("host", o.Host)
+		add("address", o.Address)
+		seq.Content = append(seq.Content, n)
+	}
+	if len(seq.Content) == 0 {
+		seq.Style = yaml.FlowStyle
+	}
+	return seq
+}
+
+// obsNode writes the obs section
+func obsNode(o OBSConfig) *yaml.Node {
+	return &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		strNode("enabled"), boolNode(o.Enabled),
+		strNode("host"), strNode(o.Host),
+		strNode("port"), intNode(o.Port),
+		strNode("password"), strNode(o.Password),
+	}}
 }

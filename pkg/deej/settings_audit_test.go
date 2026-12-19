@@ -50,6 +50,10 @@ func auditOverrides() map[string]interface{} {
 		"Hotkeys.SliderStep":           10,
 		"Hotkeys.SliderStart":          sliderStartRemember,
 		"Modes.Limits.Max":             40,
+		"Outputs.Slider":               1,
+		"Outputs.Type":                 outputTypeOSC,
+		"OBS.Port":                     4456,
+		"Outputs.Method":               "POST",
 	}
 }
 

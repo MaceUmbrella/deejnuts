@@ -30,6 +30,7 @@ type Deej struct {
 	sessions *sessionMap
 	settings *settingsServer
 	modes    *modeManager
+	integ    *integrations
 
 	stopChannel chan bool
 	version     string
@@ -82,6 +83,7 @@ func NewDeej(logger *zap.SugaredLogger, verbose bool) (*Deej, error) {
 	crashDeej = d
 	setupFatalCrashLog(logger)
 	d.modes = newModeManager(d)
+	d.integ = newIntegrations(logger)
 
 	serial, err := NewSerialIO(d, logger)
 	if err != nil {
@@ -220,6 +222,7 @@ func (d *Deej) run() {
 	d.startVolumeOverlay()
 	d.startHotkeys()
 	d.startModes()
+	d.startIntegrations()
 	d.startUpdateChecks()
 	d.watchDefaultDevice()
 	d.watchPowerResume()
@@ -314,6 +317,7 @@ func (d *Deej) stop() error {
 
 	d.config.StopWatchingConfigFile()
 	d.serial.Stop()
+	d.integ.stop()
 
 	// release the session map
 	if err := d.sessions.release(); err != nil {

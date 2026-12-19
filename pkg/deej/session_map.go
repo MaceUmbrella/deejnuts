@@ -330,6 +330,9 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 		return
 	}
 
+	// outputs that send this slider's value to other programs
+	m.deej.integ.sliderMoved(event.SliderID, event.PercentValue)
+
 	// first of all, ensure our session map isn't moldy
 	if m.lastSessionRefresh.Add(maxTimeBetweenSessionRefreshes).Before(time.Now()) {
 		m.logger.Debug("Stale session map detected on slider move, refreshing")
@@ -358,7 +361,15 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 	// collect the sessions of every target of this slider
 	sessions := []Session{}
 	seen := map[Session]bool{}
+	sessionTargets := 0
 	for _, target := range targets {
+
+		// OBS inputs and Voicemeeter strips are not audio sessions
+		if ext, ok := parseExtTarget(target); ok {
+			m.deej.integ.setExternal(ext, event.PercentValue)
+			continue
+		}
+		sessionTargets++
 
 		// resolve the target name by cleaning it up and applying any special transformations.
 		// depending on the transformation applied, this can result in more than one target name
@@ -399,7 +410,7 @@ func (m *sessionMap) handleSliderMoveEvent(event SliderMoveEvent) {
 	// if we still haven't found a target or the volume adjustment failed, maybe look for the target again.
 	// processes could've opened since the last time this slider moved.
 	// if they haven't, the cooldown will take care to not spam it up
-	if !targetFound {
+	if !targetFound && sessionTargets > 0 {
 		m.refreshSessions(false)
 	} else if adjustmentFailed {
 

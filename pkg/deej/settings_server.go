@@ -123,6 +123,8 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/outputs", s.api(s.handleOutputs))
 	mux.HandleFunc("/api/outputs/switch", s.api(s.handleOutputSwitch))
 	mux.HandleFunc("/api/inputs", s.api(s.handleInputs))
+	mux.HandleFunc("/api/integrations", s.api(s.handleIntegrations))
+	mux.HandleFunc("/api/obs/inputs", s.api(s.handleOBSInputs))
 	mux.HandleFunc("/api/modes", s.api(s.handleModes))
 	mux.HandleFunc("/api/modes/activate", s.api(s.handleModeActivate))
 	mux.HandleFunc("/api/modes/unlock", s.api(s.handleModeUnlock))
@@ -184,6 +186,8 @@ var apiMethods = map[string][]string{
 	"/api/outputs":         {http.MethodGet},
 	"/api/outputs/switch":  {http.MethodPost},
 	"/api/inputs":          {http.MethodGet},
+	"/api/integrations":    {http.MethodGet},
+	"/api/obs/inputs":      {http.MethodGet},
 	"/api/modes":           {http.MethodGet},
 	"/api/modes/activate":  {http.MethodPost},
 	"/api/modes/unlock":    {http.MethodPost},
@@ -730,5 +734,8 @@ func validateEditableConfig(ec *EditableConfig) error {
 	if err := validateModes(ec); err != nil {
 		return err
 	}
-	return nil
+	if err := validateOBS(ec); err != nil {
+		return err
+	}
+	return validateOutputs(ec)
 }
