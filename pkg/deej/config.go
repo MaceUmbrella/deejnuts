@@ -428,8 +428,12 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	}
 
 	cc.BoardLights = normalizeBoardLights(cc.userConfig.GetString(configKeyBoardLights))
-	cc.Outputs = parseOutputs(cc.userConfig.Get(configKeyOutputs))
+	cc.Outputs = filterOutputsOnLoad(parseOutputs(cc.userConfig.Get(configKeyOutputs)), cc.logger.Warnw)
 	cc.OBS = parseOBS(cc.userConfig.Get(configKeyOBS))
+	if err := validateOBSConfig(&cc.OBS); err != nil {
+		cc.logger.Warnw("Ignoring the OBS settings in config.yaml that are not valid", "reason", err.Error())
+		cc.OBS = defaultOBSConfig()
+	}
 
 	cc.Notifications = cc.userConfig.GetBool(configKeyNotifications)
 	if tn, ok := cc.notifier.(interface{ SetEnabled(bool) }); ok {

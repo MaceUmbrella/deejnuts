@@ -24,12 +24,12 @@ func TestMQTTEncoding(t *testing.T) {
 			t.Errorf("remaining(%d) = %x, want %x", n, got, want)
 		}
 	}
-	pub := encodeMQTTPublish("a/b", []byte("42"), true)
+	pub, _ := encodeMQTTPublish("a/b", []byte("42"), true)
 	want := []byte{0x31, 0x07, 0x00, 0x03, 'a', '/', 'b', '4', '2'}
 	if !bytes.Equal(pub, want) {
 		t.Errorf("publish = %x, want %x", pub, want)
 	}
-	if pub := encodeMQTTPublish("a", []byte("1"), false); pub[0] != 0x30 {
+	if pub, _ := encodeMQTTPublish("a", []byte("1"), false); pub[0] != 0x30 {
 		t.Errorf("publish without retain: first byte %x", pub[0])
 	}
 	conn := encodeMQTTConnect("id", "u", "p")

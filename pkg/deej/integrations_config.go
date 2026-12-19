@@ -149,48 +149,9 @@ func validateOutputs(ec *EditableConfig) error {
 	}
 	clean := make([]OutputConfig, 0, len(ec.Outputs))
 	for i, o := range ec.Outputs {
-		row := fmt.Sprintf("Output %d: ", i+1)
-		if o.Slider < 0 || o.Slider >= len(ec.Sliders) {
-			return fmt.Errorf("%sthe slider number is not valid.", row)
-		}
-		o.Type = strings.ToLower(strings.TrimSpace(o.Type))
-		switch o.Type {
-		case outputTypeHTTP:
-			o.URL = strings.TrimSpace(o.URL)
-			u, err := url.Parse(strings.NewReplacer("{value01}", "0", "{value}", "0").Replace(o.URL))
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-				return fmt.Errorf("%sthe address must start with http:// or https://.", row)
-			}
-			o.Method = strings.ToUpper(strings.TrimSpace(o.Method))
-			if o.Method == "" {
-				o.Method = "GET"
-			}
-			if o.Method != "GET" && o.Method != "POST" {
-				return fmt.Errorf("%sthe method must be GET or POST.", row)
-			}
-			o.Broker, o.Topic, o.Username, o.Password, o.Retain, o.Host, o.Address = "", "", "", "", false, "", ""
-		case outputTypeMQTT:
-			o.Broker = strings.TrimSpace(o.Broker)
-			if !validHostPort(o.Broker) {
-				return fmt.Errorf("%sthe broker must be host:port, with a port from 1 to 65535.", row)
-			}
-			o.Topic = strings.TrimSpace(o.Topic)
-			if o.Topic == "" || strings.ContainsAny(o.Topic, "+#\x00") {
-				return fmt.Errorf("%senter a topic without + or # characters.", row)
-			}
-			o.URL, o.Method, o.Body, o.Host, o.Address = "", "", "", "", ""
-		case outputTypeOSC:
-			o.Host = strings.TrimSpace(o.Host)
-			if !validHostPort(o.Host) {
-				return fmt.Errorf("%sthe host must be host:port, with a port from 1 to 65535.", row)
-			}
-			o.Address = strings.TrimSpace(o.Address)
-			if !strings.HasPrefix(o.Address, "/") || len(o.Address) < 2 || strings.ContainsAny(o.Address, " \x00") {
-				return fmt.Errorf("%sthe address must start with / (for example /deej/slider/0).", row)
-			}
-			o.URL, o.Method, o.Body, o.Broker, o.Topic, o.Username, o.Password, o.Retain = "", "", "", "", "", "", "", false
-		default:
-			return fmt.Errorf("%schoose http, mqtt or osc.", row)
+		o, err := validateOutput(o, len(ec.Sliders), fmt.Sprintf("Output %d: ", i+1))
+		if err != nil {
+			return err
 		}
 		clean = append(clean, o)
 	}
@@ -198,19 +159,98 @@ func validateOutputs(ec *EditableConfig) error {
 	return nil
 }
 
+// filterOutputsOnLoad runs the same checks on outputs read from config.yaml. An output that is
+// not valid is dropped with one warning; the valid ones stay
+func filterOutputsOnLoad(list []OutputConfig, logf func(msg string, kv ...interface{})) []OutputConfig {
+	out := make([]OutputConfig, 0, len(list))
+	for i, o := range list {
+		if len(out) >= maxOutputs {
+			if logf != nil {
+				logf("Ignoring outputs in config.yaml: there can be at most "+strconv.Itoa(maxOutputs), "output", i+1)
+			}
+			break
+		}
+		v, err := validateOutput(o, maxSliders, "")
+		if err != nil {
+			if logf != nil {
+				logf("Ignoring an output in config.yaml that is not valid", "output", i+1, "reason", err.Error())
+			}
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// validateOutput checks and cleans one output. row is put before an error text
+func validateOutput(o OutputConfig, sliderCount int, row string) (OutputConfig, error) {
+	{
+		if o.Slider < 0 || o.Slider >= sliderCount {
+			return o, fmt.Errorf("%sthe slider number is not valid.", row)
+		}
+		o.Type = strings.ToLower(strings.TrimSpace(o.Type))
+		switch o.Type {
+		case outputTypeHTTP:
+			o.URL = strings.TrimSpace(o.URL)
+			u, err := url.Parse(strings.NewReplacer("{value01}", "0", "{value}", "0").Replace(o.URL))
+			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return o, fmt.Errorf("%sthe address must start with http:// or https://.", row)
+			}
+			o.Method = strings.ToUpper(strings.TrimSpace(o.Method))
+			if o.Method == "" {
+				o.Method = "GET"
+			}
+			if o.Method != "GET" && o.Method != "POST" {
+				return o, fmt.Errorf("%sthe method must be GET or POST.", row)
+			}
+			o.Broker, o.Topic, o.Username, o.Password, o.Retain, o.Host, o.Address = "", "", "", "", false, "", ""
+		case outputTypeMQTT:
+			o.Broker = strings.TrimSpace(o.Broker)
+			if !validHostPort(o.Broker) {
+				return o, fmt.Errorf("%sthe broker must be host:port, with a port from 1 to 65535.", row)
+			}
+			o.Topic = strings.TrimSpace(o.Topic)
+			if o.Topic == "" || strings.ContainsAny(o.Topic, "+#\x00") {
+				return o, fmt.Errorf("%senter a topic without + or # characters.", row)
+			}
+			if len(o.Topic) > mqttMaxString {
+				return o, fmt.Errorf("%sthe topic is too long.", row)
+			}
+			o.URL, o.Method, o.Body, o.Host, o.Address = "", "", "", "", ""
+		case outputTypeOSC:
+			o.Host = strings.TrimSpace(o.Host)
+			if !validHostPort(o.Host) {
+				return o, fmt.Errorf("%sthe host must be host:port, with a port from 1 to 65535.", row)
+			}
+			o.Address = strings.TrimSpace(o.Address)
+			if !strings.HasPrefix(o.Address, "/") || len(o.Address) < 2 || strings.ContainsAny(o.Address, " \x00") {
+				return o, fmt.Errorf("%sthe address must start with / (for example /deej/slider/0).", row)
+			}
+			o.URL, o.Method, o.Body, o.Broker, o.Topic, o.Username, o.Password, o.Retain = "", "", "", "", "", "", "", false
+		default:
+			return o, fmt.Errorf("%schoose http, mqtt or osc.", row)
+		}
+	}
+	return o, nil
+}
+
 // validateOBS checks the OBS section from the settings window
 func validateOBS(ec *EditableConfig) error {
-	ec.OBS.Host = strings.TrimSpace(ec.OBS.Host)
-	if ec.OBS.Host == "" {
-		ec.OBS.Host = defaultOBSHost
+	return validateOBSConfig(&ec.OBS)
+}
+
+func validateOBSConfig(c *OBSConfig) error {
+	c.Host = strings.TrimSpace(c.Host)
+	if c.Host == "" {
+		c.Host = defaultOBSHost
 	}
-	if strings.ContainsAny(ec.OBS.Host, " /\\@") {
+	if strings.ContainsAny(c.Host, " /\\@") {
 		return fmt.Errorf("The OBS host is not valid.")
 	}
-	if ec.OBS.Port == 0 {
-		ec.OBS.Port = defaultOBSPort
+	if c.Port == 0 {
+		c.Port = defaultOBSPort
 	}
-	if ec.OBS.Port < 1 || ec.OBS.Port > 65535 {
+	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("The OBS port must be from 1 to 65535.")
 	}
 	return nil

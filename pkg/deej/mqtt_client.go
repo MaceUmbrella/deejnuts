@@ -20,6 +20,7 @@ const (
 	mqttMinBackoff   = time.Second
 	mqttMaxBackoff   = 30 * time.Second
 	mqttMaxRemaining = 1 << 20
+	mqttMaxString    = 65535 // longest text in a packet (2-byte length)
 )
 
 // mqttAppendString adds a 2-byte length and the text
@@ -70,15 +71,18 @@ func encodeMQTTConnect(clientID, username, password string) []byte {
 	return mqttPacket(0x10, body)
 }
 
-// encodeMQTTPublish makes a PUBLISH packet with QoS 0
-func encodeMQTTPublish(topic string, payload []byte, retain bool) []byte {
+// encodeMQTTPublish makes a PUBLISH packet with QoS 0. A topic over 65535 bytes is an error
+func encodeMQTTPublish(topic string, payload []byte, retain bool) ([]byte, error) {
+	if len(topic) > mqttMaxString {
+		return nil, fmt.Errorf("the topic is too long")
+	}
 	first := byte(0x30)
 	if retain {
 		first |= 0x01
 	}
 	body := mqttAppendString(nil, topic)
 	body = append(body, payload...)
-	return mqttPacket(first, body)
+	return mqttPacket(first, body), nil
 }
 
 var (
@@ -244,7 +248,11 @@ func (m *mqttOutput) send(v float32) error {
 	}
 	payload := []byte(strconv.Itoa(int(clamp01(v)*100 + 0.5)))
 	_ = m.conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-	if _, err := m.conn.Write(encodeMQTTPublish(m.cfg.Topic, payload, m.cfg.Retain)); err != nil {
+	pkt, err := encodeMQTTPublish(m.cfg.Topic, payload, m.cfg.Retain)
+	if err != nil {
+		return err
+	}
+	if _, err := m.conn.Write(pkt); err != nil {
 		m.dropLocked()
 		return fmt.Errorf("the connection to the broker was lost")
 	}

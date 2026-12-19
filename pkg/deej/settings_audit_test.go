@@ -193,6 +193,12 @@ func TestEditableConfigRoundTripAllFields(t *testing.T) {
 	ec := defaultEditableConfig()
 	f := &auditFiller{overrides: auditOverrides()}
 	f.fill("", reflect.ValueOf(&ec).Elem(), reflect.ValueOf(def))
+	// outputs are checked per type when config.yaml is read: one valid entry of each type, with all its fields
+	ec.Outputs = []OutputConfig{
+		{Slider: 1, Type: outputTypeHTTP, URL: "http://127.0.0.1/{value}", Method: "POST", Body: "b{value}"},
+		{Slider: 1, Type: outputTypeMQTT, Broker: "127.0.0.1:1883", Topic: "deej/a", Username: "u", Password: "p", Retain: true},
+		{Slider: 1, Type: outputTypeOSC, Host: "127.0.0.1:9000", Address: "/deej/audit"},
+	}
 
 	// the fields in the generated config must all be non-default, or the test proves nothing
 	var same []string
