@@ -121,15 +121,43 @@ func newSessionMap(deej *Deej, logger *zap.SugaredLogger, sessionFinder SessionF
 }
 
 func (m *sessionMap) initialize() error {
-	if err := m.getAndAddSessions(); err != nil {
-		m.logger.Warnw("Failed to get all sessions during session map initialization", "error", err)
-		return fmt.Errorf("get all sessions during init: %w", err)
-	}
-
 	m.setupOnConfigReload()
 	m.setupOnSliderMove()
 
+	if err := m.getAndAddSessions(); err != nil {
+		// at windows login the audio service can be late: do not quit, retry in the background
+		m.logger.Infow("Audio is not ready yet, will retry", "error", err)
+		go func() {
+			defer recoverCrash()
+			m.retryFirstScan()
+		}()
+	}
+
 	return nil
+}
+
+// retryFirstScan scans again with backoff until the audio service answers, then makes every slider apply
+func (m *sessionMap) retryFirstScan() {
+	tries, err := retryWithBackoff(startRetryDelays, time.Sleep,
+		func() error {
+			m.refreshLock.Lock()
+			defer m.refreshLock.Unlock()
+			m.clear()
+			return m.getAndAddSessions()
+		},
+		func(n int, wait time.Duration, err error) {
+			m.logger.Debugw("Audio scan failed, retrying", "attempt", n, "wait", wait, "error", err)
+		})
+	// the first call to this func already failed once, so tries counts only the retries
+	if err != nil {
+		m.logger.Warnw("Audio is still not ready, giving up the start retries", "tries", tries, "error", err)
+		return
+	}
+
+	m.logger.Infow("Audio is ready, sessions found", "retries", tries)
+	if m.deej != nil && m.deej.serial != nil {
+		m.deej.serial.ReapplyAll()
+	}
 }
 
 func (m *sessionMap) release() error {
