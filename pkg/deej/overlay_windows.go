@@ -291,7 +291,7 @@ func (o *volumeOverlay) hideAfter() time.Duration {
 
 // setStyle keeps the style and the size that scale() reads from the UI thread. the caller holds o.lock
 func (o *volumeOverlay) setStyle(style overlayStyle) {
-	o.setStyle(style)
+	o.style = style
 	atomic.StoreInt32(&o.sizePct, int32(style.Size))
 }
 
