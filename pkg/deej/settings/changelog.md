@@ -9,6 +9,10 @@ What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure 
 - Fixed: closing the connection to OBS can no longer wait for many seconds.
 - Fixed: deej finds Voicemeeter when you install it while deej runs.
 - Fixed: a rare problem when two Program a board requests came at the same time.
+- Fixed: deej now finds a lost connection to OBS and connects again.
+- Fixed: Voicemeeter changes no longer slow down the sliders.
+- Fixed: deej checks the Other apps settings in config.yaml when it starts, and ignores wrong entries.
+- Fixed: two microphones with the same name now each get their own slider target.
 
 ## 2.2.0 (2026-12-19)
 
