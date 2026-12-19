@@ -163,3 +163,25 @@ func TestHotkeysNewKeysRoundTrip(t *testing.T) {
 		t.Errorf("old config defaults: %+v", old)
 	}
 }
+
+// the feature turns off while the key is held: after release the state from before comes back
+func TestMicPushOffWhileHeld(t *testing.T) {
+	mic := &fakeMic{muted: true}
+	p := &micPushState{mic: mic}
+	if err := p.Configure(micPushTalk); err != nil {
+		t.Fatal(err)
+	}
+	down := keySequence(2, func(i int) {
+		if i == 1 {
+			if err := p.Configure(""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err := p.Press(down, func(time.Duration) {}); err != nil {
+		t.Fatal(err)
+	}
+	if !mic.muted {
+		t.Error("the mic was muted before the feature turned on, so it must be muted after release")
+	}
+}

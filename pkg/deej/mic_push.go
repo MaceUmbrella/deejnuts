@@ -145,7 +145,11 @@ func (p *micPushState) Press(keyDown func() bool, sleep func(time.Duration)) err
 	defer p.lock.Unlock()
 	p.holding = false
 	if p.mode == "" {
-		return err // Configure("") already put the old state back, or will
+		// the feature turned off while the key was held: Configure("") skipped the restore, so do it now
+		if e := p.device().SetMuted(p.previous); e != nil {
+			return e
+		}
+		return err
 	}
 	if e := p.device().SetMuted(p.rest); e != nil {
 		return e
