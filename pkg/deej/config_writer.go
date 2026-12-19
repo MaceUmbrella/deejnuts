@@ -61,7 +61,7 @@ var newKeyComments = map[string]string{
 	configKeyUpdates:        "check github for new deej versions once a day",
 	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode, activity: the TX and RX lights flash with all data",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
-	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut",
+	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut. app_devices: exe name: playback device name, that app plays on that device",
 	configKeyModes:          "modes: named sets of changes on top of your normal setup. each mode can limit the volume of apps (limits), switch on when an app is in focus (apps), change the sound output, have a shortcut (hotkey) and change what sliders control (sliders)",
 	configKeyAppearance:     "look of the settings window and volume popup. theme: system, light, dark or midnight. slider_layout: vertical or horizontal. touch: bigger hit areas for touch screens. splash: show a start screen when deej starts slowly. splash_delay: seconds to wait before it shows (0-10)",
 	configKeyAutomations:    "automations. per category (for sliders set to deej.games, deej.music...): auto, ask or off for new apps",
@@ -82,7 +82,7 @@ func defaultEditableConfig() EditableConfig {
 		SliderCurve:    curveLinear,
 		ModeSliderEnds: defaultModeSliderEnds,
 		Hotkeys:        defaultHotkeys(),
-		AudioOutput:    AudioOutput{Devices: []string{}},
+		AudioOutput:    AudioOutput{Devices: []string{}, AppDevices: map[string]string{}},
 		Modes:          []Mode{},
 		UpdateCheck:    true,
 		Notifications:  true,
@@ -108,7 +108,7 @@ func (cc *CanonicalConfig) Editable() EditableConfig {
 		ModeSliderEnds:         cc.ModeSliderEnds,
 		SliderOptions:          map[string]SliderOption{},
 		Hotkeys:                cc.Hotkeys,
-		AudioOutput:            AudioOutput{Devices: append([]string{}, cc.AudioOutput.Devices...)},
+		AudioOutput:            AudioOutput{Devices: append([]string{}, cc.AudioOutput.Devices...), AppDevices: copyAppDevices(cc.AudioOutput.AppDevices)},
 		Modes:                  cleanModes(cc.Modes),
 		UpdateCheck:            cc.UpdateCheck,
 		Notifications:          cc.Notifications,
@@ -584,5 +584,13 @@ func audioOutputNode(a AudioOutput) *yaml.Node {
 	if len(seq.Content) == 0 {
 		seq.Style = yaml.FlowStyle
 	}
-	return &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{strNode("devices"), seq}}
+	apps := &yaml.Node{Kind: yaml.MappingNode}
+	cleaned := cleanAppDevices(a.AppDevices)
+	for _, exe := range sortedAppDeviceKeys(cleaned) {
+		apps.Content = append(apps.Content, strNode(exe), strNode(cleaned[exe]))
+	}
+	if len(apps.Content) == 0 {
+		apps.Style = yaml.FlowStyle
+	}
+	return &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{strNode("devices"), seq, strNode("app_devices"), apps}}
 }

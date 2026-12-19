@@ -214,6 +214,14 @@ func (m *sessionMap) getAndAddSessions() error {
 	// apps that just opened get the limits of the active mode
 	m.deej.modes.onNewSessions(newKeys)
 
+	// apps that opened and have a sound output of their own in the config
+	if len(newKeys) > 0 && len(m.deej.config.AudioOutput.AppDevices) > 0 {
+		go func(keys map[string]bool) {
+			defer recoverCrash()
+			m.deej.applyAppDevices(keys)
+		}(newKeys)
+	}
+
 	if len(newKeys) > 0 && m.deej.config.Automations.MatchNewApps {
 		go func() {
 			defer recoverCrash()
@@ -232,6 +240,10 @@ func (m *sessionMap) setupOnConfigReload() {
 		for range configReloadedChannel {
 			m.logger.Info("Detected config reload, attempting to re-acquire all audio sessions")
 			m.refreshSessions(false)
+			go func() {
+				defer recoverCrash()
+				m.deej.applyAppDevices(nil)
+			}()
 		}
 	}()
 }

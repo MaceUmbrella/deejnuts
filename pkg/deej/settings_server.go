@@ -725,6 +725,7 @@ func validateEditableConfig(ec *EditableConfig) error {
 	}
 	ec.BoardLights = normalizeBoardLights(ec.BoardLights)
 	ec.AudioOutput.Devices = cleanDeviceNames(ec.AudioOutput.Devices)
+	ec.AudioOutput.AppDevices = cleanAppDevices(ec.AudioOutput.AppDevices)
 	ec.SessionRefreshInterval = clampInt(ec.SessionRefreshInterval, 0, 3600)
 	if err := validateModes(ec); err != nil {
 		return err

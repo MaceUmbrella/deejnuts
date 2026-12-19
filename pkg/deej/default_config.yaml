@@ -110,6 +110,11 @@ hotkeys:
 #   devices: ["Speakers (Realtek Audio)", "Headphones (USB Audio)"]
 audio_output:
   devices: []
+  # apps that play on a sound output of their own (Windows), by exe name. The device name can be
+  # part of the name. Remove a row to put the app back on the Windows default
+  # app_devices:
+  #   spotify.exe: "Headphones"
+  app_devices: {}
 
 # modes: named sets of changes on top of your normal setup. A mode can limit the volume of apps
 # (limits: an app, deej.games, deej.music, deej.voice, deej.browsers, system or master, max 0-100),

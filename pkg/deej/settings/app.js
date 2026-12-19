@@ -1071,6 +1071,48 @@ function renderOutputs() {
     const note = names.includes(name) ? "" : " (not active now)";
     return el("label", { class: "check" }, box, el("span", {}, name + note + (name === outputs.current ? " (in use)" : "")));
   }));
+  renderAppOutputs();
+}
+
+// apps that play on a sound output of their own (audio_output.app_devices)
+function renderAppOutputs() {
+  const box = $("appOutputBox");
+  box.hidden = !outputs.appSupported;
+  if (!outputs.appSupported) return;
+  const map = draft.config.audioOutput.appDevices;
+  const names = outputs.devices.map((d) => d.name);
+  $("appOutputList").replaceChildren(...Object.keys(map).sort().map((exe) => {
+    const value = map[exe];
+    const options = names.map((n) => ({ value: n, label: n }));
+    // a saved name that matches no active device stays in the list, so Save does not drop it
+    if (!names.some((n) => n.toLowerCase().includes(value.toLowerCase()))) options.unshift({ value, label: value + " (not active now)" });
+    const current = (options.find((o) => o.value === value) || options.find((o) => o.value.toLowerCase().includes(value.toLowerCase())) || options[0]).value;
+    return el("div", { class: "app-output-row" },
+      el("span", { class: "app-output-name" }, friendlyApp(exe)),
+      dropdown({ value: current, options, label: "Sound output for " + exe, onchange: (v) => { map[exe] = v; changed(); } }),
+      el("button", { class: "btn icon ghost", title: "Remove this app", "aria-label": "Remove " + exe,
+        onclick: () => { delete map[exe]; renderAppOutputs(); changed(); } }, icon("x")));
+  }));
+  $("appOutputNote").replaceChildren(...(outputs.appNote ? [warningBox(outputs.appNote)] : []));
+}
+
+function friendlyApp(exe) {
+  const name = exe.replace(/\.exe$/i, "");
+  return name ? name[0].toUpperCase() + name.slice(1) : exe;
+}
+
+function addAppOutput() {
+  const fallback = outputs.current || (outputs.devices[0] && outputs.devices[0].name) || "";
+  if (!fallback) { toast("No sound output is active.", true); return; }
+  openPickerFor({
+    title: "App for another sound output",
+    list: () => Object.keys(draft.config.audioOutput.appDevices),
+    pick: (name) => {
+      const exe = name.toLowerCase();
+      if (!draft.config.audioOutput.appDevices[exe]) draft.config.audioOutput.appDevices[exe] = fallback;
+      renderAppOutputs();
+    },
+  });
 }
 
 // ---------- diagnostics ----------
@@ -1503,6 +1545,7 @@ async function loadState() {
   c.hotkeys.previousMode = c.hotkeys.previousMode || "";
   c.audioOutput = c.audioOutput || { devices: [] };
   c.audioOutput.devices = c.audioOutput.devices || [];
+  c.audioOutput.appDevices = c.audioOutput.appDevices || {};
   c.modes = c.modes || [];
   for (const m of c.modes) { m.apps = m.apps || []; m.limits = m.limits || []; m.sliders = m.sliders || {}; }
   saved = { config: clone(c), autostart: state.autostart };
@@ -1753,6 +1796,7 @@ function wire() {
     if (await quick("paused", next)) { live.paused = next; renderStatus(); }
   };
 
+  $("addAppOutput").onclick = addAppOutput;
   $("micMuteHotkey").onkeydown = (e) => captureHotkey(e, "micMute");
   $("micMuteHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
   $("micMuteHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };

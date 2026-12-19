@@ -1081,3 +1081,7 @@ html.setup-open .shell, html.setup-open .savebar { display: none; }
 .setup-safe .icon { color: var(--good); flex: none; }
 .setup-ports .row { align-items: flex-start; }
 @media (prefers-reduced-motion: reduce) { .setup-dot { transition: none; } }
+
+.app-output-list { display: grid; gap: 0.4rem; padding: 0 0 0.5rem; }
+.app-output-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.app-output-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }

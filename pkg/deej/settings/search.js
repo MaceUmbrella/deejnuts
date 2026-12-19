@@ -233,6 +233,7 @@
     healthStats: "health quality errors diagnostics status noise",
     modesIntro: "mode modes profile profiles scene scenes preset presets focus gaming game movie night call stream limit limits max maximum volume auto switch lock",
     modesAdd: "mode modes profile scene preset template focus gaming movie night call stream add new create limit max volume",
+    addAppOutput: "app apps program per app sound output audio device speakers headphones play different other route spotify game discord",
     micMuteHotkey: "microphone mic mute unmute silence talk hotkey shortcut keys keyboard",
     outputHotkey: "sound output audio device speakers headphones switch change hotkey shortcut keys",
     copyDiagnostics: "diagnostics copy report bug problem support log debug",

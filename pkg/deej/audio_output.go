@@ -21,6 +21,10 @@ const configKeyAudioOutput = "audio_output"
 type AudioOutput struct {
 	// Devices are the friendly names to switch between. empty = all active playback devices
 	Devices []string `json:"devices"`
+
+	// AppDevices maps an exe name (lower case) to a playback device name: that app plays on that
+	// device (Windows only)
+	AppDevices map[string]string `json:"appDevices"`
 }
 
 func cleanDeviceNames(names []string) []string {
@@ -115,14 +119,16 @@ func (d *Deej) setOutputOpts(name string, notify bool) error {
 }
 
 type outputsResponse struct {
-	Supported bool           `json:"supported"`
-	Current   string         `json:"current"`
-	Devices   []OutputDevice `json:"devices"`
+	Supported    bool           `json:"supported"`
+	AppSupported bool           `json:"appSupported"`
+	AppNote      string         `json:"appNote"`
+	Current      string         `json:"current"`
+	Devices      []OutputDevice `json:"devices"`
 }
 
 // GET /api/outputs
 func (s *settingsServer) handleOutputs(r *http.Request) (interface{}, error) {
-	resp := outputsResponse{Supported: outputsSupported, Devices: []OutputDevice{}}
+	resp := outputsResponse{Supported: outputsSupported, AppSupported: appOutputSupported, AppNote: appDevicesNote(), Devices: []OutputDevice{}}
 	if !outputsSupported {
 		return resp, nil
 	}

@@ -411,7 +411,10 @@ func (cc *CanonicalConfig) populateFromVipers() error {
 	cc.ModeSliderEnds = clampInt(cc.userConfig.GetInt(configKeyModeSliderEnds), 0, 35)
 	cc.SliderOptions = parseSliderOptions(cc.userConfig.GetStringMap(configKeySliderOptions))
 	cc.Hotkeys = hotkeysFromMap(cc.userConfig.GetStringMapString(configKeyHotkeys))
-	cc.AudioOutput = AudioOutput{Devices: cleanDeviceNames(cc.userConfig.GetStringSlice(configKeyAudioOutput + ".devices"))}
+	cc.AudioOutput = AudioOutput{
+		Devices:    cleanDeviceNames(cc.userConfig.GetStringSlice(configKeyAudioOutput + ".devices")),
+		AppDevices: cleanAppDevices(cc.userConfig.GetStringMapString(configKeyAudioOutput + ".app_devices")),
+	}
 
 	cc.Modes = parseModes(cc.userConfig.Get(configKeyModes))
 
