@@ -3,9 +3,18 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
-## 2.1.3 (2026-12-18)
+## 2.2.0 (2026-12-19)
 
-- Fixed: deej reads config.yaml in only one place at a time. Before, a change to the file could make two parts of deej read it at the same time. This can cause wrong settings or a crash.
+- New: Other apps page. Sliders can control OBS sources and Voicemeeter strips and buses. Sliders can also send their value to other programs and devices (HTTP, MQTT or OSC), for example smart lights or Home Assistant.
+- New: choose the microphone that a slider controls. A shortcut and a tray menu item mute and unmute the microphone.
+- New: Apps on other speakers. Send an app to other speakers or headphones (Settings > Sound output).
+- New: Import a deej config (General > Backup). Use the sliders and port from the original deej.
+- New: the volume popup has a size, opacity and time on screen.
+- New: Program a board has a Lights choice. On Micro and Leonardo boards, the TX and RX lights now flash only when you move a slider. On Uno and Nano boards, the USB chip controls these lights.
+- New: click the connection status (for example "Looking for your board") to open the Board page.
+- Fixed: deej connected to a port that sent no data (another device, or the old port of the board) and stayed there. Now deej looks for the board again after 5 seconds without data.
+- Fixed: when deej starts with Windows before the sound system is ready, deej tries again. Before, the sliders did not control the apps.
+- Fixed: deej reads config.yaml in only one place at a time. Before, a change to the file could cause wrong settings or a crash.
 
 ## 2.1.2 (2026-12-15)
 
