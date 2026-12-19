@@ -33,6 +33,7 @@ const configKeyHotkeys = "hotkeys"
 type Hotkeys struct {
 	Pause           string `json:"pause"`           // e.g. "ctrl+shift+alt+p", empty = off
 	SwitchOutput    string `json:"switchOutput"`    // shortcut that switches the sound output, empty = off
+	MicMute         string `json:"micMute"`         // shortcut that mutes and unmutes the microphone, empty = off
 	NextMode        string `json:"nextMode"`        // shortcut for the next mode (Default, mode 1, ... then Default again), empty = off
 	PreviousMode    string `json:"previousMode"`    // shortcut for the previous mode, empty = off
 	KeyboardSliders bool   `json:"keyboardSliders"` // modifiers + 1/Q/A/Z (slider 1), 2/W/S/X (slider 2)... (off while a board is connected)
@@ -80,6 +81,9 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 	if v, ok := raw["switch_output"]; ok {
 		h.SwitchOutput = strings.ToLower(strings.TrimSpace(v))
 	}
+	if v, ok := raw["mic_mute"]; ok {
+		h.MicMute = strings.ToLower(strings.TrimSpace(v))
+	}
 	if v, ok := raw["next_mode"]; ok {
 		h.NextMode = strings.ToLower(strings.TrimSpace(v))
 	}
@@ -105,7 +109,7 @@ func hotkeysFromMap(raw map[string]string) Hotkeys {
 
 func (h Hotkeys) normalized() Hotkeys {
 	return hotkeysFromMap(map[string]string{
-		"pause": h.Pause, "switch_output": h.SwitchOutput, "next_mode": h.NextMode, "previous_mode": h.PreviousMode, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
+		"pause": h.Pause, "switch_output": h.SwitchOutput, "mic_mute": h.MicMute, "next_mode": h.NextMode, "previous_mode": h.PreviousMode, "keyboard_sliders": strconv.FormatBool(h.KeyboardSliders),
 		"slider_modifiers": h.SliderModifiers, "slider_keys": h.SliderKeys, "slider_step": strconv.Itoa(h.SliderStep), "slider_start": h.SliderStart,
 	})
 }

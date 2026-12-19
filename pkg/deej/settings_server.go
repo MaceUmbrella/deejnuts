@@ -122,6 +122,7 @@ func newSettingsServer(d *Deej) (*settingsServer, error) {
 	mux.HandleFunc("/api/diagnostics", s.api(s.handleDiagnostics))
 	mux.HandleFunc("/api/outputs", s.api(s.handleOutputs))
 	mux.HandleFunc("/api/outputs/switch", s.api(s.handleOutputSwitch))
+	mux.HandleFunc("/api/inputs", s.api(s.handleInputs))
 	mux.HandleFunc("/api/modes", s.api(s.handleModes))
 	mux.HandleFunc("/api/modes/activate", s.api(s.handleModeActivate))
 	mux.HandleFunc("/api/modes/unlock", s.api(s.handleModeUnlock))
@@ -182,6 +183,7 @@ var apiMethods = map[string][]string{
 	"/api/diagnostics":     {http.MethodGet},
 	"/api/outputs":         {http.MethodGet},
 	"/api/outputs/switch":  {http.MethodPost},
+	"/api/inputs":          {http.MethodGet},
 	"/api/modes":           {http.MethodGet},
 	"/api/modes/activate":  {http.MethodPost},
 	"/api/modes/unlock":    {http.MethodPost},
@@ -698,6 +700,14 @@ func validateEditableConfig(ec *EditableConfig) error {
 		}
 		if sw == strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause)) {
 			return fmt.Errorf("The pause shortcut and the sound output shortcut must be different.")
+		}
+	}
+	if mm := strings.TrimSpace(ec.Hotkeys.MicMute); mm != "" {
+		if !validHotkey(mm) {
+			return fmt.Errorf("The shortcut for the microphone is not valid. Use modifier keys and one key, for example ctrl+shift+m.")
+		}
+		if k := strings.ToLower(mm); k == strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause)) || k == strings.ToLower(strings.TrimSpace(ec.Hotkeys.SwitchOutput)) {
+			return fmt.Errorf("The microphone shortcut must be different from the other shortcuts.")
 		}
 	}
 	for _, nm := range []struct{ shortcut, what string }{{ec.Hotkeys.NextMode, "next mode"}, {ec.Hotkeys.PreviousMode, "previous mode"}} {

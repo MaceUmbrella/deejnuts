@@ -301,6 +301,9 @@ func validateModes(ec *EditableConfig) error {
 	if k := hotkeyKey(ec.Hotkeys.SwitchOutput); k != "" {
 		keys[k] = "the sound output shortcut"
 	}
+	if k := hotkeyKey(ec.Hotkeys.MicMute); k != "" {
+		keys[k] = "the microphone shortcut"
+	}
 	for _, g := range []struct{ shortcut, label string }{
 		{ec.Hotkeys.NextMode, "the next mode shortcut"}, {ec.Hotkeys.PreviousMode, "the previous mode shortcut"},
 	} {

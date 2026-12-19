@@ -278,6 +278,16 @@
           </div>
           <div class="key-warnings" id="pauseWarnings"></div>
         </div>
+        <div class="card" id="micCard" hidden>
+          <h3>Microphone</h3>
+          <div class="setting">
+            <div class="text"><strong>Mute the microphone</strong><span class="muted small block">Click the box, then push the keys. Each push mutes or unmutes the default microphone. The tray menu also has this row.</span></div>
+            <div class="row" style="flex-wrap:nowrap">
+              <input type="text" id="micMuteHotkey" class="hotkey" readonly placeholder="Off">
+              <button class="btn small ghost" id="clearMicMuteHotkey">Clear</button>
+            </div>
+          </div>
+        </div>
         <div class="card" id="outputCard" hidden>
           <h3>Sound output</h3>
           <div class="setting">

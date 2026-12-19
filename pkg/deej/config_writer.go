@@ -275,6 +275,7 @@ func applyEditableConfig(raw []byte, ec EditableConfig) ([]byte, error) {
 	setMappingValue(root, configKeyHotkeys, &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
 		strNode("pause"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.Pause))),
 		strNode("switch_output"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.SwitchOutput))),
+		strNode("mic_mute"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.MicMute))),
 		strNode("next_mode"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.NextMode))),
 		strNode("previous_mode"), strNode(strings.ToLower(strings.TrimSpace(ec.Hotkeys.PreviousMode))),
 		strNode("keyboard_sliders"), boolNode(ec.Hotkeys.KeyboardSliders),

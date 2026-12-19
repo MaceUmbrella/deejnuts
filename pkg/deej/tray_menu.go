@@ -43,6 +43,13 @@ func (s *settingsServer) handleMenu(r *http.Request) (interface{}, error) {
 				d.logger.Warnw("Sound output switch failed", "error", err)
 			}
 		}()
+	case "toggle-mic":
+		go func() {
+			defer recoverCrash()
+			if _, err := d.ToggleMicMute(); err != nil {
+				d.logger.Warnw("Microphone mute failed", "error", err)
+			}
+		}()
 	case "quit":
 		later(d.signalStop)
 	default:

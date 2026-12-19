@@ -162,6 +162,10 @@ func (d *Deej) sliderTitle(idx int) string {
 func friendlyTargetName(target string) string {
 	lower := strings.ToLower(target)
 
+	if isMicTarget(lower) {
+		return "Microphone: " + strings.TrimSpace(target[len(micTargetPrefix):])
+	}
+
 	switch lower {
 	case masterSessionName:
 		return "Master volume"

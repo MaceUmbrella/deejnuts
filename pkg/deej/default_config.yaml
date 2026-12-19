@@ -97,6 +97,7 @@ slider_options: {}
 hotkeys:
   pause: ctrl+shift+alt+p
   switch_output: ""
+  mic_mute: ""
   keyboard_sliders: false
   slider_modifiers: alt+shift
   slider_keys: steps

@@ -26,6 +26,7 @@ const (
 	hotkeyOutputID  = 2
 	hotkeyNextID    = 3
 	hotkeyPrevID    = 4
+	hotkeyMicID     = 5
 	hotkeyModeID    = 10  // + index of the mode, up to 49
 	hotkeySliderID  = 100 // + slider*4 + level
 )
@@ -152,6 +153,16 @@ func (d *Deej) startHotkeys() {
 					}
 				}
 			}
+			if hk.MicMute != "" && micSupported {
+				if mods, vk, ok := parseHotkey(hk.MicMute); ok {
+					if r, _, _ := procRegisterHotKey.Call(0, hotkeyMicID, uintptr(mods|modNoRepeat), uintptr(vk)); r != 0 {
+						registered = append(registered, hotkeyMicID)
+					} else {
+						failed = append(failed, hk.MicMute)
+						d.logger.Warnw("Couldn't register microphone mute shortcut, another app may use it", "shortcut", hk.MicMute)
+					}
+				}
+			}
 			for _, nm := range []struct {
 				id       int
 				shortcut string
@@ -225,6 +236,13 @@ func (d *Deej) startHotkeys() {
 						defer d.recoverFromPanic()
 						if err := d.SwitchOutput(); err != nil {
 							d.logger.Warnw("Sound output shortcut failed", "error", err)
+						}
+					}()
+				case id == hotkeyMicID:
+					go func() {
+						defer d.recoverFromPanic()
+						if _, err := d.ToggleMicMute(); err != nil {
+							d.logger.Warnw("Microphone mute shortcut failed", "error", err)
 						}
 					}()
 				case id == hotkeyNextID || id == hotkeyPrevID:

@@ -278,7 +278,7 @@ func (m *sessionMap) sessionMapped(session Session) bool {
 	}
 
 	// count device sessions as mapped
-	if deviceSessionKeyPattern.MatchString(session.Key()) {
+	if isMicTarget(session.Key()) || deviceSessionKeyPattern.MatchString(session.Key()) {
 		return true
 	}
 
@@ -407,6 +407,11 @@ func (m *sessionMap) resolveTarget(target string) []string {
 	// start by ignoring the case
 	target = strings.ToLower(target)
 
+	// one microphone by name
+	if isMicTarget(target) {
+		return m.resolveMicTarget(target)
+	}
+
 	// look for any special targets first, by examining the prefix
 	if m.targetHasSpecialTransform(target) {
 		return m.applyTargetTransform(strings.TrimPrefix(target, specialTargetTransformPrefix))
@@ -518,7 +523,7 @@ func (m *sessionMap) audioTargets() (apps []string, devices []string) {
 
 	for key := range m.m {
 		switch {
-		case key == masterSessionName || key == systemSessionName || key == inputSessionName:
+		case key == masterSessionName || key == systemSessionName || key == inputSessionName || isMicTarget(key):
 		case strings.HasSuffix(key, ".exe"):
 			apps = append(apps, key)
 		case strings.Contains(key, "("):
@@ -572,7 +577,7 @@ func refreshWait(interval int) time.Duration {
 
 func (m *sessionMap) classifySession(session Session) {
 	key := session.Key()
-	if key == masterSessionName || key == systemSessionName || key == inputSessionName ||
+	if key == masterSessionName || key == systemSessionName || key == inputSessionName || isMicTarget(key) ||
 		deviceSessionKeyPattern.MatchString(key) {
 		return
 	}

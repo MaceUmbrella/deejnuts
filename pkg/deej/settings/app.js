@@ -950,6 +950,8 @@ function renderKeyboard() {
 
   $("pauseHotkey").value = prettyHotkey(h.pause);
   $("outputHotkey").value = prettyHotkey(h.switchOutput || "");
+  $("micMuteHotkey").value = prettyHotkey(h.micMute || "");
+  $("micCard").hidden = !(inputs.supported);
   $("nextModeHotkey").value = prettyHotkey(h.nextMode || "");
   $("previousModeHotkey").value = prettyHotkey(h.previousMode || "");
   renderOutputs();
@@ -1025,7 +1027,7 @@ function captureHotkey(e, field = "pause") {
     toast(`${prettyHotkey(combo)} is a keyboard slider key. Select a different shortcut.`, true);
     return;
   }
-  const other = ["pause", "switchOutput", "nextMode", "previousMode"].filter((f) => f !== field).map((f) => h[f]).find((v) => v && v === combo);
+  const other = ["pause", "switchOutput", "micMute", "nextMode", "previousMode"].filter((f) => f !== field).map((f) => h[f]).find((v) => v && v === combo);
   if (other) { toast(`${prettyHotkey(combo)} is already another shortcut. Select a different shortcut.`, true); return; }
   h[field] = combo;
   renderKeyboard();
@@ -1035,6 +1037,14 @@ function captureHotkey(e, field = "pause") {
 // ---------- sound output ----------
 
 let outputs = { supported: false, current: "", devices: [] };
+
+// microphones (Windows): the shortcut card and the "Microphone: <name>" slider targets
+let inputs = { supported: false, muted: false, devices: [] };
+
+async function loadInputs() {
+  try { inputs = await api("/api/inputs"); } catch (e) { inputs = { supported: false, muted: false, devices: [] }; }
+  if (draft) renderKeyboard();
+}
 
 async function loadOutputs() {
   try { outputs = await api("/api/outputs"); } catch (e) { outputs = { supported: false, current: "", devices: [] }; }
@@ -1458,6 +1468,7 @@ function renderPicker() {
   const running = processes.filter((p) => !p.hasAudio && match(p.name));
   const specials = withGroups ? SPECIALS.filter((s) => match(s.label) || match(s.value)) : [];
   const devices = withGroups ? (state.audioDevices || []).filter(match) : [];
+  const mics = withGroups ? inputs.devices.filter((d) => match(d.name) || match("microphone")) : [];
   const cats = withGroups ? Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id)) : [];
   const group = (title) => body.append(el("div", { class: "group-title" }, title));
 
@@ -1466,6 +1477,7 @@ function renderPicker() {
   if (cats.length) { group("Categories (new apps join automatically)"); cats.forEach(([id, t]) => body.append(option("deej." + id, t.all, ""))); }
   if (specials.length) { group("Special"); specials.forEach((s) => body.append(option(s.value, s.label, s.hint))); }
   if (running.length) { group("Other open apps"); running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p)))); }
+  if (mics.length) { group("Microphones"); mics.forEach((d) => body.append(option("mic:" + d.name.toLowerCase(), "Microphone: " + d.name, d.default ? "default" : ""))); }
   if (devices.length) { group("Audio devices"); devices.forEach((d) => body.append(option(d, d, ""))); }
 
   if (q && !processes.some((p) => p.name.toLowerCase() === q) && !SPECIALS.some((s) => s.value === q)) {
@@ -1486,6 +1498,7 @@ async function loadState() {
   c.appearance = { ...DEFAULT_APPEARANCE, ...(c.appearance || {}) };
   c.hotkeys = c.hotkeys || { pause: "", keyboardSliders: false };
   c.hotkeys.switchOutput = c.hotkeys.switchOutput || "";
+  c.hotkeys.micMute = c.hotkeys.micMute || "";
   c.hotkeys.nextMode = c.hotkeys.nextMode || "";
   c.hotkeys.previousMode = c.hotkeys.previousMode || "";
   c.audioOutput = c.audioOutput || { devices: [] };
@@ -1504,6 +1517,7 @@ async function loadState() {
   $("backupWhere").textContent = `Saves your settings as a .zip file in ${state.downloads || "Downloads"}.`;
   $("uninstallRow").hidden = !state.installed;
   loadOutputs();
+  loadInputs();
   if (state.platform !== "windows") {
     $("autostartLabel").textContent = "Start deej nuts when you log in";
     $("followDeviceRow").hidden = true;
@@ -1739,6 +1753,10 @@ function wire() {
     if (await quick("paused", next)) { live.paused = next; renderStatus(); }
   };
 
+  $("micMuteHotkey").onkeydown = (e) => captureHotkey(e, "micMute");
+  $("micMuteHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
+  $("micMuteHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };
+  $("clearMicMuteHotkey").onclick = () => { draft.config.hotkeys.micMute = ""; renderKeyboard(); changed(); };
   $("outputHotkey").onkeydown = (e) => captureHotkey(e, "switchOutput");
   $("outputHotkey").onfocus = (e) => { e.target.value = ""; e.target.placeholder = "Push the keys"; };
   $("outputHotkey").onblur = (e) => { e.target.placeholder = "Off"; renderKeyboard(); };

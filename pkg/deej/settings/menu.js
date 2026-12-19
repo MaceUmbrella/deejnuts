@@ -61,6 +61,17 @@ function paintModeChips() {
   });
 }
 
+// the microphone row shows what a click does; it is hidden when there is no microphone
+function showMic(inp) {
+  const usable = inp && inp.supported && inp.devices.length > 0;
+  $("micItem").hidden = !usable;
+  if (usable) $("micLabel").textContent = inp.muted ? "Unmute the microphone" : "Mute the microphone";
+}
+
+async function loadMic() {
+  try { showMic(await api("/api/inputs")); } catch (e) { $("micItem").hidden = true; }
+}
+
 async function loadOutput() {
   try { showOutput(await api("/api/outputs")); } catch (e) { $("outputItem").hidden = true; }
 }
@@ -90,6 +101,13 @@ async function loadOutput() {
       closeMenu();
     };
   }
+
+  $("micItem").onclick = async () => {
+    try {
+      await api("/api/menu", { method: "POST", body: JSON.stringify({ action: "toggle-mic" }) });
+      await loadMic();
+    } catch (err) { toast(err.message, true); }
+  };
 
   $("outputItem").onclick = async () => {
     try {
@@ -128,6 +146,7 @@ async function loadOutput() {
     $("reviewCount").hidden = !waiting;
     $("reviewCount").textContent = waiting ? String(waiting) : "";
     await loadOutput();
+    await loadMic();
     $("version").textContent = state.versionTag || "";
   } catch (e) { /* the menu still works without the state */ }
 

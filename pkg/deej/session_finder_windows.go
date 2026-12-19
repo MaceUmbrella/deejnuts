@@ -449,6 +449,16 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 
 		// add it to our slice
 		*sessions = append(*sessions, newSession)
+
+		// each microphone also answers to "mic:<name>" (a slider target for one capture device)
+		if dataFlow == wca.ECapture {
+			micSession, err := sf.getMasterSession(endpoint, micSessionKey(endpointFriendlyName), fmt.Sprintf("mic.%s", endpointDescription))
+			if err != nil {
+				sf.logger.Warnw("Failed to get microphone session for device", "deviceIdx", deviceIdx, "error", err)
+			} else {
+				*sessions = append(*sessions, micSession)
+			}
+		}
 	}
 
 	return nil
