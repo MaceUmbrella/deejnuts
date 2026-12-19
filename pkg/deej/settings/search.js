@@ -232,6 +232,9 @@
     testing: "test debug diagnose monitor virtual",
     healthStats: "health quality errors diagnostics status noise",
     modesIntro: "mode modes profile profiles scene scenes preset presets focus gaming game movie night call stream limit limits max maximum volume auto switch lock",
+    obsCard: "obs studio stream streaming websocket connect input scene source audio host port password",
+    vmCard: "voicemeeter vb audio strip bus gain db mixer virtual",
+    outputsCard: "send output outputs http mqtt osc webhook url broker topic home assistant lights light dimmer slider value api network",
     modesAdd: "mode modes profile scene preset template focus gaming movie night call stream add new create limit max volume",
     addAppOutput: "app apps program per app sound output audio device speakers headphones play different other route spotify game discord",
     micMuteHotkey: "microphone mic mute unmute silence talk hotkey shortcut keys keyboard",
@@ -310,7 +313,7 @@
         });
       };
       for (const row of sec.querySelectorAll(".setting, label.field, .card")) {
-        if (row.closest("#sliders, #pending, #modesList")) continue;
+        if (row.closest("#sliders, #pending, #modesList, #outputsList")) continue;
         const hiddenAt = row.closest("[hidden]");
         if (hiddenAt && hiddenAt !== sec && !KEEP_HIDDEN.has(row.id)) continue;
         if (row.classList.contains("card")) {

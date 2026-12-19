@@ -129,6 +129,16 @@ audio_output:
 #     sliders: {2: {targets: [obs64.exe], name: Stream}}
 modes: []
 
+# send slider values to other programs (the Other apps page edits this). In a url or body, {value} is 0-100
+# and {value01} is 0.000-1.000. MQTT sends 0-100, OSC sends one float from 0 to 1. Passwords are plain text
+# outputs:
+#   - {slider: 0, type: http, url: "http://localhost:8080/v/{value}", method: GET}
+#   - {slider: 1, type: mqtt, broker: "localhost:1883", topic: "deej/slider/1", username: "", password: "", retain: false}
+#   - {slider: 2, type: osc, host: "127.0.0.1:9000", address: "/deej/slider/2"}
+# OBS Studio (obs-websocket 5): a slider target of obs:<input name> sets that input volume. Password is plain text
+# obs: {enabled: false, host: "127.0.0.1", port: 4455, password: ""}
+# Voicemeeter (Windows): slider targets vm:strip0 to vm:strip7 and vm:bus0 to vm:bus7
+
 # lights on the board (needs the new board program, see Board > Program a board).
 # normal: do nothing. off: the lights stay off. modes: the L light blinks the active mode (Default 1 time, first mode 2 times...)
 # board_lights: normal

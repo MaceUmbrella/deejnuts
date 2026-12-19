@@ -29,6 +29,7 @@
       <button class="nav" data-page="sliders"><i data-icon="sliders" class="ico"></i><span class="nav-label">Sliders</span><span class="count" id="pendingCount" hidden></span></button>
       <button class="nav" data-page="modes"><i data-icon="modes" class="ico"></i><span class="nav-label">Modes</span></button>
       <button class="nav" data-page="apps"><i data-icon="sparkles" class="ico"></i><span class="nav-label">Apps</span></button>
+      <button class="nav" data-page="integrations"><i data-icon="layers" class="ico"></i><span class="nav-label">Other apps</span></button>
       <button class="nav" data-page="popup"><i data-icon="popup" class="ico"></i><span class="nav-label">Popup and safety</span></button>
       <button class="nav" data-page="connection"><i data-icon="plug" class="ico"></i><span class="nav-label">Board</span></button>
       <button class="nav" data-page="keyboard"><i data-icon="keyboard" class="ico"></i><span class="nav-label">Keyboard</span></button>
@@ -124,6 +125,35 @@
         <div class="card" id="rememberedCard">
           <h3>Saved choices</h3>
           <div id="remembered" class="small"></div>
+        </div>
+      </section>
+
+      <!-- other apps -->
+      <section class="page" data-page="integrations" hidden>
+        <div class="page-head">
+          <h2>Other apps</h2>
+          <p class="muted">Control OBS and Voicemeeter with a slider, or send the value of a slider to other programs.</p>
+        </div>
+        <div class="card" id="obsCard">
+          <h3>OBS Studio</h3>
+          <p class="muted small">Set a slider to an OBS input, for example your game or your microphone. In OBS, turn on the WebSocket server (Tools, WebSocket Server Settings). OBS 28 or newer is needed. Then pick the input on the Sliders page.</p>
+          <label class="setting"><div class="text"><strong>Connect to OBS</strong></div>
+            <input type="checkbox" class="switch-input" id="obsEnabled"><span class="switch"></span></label>
+          <label class="field"><span>Host</span><input type="text" id="obsHost" maxlength="100" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span>Port</span><input type="number" id="obsPort" min="1" max="65535"></label>
+          <label class="field"><span>Password</span><input type="password" id="obsPassword" maxlength="200" autocomplete="off"></label>
+          <p class="muted small">deej nuts saves the password in config.yaml as plain text. Use a password that you use nowhere else.</p>
+          <p class="small" id="obsStatus" role="status"></p>
+        </div>
+        <div class="card" id="vmCard">
+          <h3>Voicemeeter</h3>
+          <p class="muted small">A slider can set the gain of a Voicemeeter strip or bus. Pick Strip 1 to 8 or Bus 1 to 8 on the Sliders page. The slider goes from -60 dB at the bottom to 0 dB at three quarters, and to +12 dB at the top.</p>
+          <p class="small" id="vmStatus" role="status"></p>
+        </div>
+        <div class="card" id="outputsCard">
+          <div class="card-head"><h3>Send slider values</h3><button class="btn primary" id="addOutput"><i data-icon="plus"></i>Add</button></div>
+          <p class="muted small">Send the value of a slider to a web address (HTTP), an MQTT broker or an OSC program. deej nuts sends at most 10 times each second, and the last value always arrives. In an address or body, {value} is 0 to 100 and {value01} is 0.000 to 1.000. MQTT sends a number from 0 to 100. OSC sends one number from 0 to 1. deej nuts saves passwords in config.yaml as plain text.</p>
+          <div id="outputsList"></div>
         </div>
       </section>
 
@@ -517,6 +547,7 @@
 <script src="search.js"></script>
 <script src="flash.js"></script>
 <script src="modes.js"></script>
+<script src="integrations.js"></script>
 <script src="setup.js"></script>
 </body>
 </html>

@@ -281,7 +281,7 @@ function renderModeChips(box, modes, mode, onPick, onUnlock) {
 function targetIcon(t) {
   const lower = t.toLowerCase();
   const c = categoryOfTarget(lower);
-  return c ? CATEGORY_TEXT[c].icon : SPECIAL_ICONS[lower] || "";
+  return c ? CATEGORY_TEXT[c].icon : SPECIAL_ICONS[lower] || (extTargetLabel(t) ? "layers" : "");
 }
 
 const MODE_TEXT = { auto: "Automatically", ask: "Ask me", off: "Off" };
@@ -292,7 +292,15 @@ function categoryOfTarget(t) {
 }
 
 function targetLabel(t) {
-  return SPECIAL_LABELS[t.toLowerCase()] || t;
+  const ext = extTargetLabel(t);
+  return ext || SPECIAL_LABELS[t.toLowerCase()] || t;
+}
+
+// "OBS: <input>" and "Voicemeeter: Strip 1" for the targets obs:<input>, vm:strip0 and vm:bus0
+function extTargetLabel(t) {
+  if (/^obs:./i.test(t)) return "OBS: " + t.slice(4).trim();
+  const m = /^vm:(strip|bus)([0-7])$/i.exec(t.trim());
+  return m ? `Voicemeeter: ${m[1].toLowerCase() === "strip" ? "Strip" : "Bus"} ${+m[2] + 1}` : "";
 }
 
 // short description of what a slider controls, e.g. "Spotify + 1 more"

@@ -1085,3 +1085,13 @@ html.setup-open .shell, html.setup-open .savebar { display: none; }
 .app-output-list { display: grid; gap: 0.4rem; padding: 0 0 0.5rem; }
 .app-output-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .app-output-name { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+
+/* other apps page */
+.output-row { border-top: 1px solid var(--line); padding: 0.8rem 0 0.2rem; display: grid; gap: 0.2rem; }
+.output-row:first-of-type { border-top: 0; }
+.output-head { flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; }
+.output-head .field { margin-bottom: 0.4rem; min-width: 9rem; }
+.output-status { overflow-wrap: anywhere; }
+.status-line { overflow-wrap: anywhere; }
+.ok-text { color: var(--good); }
+.bad-text { color: var(--bad-text); }

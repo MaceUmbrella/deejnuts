@@ -1364,6 +1364,7 @@ function renderStatus() {
 function renderAll() {
   renderModes();
   renderSliders();
+  if (typeof renderIntegrations === "function") renderIntegrations();
   renderGlobalResponse();
   renderAutomations();
   renderPopup();
@@ -1502,6 +1503,7 @@ function renderPicker() {
     ...SPECIALS.map((s) => s.value),
     ...Object.keys(CATEGORY_TEXT).map((id) => "deej." + id),
     ...(state.audioDevices || []).map((d) => d.toLowerCase()),
+    ...(typeof otherAppTargets === "function" ? otherAppTargets().map((t) => t.value.toLowerCase()) : []),
   ]);
   // apps only (mode apps and limits), or also groups and special targets (slider changes of a mode)
   const withGroups = !pickerCtx || pickerCtx.groups;
@@ -1513,6 +1515,7 @@ function renderPicker() {
   const mics = withGroups ? inputs.devices.filter((d) => match(d.name) || match("microphone")) : [];
   const cats = withGroups ? Object.entries(CATEGORY_TEXT).filter(([id, t]) => match(t.all) || match(id)) : [];
   const group = (title) => body.append(el("div", { class: "group-title" }, title));
+  const otherApps = withGroups && typeof otherAppTargets === "function" ? otherAppTargets().filter((t) => match(t.label) || match(t.value)) : [];
 
   if (notRunning.length) { group(pickerCtx ? "In the list" : "On this slider"); notRunning.forEach((t) => body.append(option(t, t, "not open"))); }
   if (playing.length) { group("Playing audio"); playing.forEach((p) => body.append(option(p.name, p.name, categoryHint(p), "audio"))); }
@@ -1520,6 +1523,7 @@ function renderPicker() {
   if (specials.length) { group("Special"); specials.forEach((s) => body.append(option(s.value, s.label, s.hint))); }
   if (running.length) { group("Other open apps"); running.forEach((p) => body.append(option(p.name, p.name, categoryHint(p)))); }
   if (mics.length) { group("Microphones"); mics.forEach((d) => body.append(option("mic:" + d.name.toLowerCase(), "Microphone: " + d.name, d.default ? "default" : ""))); }
+  if (otherApps.length) { group("OBS and Voicemeeter"); otherApps.forEach((t) => body.append(option(t.value, t.label, t.hint || ""))); }
   if (devices.length) { group("Audio devices"); devices.forEach((d) => body.append(option(d, d, ""))); }
 
   if (q && !processes.some((p) => p.name.toLowerCase() === q) && !SPECIALS.some((s) => s.value === q)) {
@@ -1546,6 +1550,8 @@ async function loadState() {
   c.audioOutput = c.audioOutput || { devices: [] };
   c.audioOutput.devices = c.audioOutput.devices || [];
   c.audioOutput.appDevices = c.audioOutput.appDevices || {};
+  c.outputs = c.outputs || [];
+  c.obs = { enabled: false, host: "127.0.0.1", port: 4455, password: "", ...(c.obs || {}) };
   c.modes = c.modes || [];
   for (const m of c.modes) { m.apps = m.apps || []; m.limits = m.limits || []; m.sliders = m.sliders || {}; }
   saved = { config: clone(c), autostart: state.autostart };
