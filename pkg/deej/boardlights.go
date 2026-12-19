@@ -7,7 +7,7 @@ import (
 )
 
 // Board lights (1.6.0): the new board program listens for short text lines from deej:
-//   L<0|1|2>  lights: 0 = normal, 1 = off, 2 = show modes (the L light blinks)
+//   L<0-3>    lights: 0 = normal, 1 = off, 2 = show modes (the L light blinks), 3 = activity
 //   B<1-9>    blink the L light n times (mode 2 only)
 //   P<0|1>    paused off/on (mode 2: the L light blinks slowly while paused)
 // An older board program ignores these lines.
@@ -16,6 +16,8 @@ const (
 	boardLightsNormal = "normal"
 	boardLightsOff    = "off"
 	boardLightsModes  = "modes"
+	// activity: the TX and RX lights flash with all data (the old behaviour)
+	boardLightsActivity = "activity"
 
 	// Uno and Nano boards reset when the port opens, so wait before the first command
 	boardLightsConnectDelay = 1500 * time.Millisecond
@@ -24,16 +26,16 @@ const (
 
 func validBoardLights(s string) bool {
 	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "", boardLightsNormal, boardLightsOff, boardLightsModes:
+	case "", boardLightsNormal, boardLightsOff, boardLightsModes, boardLightsActivity:
 		return true
 	}
 	return false
 }
 
-// normalizeBoardLights turns any value into normal, off or modes (unknown = normal)
+// normalizeBoardLights turns any value into normal, off, modes or activity (unknown = normal)
 func normalizeBoardLights(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
-	if s == boardLightsOff || s == boardLightsModes {
+	if s == boardLightsOff || s == boardLightsModes || s == boardLightsActivity {
 		return s
 	}
 	return boardLightsNormal
@@ -50,6 +52,8 @@ func boardLightCommands(mode string, paused bool) []string {
 			p = "P1"
 		}
 		return []string{"L2", p}
+	case boardLightsActivity:
+		return []string{"L3", "P0"}
 	}
 	return []string{"L0", "P0"}
 }

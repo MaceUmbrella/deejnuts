@@ -6,8 +6,11 @@
 // Pins are A0 to A(N-1); deej nuts can write other pins into analogInputs when it programs a board.
 //
 // Board lights (optional, from deej nuts): deej sends short lines that end with a newline.
-//   L0 / L1 / L2   lights: 0 = normal (Micro/Leonardo: TX/RX light only while a slider moves, not for
-//                  the once-a-second line), 1 = off, 2 = show modes
+//   L0 / L1 / L2 / L3  lights: 0 = normal (Micro/Leonardo: TX/RX light only while a slider moves, not
+//                  for the once-a-second line), 1 = off, 2 = show modes, 3 = activity (TX/RX flash
+//                  with every line, like the stock program)
+// The mode at power-up is the digit in lightBoot ("DEEJLIGHTS=<0-3>"). deej nuts writes that digit
+// into the program when it programs a board; deej sends L<n> again at every connect.
 //   B<1-9>         blink the L light n times (mode 2 only)
 //   P0 / P1        paused off / on (mode 2: the L light blinks slowly while paused)
 // The output lines are not changed. Unknown input lines are ignored.
@@ -35,12 +38,14 @@ const byte CMD_MAX = 16;
 char cmdBuf[CMD_MAX];
 byte cmdLen = 0;
 bool cmdOverflow = false;
-byte lightMode = 0;          // 0 normal, 1 off, 2 show modes
+byte lightMode = 0;          // 0 normal, 1 off, 2 show modes, 3 activity
 bool paused = false;
 byte blinkHalfSteps = 0;     // remaining on/off steps of a blink sequence (2 per blink)
 unsigned long blinkStepAt = 0;
 bool blinkLedOn = false;
 unsigned long lastTxRxAt = 0;
+// volatile: stays in the image as one copy that deej nuts can find and change
+volatile char lightBoot[] = "DEEJLIGHTS=0";
 
 void setup() {
   for (int i = 0; i < NUM_SLIDERS; i++) {
@@ -50,6 +55,11 @@ void setup() {
   digitalWrite(LED_BUILTIN, LOW);
 
   Serial.begin(9600);
+
+  byte d = lightBoot[11] - '0';
+  if (d <= 3) {
+    setLightMode(d);
+  }
 }
 
 void loop() {
@@ -140,7 +150,7 @@ void runCommand() {
   byte n = cmdBuf[1] - '0';
   switch (cmdBuf[0]) {
     case 'L':
-      if (n <= 2) {
+      if (n <= 3) {
         setLightMode(n);
       }
       break;
@@ -163,7 +173,7 @@ void setLightMode(byte mode) {
   lightMode = mode;
   blinkHalfSteps = 0;
   digitalWrite(LED_BUILTIN, LOW);
-  setTxRxLeds(mode == 0);
+  setTxRxLeds(mode == 0 || mode == 3);
 }
 
 // TX and RX LEDs (Micro, Leonardo): pins as inputs without pull-up cannot sink current, so the
@@ -184,6 +194,10 @@ void setTxRxLeds(bool normal) {
 
 void updateLights() {
   unsigned long now = millis();
+  if (lightMode == 3) {
+    // activity: the TX/RX lights stay as the USB code drives them (flash with every line)
+    return;
+  }
   if (lightMode == 0) {
     // normal: the TX/RX lights show slider moves only. before, the TX light flashed at every
     // once-a-second line. the lines still go out; only the lights stay dark

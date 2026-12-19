@@ -59,6 +59,7 @@ func (s *settingsServer) handleFlashStart(r *http.Request) (interface{}, error) 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
+	theFlashJob.onFlashed = func(req flashRequest) { s.saveFlashedLights(req.Lights) }
 	err := theFlashJob.start(defaultFlashEnv(), req, s.deej.serial.Pause, s.deej.serial.Resume)
 	if err != nil {
 		return nil, err
@@ -165,4 +166,18 @@ func (s *settingsServer) handleFlashCustom(r *http.Request) (interface{}, error)
 	e := defaultFlashEnv()
 	spec := flashSpec{req: req, kind: "custom", board: board, plan: e.withBackup(flashPlan{image: image}, board, req)}
 	return s.startSpec(e, spec)
+}
+
+// saveFlashedLights saves the lights choice of a program flash in the config, so the L command that
+// deej sends at every connect matches the program on the board
+func (s *settingsServer) saveFlashedLights(lights string) {
+	mode := normalizeBoardLights(lights)
+	ec := s.deej.config.Editable()
+	if ec.BoardLights == mode {
+		return
+	}
+	ec.BoardLights = mode
+	if err := s.deej.config.Save(ec); err != nil && s.deej.logger != nil {
+		s.deej.logger.Warnw("Could not save the board lights setting", "error", err)
+	}
 }

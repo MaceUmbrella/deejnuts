@@ -370,6 +370,8 @@ type flashRequest struct {
 	Pins []int `json:"pins,omitempty"`
 	// AllowPinChange writes the chosen pins even when the program on the board uses other pins
 	AllowPinChange bool `json:"allowPinChange,omitempty"`
+	// Lights is the start mode of the board lights: normal, off, modes or activity (empty = normal)
+	Lights string `json:"lights,omitempty"`
 }
 
 // flashPlan says what a job does after it talks to the bootloader and checks the chip.
@@ -443,6 +445,13 @@ func (e *flashEnv) prepare(req flashRequest) (flashBoard, []byte, error) {
 	if err != nil {
 		return board, nil, err
 	}
+	// the firmware starts with lights mode 0 (normal), so that mode needs no patch
+	if mode := lightModeDigit(req.Lights); mode != 0 {
+		image, err = patchFirmwareLights(image, mode)
+		if err != nil {
+			return board, nil, err
+		}
+	}
 	return board, image, nil
 }
 
@@ -469,6 +478,8 @@ type flashJob struct {
 	cancel context.CancelFunc
 	busy   bool
 	logger *zap.SugaredLogger // optional: one line per finished job
+	// onFlashed runs after a program flash (kind "flash") finished without an error
+	onFlashed func(req flashRequest)
 }
 
 var theFlashJob = &flashJob{prog: newFlashProgress()}
@@ -527,6 +538,9 @@ func (j *flashJob) startSpec(e *flashEnv, spec flashSpec, pause, resume func()) 
 		// show the result now: resume can take long (it looks for the board on all ports).
 		// the job stays busy until resume returns, so no other job takes the port meanwhile
 		j.prog.finish(err)
+		if err == nil && spec.kind == "flash" && j.onFlashed != nil {
+			j.onFlashed(spec.req)
+		}
 		if j.logger != nil {
 			st := j.prog.snapshot()
 			j.logger.Infow("Board job finished", "kind", st.Kind, "board", st.Board, "port", st.Port,

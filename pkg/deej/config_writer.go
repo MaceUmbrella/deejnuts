@@ -59,7 +59,7 @@ var newKeyComments = map[string]string{
 	configKeySliderOptions:  "slider names shown in the volume popup, e.g. 0: {name: Games, short_name: G, hide_in_popup: false}",
 	configKeyHotkeys:        "global shortcuts (windows). keyboard_sliders: slider_modifiers + 1/q moves slider 1 up/down by slider_step percent, 2/w slider 2, and so on. slider_start: current (start from the app volume), remember (last positions) or full (apps at 100%, master is not changed)",
 	configKeyUpdates:        "check github for new deej versions once a day",
-	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode",
+	configKeyBoardLights:    "lights on the board (needs the new board program). normal: do nothing, off: lights stay off, modes: the L light blinks the active mode, activity: the TX and RX lights flash with all data",
 	configKeyNotifications:  "show pop-up messages (toasts) in the Windows notification area. crash messages always show",
 	configKeyAudioOutput:    "sound output switching (windows). devices: names of the playback devices to switch between, empty = all. set hotkeys.switch_output for a shortcut",
 	configKeyModes:          "modes: named sets of changes on top of your normal setup. each mode can limit the volume of apps (limits), switch on when an app is in focus (apps), change the sound output, have a shortcut (hotkey) and change what sliders control (sliders)",

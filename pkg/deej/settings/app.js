@@ -651,6 +651,7 @@ function renderConnection() {
       { value: "normal", label: "Normal" },
       { value: "off", label: "Off" },
       { value: "modes", label: "Show modes" },
+      { value: "activity", label: "Flash with all data" },
     ],
     onchange: (v) => { c.boardLights = v; renderConnection(); changed(); },
   });

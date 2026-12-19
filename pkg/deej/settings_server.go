@@ -711,7 +711,7 @@ func validateEditableConfig(ec *EditableConfig) error {
 		return fmt.Errorf("When deej starts: choose current, remember or full.")
 	}
 	if !validBoardLights(ec.BoardLights) {
-		return fmt.Errorf("The board lights setting is not valid. Use normal, off or modes.")
+		return fmt.Errorf("The board lights setting is not valid. Use normal, off, modes or activity.")
 	}
 	ec.BoardLights = normalizeBoardLights(ec.BoardLights)
 	ec.AudioOutput.Devices = cleanDeviceNames(ec.AudioOutput.Devices)

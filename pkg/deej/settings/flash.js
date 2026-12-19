@@ -7,7 +7,7 @@
   const host = document.getElementById("flashCard");
   if (!host) return;
 
-  const state = { boards: [], ports: [], port: "", board: "", sliders: 5, pins: [0, 1, 2, 3, 4], status: { state: "idle" }, timer: null, loaded: false, noBackup: false };
+  const state = { boards: [], ports: [], port: "", board: "", sliders: 5, pins: [0, 1, 2, 3, 4], status: { state: "idle" }, timer: null, loaded: false, noBackup: false, lights: "normal" };
 
   const card = el("div", { class: "card" });
   host.append(card);
@@ -77,12 +77,34 @@
       el("span", { class: "muted small" }, "Select the pin that each slider is connected to. Most boards use A0, A1, A2 and so on."));
   }
 
+  const LIGHT_OPTIONS = [
+    { value: "normal", label: "Flash when a slider moves" },
+    { value: "off", label: "Always off" },
+    { value: "modes", label: "Show the mode (L light blinks)" },
+    { value: "activity", label: "Flash with all data" },
+  ];
+
+  function lightsField() {
+    const slot = el("div", { class: "dd-slot grow" });
+    slot.append(dropdown({
+      value: state.lights, label: "Lights",
+      options: LIGHT_OPTIONS,
+      onchange: (v) => { state.lights = v; render(); },
+    }));
+    if (running()) slot.style.pointerEvents = "none", slot.style.opacity = ".6";
+    return el("div", { class: "field" }, el("span", {}, "Lights"), slot,
+      el("span", { class: "muted small" }, "On Uno and Nano boards, the USB chip controls the TX and RX lights. They flash when data moves, and the board program cannot stop them. Some copies of other boards can also work differently."));
+  }
+
   async function load() {
     try {
       const data = await api("/api/flash/boards");
       if (!state.loaded) {
         // the pins of the last job (saved as ui-state "flashPins")
         const ui = await api("/api/ui-state").catch(() => ({}));
+        // start with the lights choice of the config
+        const st = await api("/api/state").catch(() => null);
+        if (st && st.config && st.config.boardLights) state.lights = st.config.boardLights;
         if (ui && Array.isArray(ui.flashPins) && ui.flashPins.length) { state.pins = ui.flashPins; state.sliders = ui.flashPins.length; }
       }
       state.boards = data.boards || [];
@@ -160,7 +182,7 @@
       el("label", { class: "field" }, el("span", {}, "Port"), portSlot),
       el("label", { class: "field" }, el("span", {}, "Board"), boardSlot),
       el("label", { class: "field" }, el("span", {}, "Number of sliders"), sliderSlot),
-      pinsField());
+      pinsField(), lightsField());
     if (samePins()) card.append(el("p", { class: "small", style: "margin:0 0 .6rem;color:var(--bad)" }, "Two sliders use the same pin. Select a different pin for each slider."));
 
     if (state.loaded && !have.length) {
@@ -336,7 +358,7 @@
     try {
       state.status = await api("/api/flash/start", {
         method: "POST",
-        body: JSON.stringify({ port: state.port, board: state.board, sliders: state.sliders, pins: state.pins, noBackup: state.noBackup, ...(opts.allowPinChange ? { allowPinChange: true } : {}) }),
+        body: JSON.stringify({ port: state.port, board: state.board, sliders: state.sliders, pins: state.pins, lights: state.lights, noBackup: state.noBackup, ...(opts.allowPinChange ? { allowPinChange: true } : {}) }),
       });
       state.noBackup = false;
       render();
