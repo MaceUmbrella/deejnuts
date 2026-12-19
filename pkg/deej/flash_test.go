@@ -754,3 +754,27 @@ func TestFlashJobShowsResultBeforeResume(t *testing.T) {
 	}
 	t.Fatal("job still busy after resume")
 }
+
+// onFlashed runs after a good program flash only, with the request, and is set under the lock
+func TestFlashJobOnFlashedRunsAfterGoodFlash(t *testing.T) {
+	image := testImage(500)
+	fb := newFakeBoard("avr109", sigATmega32u4)
+	env, _ := newTestEnv(t, image, fakeEnvOpts{board: fb})
+	j := &flashJob{prog: newFlashProgress()}
+	got := make(chan string, 1)
+	j.setOnFlashed(func(req flashRequest) { got <- req.Lights })
+	done := make(chan struct{})
+	req := flashRequest{Port: "COM3", Board: "micro", Sliders: 5, NoBackup: true, Lights: "normal"}
+	if err := j.start(env, req, func() {}, func() { close(done) }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case lights := <-got:
+		if lights != "normal" {
+			t.Fatalf("lights = %q, want normal", lights)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("onFlashed did not run")
+	}
+	<-done
+}

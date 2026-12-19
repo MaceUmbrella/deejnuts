@@ -484,6 +484,14 @@ type flashJob struct {
 
 var theFlashJob = &flashJob{prog: newFlashProgress()}
 
+// setOnFlashed sets the function that runs after a good program flash. a request can come while an old job
+// still runs, so the field is only changed under the lock
+func (j *flashJob) setOnFlashed(fn func(req flashRequest)) {
+	j.mu.Lock()
+	j.onFlashed = fn
+	j.mu.Unlock()
+}
+
 func (j *flashJob) status() flashStatus { return j.prog.snapshot() }
 
 // start checks the request, then runs the job in the background. pause and resume free and take
@@ -513,6 +521,7 @@ func (j *flashJob) startSpec(e *flashEnv, spec flashSpec, pause, resume func()) 
 	ctx, cancel := context.WithTimeout(context.Background(), flashTotalTimeout)
 	j.cancel = cancel
 	j.prog.beginKind(spec.req, spec.kind)
+	onFlashed := j.onFlashed // read under the lock: a new request may replace it
 	j.mu.Unlock()
 
 	go func() {
@@ -538,8 +547,8 @@ func (j *flashJob) startSpec(e *flashEnv, spec flashSpec, pause, resume func()) 
 		// show the result now: resume can take long (it looks for the board on all ports).
 		// the job stays busy until resume returns, so no other job takes the port meanwhile
 		j.prog.finish(err)
-		if err == nil && spec.kind == "flash" && j.onFlashed != nil {
-			j.onFlashed(spec.req)
+		if err == nil && spec.kind == "flash" && onFlashed != nil {
+			onFlashed(spec.req)
 		}
 		if j.logger != nil {
 			st := j.prog.snapshot()

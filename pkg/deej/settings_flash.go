@@ -59,7 +59,7 @@ func (s *settingsServer) handleFlashStart(r *http.Request) (interface{}, error) 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return nil, fmt.Errorf("bad request: %w", err)
 	}
-	theFlashJob.onFlashed = func(req flashRequest) { s.saveFlashedLights(req.Lights) }
+	theFlashJob.setOnFlashed(func(req flashRequest) { s.saveFlashedLights(req.Lights) })
 	err := theFlashJob.start(defaultFlashEnv(), req, s.deej.serial.Pause, s.deej.serial.Resume)
 	if err != nil {
 		return nil, err
