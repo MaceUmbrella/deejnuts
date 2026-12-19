@@ -23,6 +23,8 @@ type vmWindows struct {
 	logout    *syscall.Proc
 	setFloat  *syscall.Proc
 	loaded    bool // the DLL load was tried
+	nextLoad  time.Time
+	closed    bool
 	installed bool
 	loggedIn  bool
 	nextLogin time.Time
@@ -58,14 +60,16 @@ func voicemeeterDir() string {
 
 // load finds and loads the DLL once. Callers hold the lock
 func (v *vmWindows) load() {
-	if v.loaded {
+	if v.loaded || time.Now().Before(v.nextLoad) {
 		return
 	}
-	v.loaded = true
+	// a missing install is looked for again later, so Voicemeeter can be installed while deej runs
+	v.nextLoad = time.Now().Add(10 * time.Second)
 	dir := voicemeeterDir()
 	if dir == "" {
 		return
 	}
+	v.loaded = true
 	dll, err := syscall.LoadDLL(filepath.Join(dir, vmDLLName))
 	if err != nil {
 		v.text = "Voicemeeter cannot be used (its DLL did not load)"
@@ -110,7 +114,7 @@ func (v *vmWindows) ensureLogin() bool {
 func (v *vmWindows) SetGain(t extTarget, val float32) {
 	v.lock.Lock()
 	defer v.lock.Unlock()
-	if !v.ensureLogin() {
+	if v.closed || !v.ensureLogin() {
 		return
 	}
 	name := append([]byte(t.vmParam()), 0)
@@ -143,6 +147,7 @@ func (v *vmWindows) Status() (bool, string) {
 func (v *vmWindows) Close() {
 	v.lock.Lock()
 	defer v.lock.Unlock()
+	v.closed = true
 	if v.loggedIn {
 		_, _, _ = v.logout.Call()
 		v.loggedIn = false
