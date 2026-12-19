@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -23,6 +24,38 @@ type InputDevice struct {
 // micSessionKey is the session key of a capture device: "mic:" and its lower case friendly name
 func micSessionKey(friendlyName string) string {
 	return micTargetPrefix + strings.ToLower(strings.TrimSpace(friendlyName))
+}
+
+// micKeyInput is one capture device when keys are made
+type micKeyInput struct {
+	ID   string // endpoint id: gives a stable order
+	Name string // friendly name
+}
+
+// assignMicKeys gives each microphone its own session key, in the order of the input. The first
+// device (in endpoint id order) of a friendly name keeps "mic:<name>"; the next ones with the same
+// name get "mic:<name> (2)", "(3)"... So a key stays the same while the devices stay the same.
+func assignMicKeys(devices []micKeyInput) []string {
+	order := make([]int, len(devices))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return devices[order[a]].ID < devices[order[b]].ID })
+	keys := make([]string, len(devices))
+	used := map[string]bool{}
+	count := map[string]int{}
+	for _, i := range order {
+		base := micSessionKey(devices[i].Name)
+		key := base
+		for n := count[base]; used[key]; {
+			n++
+			count[base] = n
+			key = base + " (" + strconv.Itoa(n+1) + ")"
+		}
+		used[key] = true
+		keys[i] = key
+	}
+	return keys
 }
 
 // isMicTarget tells if a target (or session key) names one microphone ("mic:<name>")

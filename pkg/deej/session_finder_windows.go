@@ -341,6 +341,16 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 		return fmt.Errorf("get device count from device collection: %w", err)
 	}
 
+	// microphones are added after the loop, so equal friendly names get different keys
+	type micCandidate struct {
+		endpoint    *wca.IMMDevice
+		description string
+		name        string
+		deviceIdx   uint32
+	}
+	var mics []micCandidate
+	var micInputs []micKeyInput
+
 	// for each device:
 	for deviceIdx := uint32(0); deviceIdx < deviceCount; deviceIdx++ {
 
@@ -452,12 +462,23 @@ func (sf *wcaSessionFinder) enumerateAndAddSessions(sessions *[]Session) error {
 
 		// each microphone also answers to "mic:<name>" (a slider target for one capture device)
 		if dataFlow == wca.ECapture {
-			micSession, err := sf.getMasterSession(endpoint, micSessionKey(endpointFriendlyName), fmt.Sprintf("mic.%s", endpointDescription))
+			id, err := deviceID(endpoint)
 			if err != nil {
-				sf.logger.Warnw("Failed to get microphone session for device", "deviceIdx", deviceIdx, "error", err)
-			} else {
-				*sessions = append(*sessions, micSession)
+				id = fmt.Sprintf("~%s#%d", endpointFriendlyName, deviceIdx)
 			}
+			mics = append(mics, micCandidate{endpoint: endpoint, description: endpointDescription, name: endpointFriendlyName, deviceIdx: deviceIdx})
+			micInputs = append(micInputs, micKeyInput{ID: id, Name: endpointFriendlyName})
+		}
+	}
+
+	// the endpoints are released when this function returns, so they are still valid here
+	micKeys := assignMicKeys(micInputs)
+	for i, mic := range mics {
+		micSession, err := sf.getMasterSession(mic.endpoint, micKeys[i], fmt.Sprintf("mic.%s", mic.description))
+		if err != nil {
+			sf.logger.Warnw("Failed to get microphone session for device", "deviceIdx", mic.deviceIdx, "error", err)
+		} else {
+			*sessions = append(*sessions, micSession)
 		}
 	}
 
