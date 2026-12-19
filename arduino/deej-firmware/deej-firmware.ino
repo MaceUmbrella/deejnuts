@@ -6,7 +6,8 @@
 // Pins are A0 to A(N-1); deej nuts can write other pins into analogInputs when it programs a board.
 //
 // Board lights (optional, from deej nuts): deej sends short lines that end with a newline.
-//   L0 / L1 / L2   lights: 0 = normal (sketch does nothing), 1 = off, 2 = show modes
+//   L0 / L1 / L2   lights: 0 = normal (Micro/Leonardo: TX/RX light only while a slider moves, not for
+//                  the once-a-second line), 1 = off, 2 = show modes
 //   B<1-9>         blink the L light n times (mode 2 only)
 //   P0 / P1        paused off / on (mode 2: the L light blinks slowly while paused)
 // The output lines are not changed. Unknown input lines are ignored.
@@ -25,6 +26,9 @@ unsigned long lastSentAt = 0;
 bool hostWasOpen = false;                      // Micro/Leonardo: deej had the port open
 const int SEND_STEP = 4;                       // of 1023
 const unsigned long HEARTBEAT_MS = 1000;       // deej treats 2 s without a line as "no data"
+const unsigned long MOVE_LIGHT_MS = 300;       // normal lights: TX/RX stay usable this long after a move
+unsigned long lastMoveAt = 0;
+bool movedOnce = false;
 
 // board lights state
 const byte CMD_MAX = 16;
@@ -76,20 +80,20 @@ bool shouldSend() {
   bool hostOpen = (bool)Serial;
   bool justOpened = hostOpen && !hostWasOpen;
   hostWasOpen = hostOpen;
-  if (justOpened || !sentOnce || millis() - lastSentAt >= HEARTBEAT_MS) {
-    return true;
-  }
+  bool moved = false;
   for (int i = 0; i < NUM_SLIDERS; i++) {
     int now = analogSliderValues[i];
     int last = sentSliderValues[i];
-    if (abs(now - last) >= SEND_STEP) {
-      return true;
-    }
-    if ((now == 0 || now == 1023) && now != last) {
-      return true;
+    if (abs(now - last) >= SEND_STEP || ((now == 0 || now == 1023) && now != last)) {
+      moved = true;
+      break;
     }
   }
-  return false;
+  if (moved) {
+    lastMoveAt = millis();
+    movedOnce = true;
+  }
+  return moved || justOpened || !sentOnce || millis() - lastSentAt >= HEARTBEAT_MS;
 }
 
 void sendSliderValues() {
@@ -179,10 +183,13 @@ void setTxRxLeds(bool normal) {
 }
 
 void updateLights() {
+  unsigned long now = millis();
   if (lightMode == 0) {
+    // normal: the TX/RX lights show slider moves only. before, the TX light flashed at every
+    // once-a-second line. the lines still go out; only the lights stay dark
+    setTxRxLeds(movedOnce && now - lastMoveAt < MOVE_LIGHT_MS);
     return;
   }
-  unsigned long now = millis();
 
   // repeat the TX/RX trick now and then, in case the USB code changed the pins
   if (now - lastTxRxAt >= 500) {
