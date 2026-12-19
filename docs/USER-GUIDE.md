@@ -2,7 +2,7 @@
 
 > **Warning: early software, not much tested.** Claude Code (an AI coding tool) wrote almost all of this fork. A person tested it by hand on only one Windows PC with one board. Expect bugs. Use it at your own risk. Make a backup of your settings (General > Backup) before you update. Hearing protection is on by default, but set a low volume before you connect the board.
 
-deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 2.2.1.
+deej nuts is a fork of the open-source deej slider volume mixer. Each slider on your board controls the volume of one app, or of a group of apps. This guide is for version 2.3.0.
 
 ## Contents
 
@@ -310,6 +310,12 @@ Click the box in **Switch sound output**. Push the keys that you want. Each push
 In the **Sound output** card, select the devices in **Devices to switch between**. If you select no device, deej nuts uses all active playback devices.
 **Q: How do I mute the microphone with a shortcut?**
 Click the box in **Mute the microphone**, in the **Microphone** card. Push the keys that you want. Each push mutes or unmutes the default microphone. The tray menu has the same item.
+
+**Q: How do I use push to talk?**
+In the **Microphone** card, click the box in **Push to talk or push to mute**. Push the keys that you want. In **Mode of the push key**, select Talk or Mute. Talk: the microphone is muted until you hold the key. Mute: the microphone is on until you hold the key. When you clear the box or close deej nuts, the microphone goes back to its old state.
+
+**Q: How do I add the app in front to a slider?**
+In **Keyboard**, find the **Add the app in front** card. Click the box and push the keys that you want. Select the slider in **Slider that gets the app**. Then put an app in front and push the keys. The tray menu also has the row **Add the app in front to a slider**. A message tells you what deej nuts did.
 
 **Q: How do I send an app to other speakers?**
 In the **Sound output** card, find **Apps on other speakers**. Add an app and select its output. Remove the row to put the app back on the Windows output.

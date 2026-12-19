@@ -3,6 +3,13 @@
 All changes to this deej fork, newest first. The settings window shows this list in General >
 What is new. Keep a copy in `pkg/deej/settings/changelog.md` (a test makes sure that they are the same).
 
+## 2.3.0 (2026-12-19)
+
+- New: push-to-talk. Hold a key to turn on the microphone (Keyboard page). Push-to-mute does the opposite: hold the key to mute the microphone. When you turn it off or close deej, the microphone gets its old state back.
+- New: add the app in front to a slider. Use a shortcut, or click "Add the app in front to a slider" in the tray menu. Select the slider on the Keyboard page.
+- Fixed: deej uses less power when it does nothing. It now looks for the app in front only when the window in front changes.
+- Fixed: a crash that could occur after deej ran for a long time with a "current app" slider.
+
 ## 2.2.1 (2026-12-19)
 
 - Fixed: in 2.2.0, deej stopped (crashed) when the volume popup came on the screen. Update to 2.2.1.
