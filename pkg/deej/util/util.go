@@ -48,6 +48,12 @@ func SetupCloseHandler() chan os.Signal {
 // GetCurrentWindowProcessNames returns the process names (including extension, if applicable)
 // of the current foreground window. This includes child processes belonging to the window.
 // This is currently only implemented for Windows
+// ForegroundWindowID returns an id of the window in front (0 when unknown). it is cheap, so a caller can
+// look up the process names only when this changes
+func ForegroundWindowID() uintptr {
+	return foregroundWindowID()
+}
+
 func GetCurrentWindowProcessNames() ([]string, error) {
 	return getCurrentWindowProcessNames()
 }

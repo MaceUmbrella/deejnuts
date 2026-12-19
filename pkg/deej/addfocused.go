@@ -104,9 +104,15 @@ func (d *Deej) trackForeground() {
 	}
 	go func() {
 		defer recoverCrash()
+		// look up the process only when the window in front changes: a process lookup is a full process
+		// snapshot, and doing it every second cost idle CPU for a feature that is rarely used
+		var lastWindow uintptr
 		for {
-			if names, err := util.GetCurrentWindowProcessNames(); err == nil {
-				rememberForeground(foregroundExe(names))
+			if w := util.ForegroundWindowID(); w != 0 && w != lastWindow {
+				lastWindow = w
+				if names, err := util.GetCurrentWindowProcessNames(); err == nil {
+					rememberForeground(foregroundExe(names))
+				}
 			}
 			time.Sleep(time.Second)
 		}
